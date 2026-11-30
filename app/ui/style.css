@@ -2365,3 +2365,6 @@ form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"],
 .wfgrid { grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); }
 .wfcard { grid-template-columns: 120px minmax(0, 1fr) auto; }
 .wfinfo small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.relwait { margin: 0; display: flex; align-items: center; gap: 8px; }
+.relrow > .relchip + .relchip { margin-left: 0; }

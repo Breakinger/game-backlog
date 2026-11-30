@@ -87,8 +87,8 @@
       spec: { mark: { size: [576, 96], formats: ["SVG", "PNG (transparent)"], note: "the logo fills the height, left-aligned; it takes the place of the platform's name on the strip" }, band: { size: [1200, 200], formats: ["PNG", "WebP", "JPEG"], note: "edge to edge; keep the right sixth plain, as upgrade and Steam Deck tags sit there" } } }),
     set_logo: async () => null, remove_logo: async p => { delete (window.__logos || {})[p]; return true; },
     game_links: async g => wait({ id: "Q1", franchise: [{ id: "Q2", label: "The Elder Scrolls" }], series: [],
-      developers: [{ id: "Q3", label: "Bethesda Game Studios", chain: [{ id: "Q4", label: "ZeniMax Media" }, { id: "Q5", label: "Microsoft Gaming" }] }],
-      publishers: [{ id: "Q6", label: "Bethesda Softworks", chain: [{ id: "Q4", label: "ZeniMax Media" }, { id: "Q5", label: "Microsoft Gaming" }] }] }, 200),
+      developers: [{ id: "Q3", label: "Bethesda Game Studios" }],
+      publishers: [{ id: "Q6", label: "Bethesda Softworks", chain: [{ id: "Q5", label: "Xbox" }] }] }, 200),
     related_games: async (kind, qid) => wait(kind === "franchise" ? { names: ["The Elder Scrolls V: Skyrim", "The Elder Scrolls IV: Oblivion", "The Elder Scrolls Online", "The Elder Scrolls: Blades"], companies: [] }
       : { names: ["Fallout 4", "Starfield", "DOOM Eternal", "Halo Infinite"], companies: ["Bethesda Softworks", "id Software", "Bethesda Game Studios", "Xbox Game Studios"] }, 300),
     store_search: async q => wait({ igdb: true, errors: [], items: [
