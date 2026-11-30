@@ -153,9 +153,30 @@ def _reddit_posts(data, label):
     return out
 
 
+# Reddit answers bursts with 403s (and 429s), and then refuses the app's browser window too. Every subreddit read
+# goes through one gate: one request at a time, two seconds apart, and after a refusal all of Reddit rests
+# (15 minutes, longer each time it happens again, up to 6 hours) instead of each subreddit trying every way in.
+REDDIT = None
+
+
+def _reddit_gate():
+    global REDDIT
+    if REDDIT is None:
+        import health
+        REDDIT = health.Gate("Reddit", gap=2.0, rest=15 * 60)
+    return REDDIT
+
+
+def _refused(e):
+    code = getattr(e, "code", None)
+    return code in (403, 429) or bool(re.search(r"\bHTTP (?:Error )?(403|429)\b", str(e)))
+
+
 def reddit(sub, label):
     """A subreddit's newest posts. Reddit blocks a lot of apps, so this tries, in order: your own Reddit app ID
-    (if set), Reddit's public JSON from both its sites, then its RSS feeds."""
+    (if set), Reddit's public JSON, its RSS feed, then the app's own browser engine. Plain requests that were turned
+    away aren't tried again for six hours."""
+    gate = _reddit_gate()
     errors = []
     tok = None
     try:
@@ -163,40 +184,52 @@ def reddit(sub, label):
     except Exception as e:
         errors.append(f"app: {e}")
     if tok:
+        gate.wait()
         try:
             req = urllib.request.Request(f"https://oauth.reddit.com/r/{sub}/new?limit=50&raw_json=1",
                                          headers={"Authorization": f"Bearer {tok}", "User-Agent": REDDIT_UA})
             with urllib.request.urlopen(req, timeout=15) as r:
-                return _reddit_posts(json.load(r), label)
+                out = _reddit_posts(json.load(r), label)
+            gate.ok()
+            return out
         except Exception as e:
             errors.append(f"oauth: {e}")
+            if _refused(e) and not BROWSER_FETCH["fn"]:
+                gate.refused()
+                raise IOError("Reddit refused (" + "; ".join(errors[-2:]) + ")")
     if time.time() > _plain_blocked["until"]:
-        for host in ("www.reddit.com", "old.reddit.com"):
-            for ua in (BROWSER_UA, REDDIT_UA):
-                try:
-                    data = json.loads(_get(f"https://{host}/r/{sub}/new.json?limit=50&raw_json=1", ua, accept="application/json"))
-                    return _reddit_posts(data, label)
-                except Exception as e:
-                    errors.append(f"{host} json: {e}")
-        for host in ("www.reddit.com", "old.reddit.com"):
-            for ua in (BROWSER_UA, REDDIT_UA):
-                try:
-                    items = parse_feed(_get(f"https://{host}/r/{sub}/new/.rss", ua, accept="application/atom+xml,application/xml"), label)
-                    for i in items:
+        tries = [("json", f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1", "application/json"),
+                 ("rss", f"https://old.reddit.com/r/{sub}/new/.rss", "application/atom+xml,application/xml")]
+        for kind, url, accept in tries:
+            gate.wait()
+            try:
+                raw = _get(url, REDDIT_UA, accept=accept)
+                if kind == "json":
+                    out = _reddit_posts(json.loads(raw), label)
+                else:
+                    out = parse_feed(raw, label)
+                    for i in out:
                         i["summary"] = ""
-                    return items
-                except Exception as e:
-                    errors.append(f"{host} rss: {e}")
+                gate.ok()
+                return out
+            except Exception as e:
+                errors.append(f"{kind}: {e}")
+                if _refused(e):
+                    break   # turned away: the other plain way won't fare better
         _plain_blocked["until"] = time.time() + 6 * 3600
     # the app's own browser engine: Reddit serves it like any visitor
     if BROWSER_FETCH["fn"]:
-        for host in ("www.reddit.com", "old.reddit.com"):
-            try:
-                data = json.loads(BROWSER_FETCH["fn"](f"https://{host}/r/{sub}/new.json?limit=50&raw_json=1"))
-                return _reddit_posts(data, label)
-            except Exception as e:
-                errors.append(f"{host} browser: {e}")
-    _plain_blocked["until"] = 0   # nothing worked: try every way again next time
+        gate.wait()
+        try:
+            out = _reddit_posts(json.loads(BROWSER_FETCH["fn"](f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1")), label)
+            gate.ok()
+            return out
+        except Exception as e:
+            errors.append(f"browser: {e}")
+            if _refused(e):
+                gate.refused()
+    elif errors and _refused(IOError(errors[-1])):
+        gate.refused()
     raise IOError("Reddit refused every way in (" + "; ".join(errors[-2:]) + ")")
 
 

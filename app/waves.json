@@ -200,6 +200,17 @@
     ]
    },
    {
+    "v": "1.0.57.2",
+    "date": "2026-11-30",
+    "notes": [
+     "The Game Awards art on the Events banner comes from the show's YouTube channel, since its website now turns apps away",
+     "CheapShark prices and Fanatical bundles work again: both now block apps that pretend to be a web browser, so Masterlog says who it is",
+     "Fanatical bundles load in one request, and Humble Bundle and Fanatical show up separately in Source status",
+     "Reddit is read one subreddit at a time, and after a refusal Masterlog waits instead of asking again and again",
+     "A game with no Fextralife wiki no longer marks Fextralife as down"
+    ]
+   },
+   {
     "v": "1.0.57.3",
     "date": "2026-11-30",
     "notes": [

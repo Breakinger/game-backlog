@@ -14,16 +14,21 @@ import json
 import re
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
 from art import _norm, numerals, same_title
 import feeds
+import health
 import saver
 import xbox
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+# CheapShark and Fanatical turn away requests that claim to be a browser but aren't one (CheapShark answers 429
+# "API misuse", Fanatical 403 "Request blocked"); saying plainly that it's Masterlog gets a normal answer
+APP_UA = "Masterlog/1.0 (personal game library app; https://github.com/Breakinger/game-backlog)"
 HOUR = 3600
 DEAL_SUBS = [("GameDeals", "r/GameDeals", "pc"), ("FreeGameFindings", "r/FreeGameFindings", "pc"),
              ("PS5Deals", "r/PS5Deals", "ps"), ("PS4Deals", "r/PS4Deals", "ps"), ("NintendoSwitchDeals", "r/NintendoSwitchDeals", "switch")]
@@ -153,12 +158,28 @@ def steam_sale_end(appid, cc):
 
 # ---------------- other PC stores (CheapShark) ----------------
 
+# CheapShark also limits how fast an app may ask: one request at a time with a gap, and after a 429 every
+# CheapShark lookup waits (Retry-After, or 30 minutes and longer each time) instead of piling on
+CHEAPSHARK = health.Gate("CheapShark", gap=1.2, rest=30 * 60)
+
+
+def _cs(url):
+    CHEAPSHARK.wait()
+    try:
+        out = _json(url, {"User-Agent": APP_UA, "Accept": "application/json"})
+    except urllib.error.HTTPError as e:
+        CHEAPSHARK.check(e)
+        raise
+    CHEAPSHARK.ok()
+    return out
+
+
 def cheapshark_id(name, appid=None):
     if appid:
-        res = _json(f"https://www.cheapshark.com/api/1.0/games?steamAppID={appid}&limit=5")
+        res = _cs(f"https://www.cheapshark.com/api/1.0/games?steamAppID={appid}&limit=5")
         if res:
             return res[0].get("gameID")
-    res = _json("https://www.cheapshark.com/api/1.0/games?limit=10&title=" + urllib.parse.quote(name))
+    res = _cs("https://www.cheapshark.com/api/1.0/games?limit=10&title=" + urllib.parse.quote(name))
     best = [r for r in res if same_title(name, r.get("external", ""))]
     return best[0].get("gameID") if best else None
 
@@ -168,7 +189,7 @@ def cheapshark_deals(ids):
     out = {}
     ids = [str(i) for i in ids if i]
     for i in range(0, len(ids), 25):
-        data = _json("https://www.cheapshark.com/api/1.0/games?ids=" + ",".join(ids[i:i + 25]))
+        data = _cs("https://www.cheapshark.com/api/1.0/games?ids=" + ",".join(ids[i:i + 25]))
         for gid, g in (data or {}).items():
             deals = []
             for d in g.get("deals") or []:
@@ -179,7 +200,6 @@ def cheapshark_deals(ids):
             deals.sort(key=lambda d: d["price"])
             low = g.get("cheapestPriceEver") or {}
             out[gid] = {"deals": deals[:8], "low": float(low["price"]) if low.get("price") else None, "low_date": low.get("date")}
-        time.sleep(0.5)
     return out
 
 
@@ -273,24 +293,33 @@ def humble_bundles():
     return out
 
 
+# Fanatical has no public API. Its bundle list already names every game in each bundle, so that one request is
+# all it takes (its per-bundle pages turn apps away with 403 "Request blocked"); after a refusal it rests for a day.
+FANATICAL = health.Gate("Fanatical", gap=1.0, rest=24 * HOUR, longest=3 * 24 * HOUR)
+
+
+def _fan(url):
+    FANATICAL.wait()
+    try:
+        out = _json(url, {"User-Agent": APP_UA, "Accept": "application/json"})
+    except urllib.error.HTTPError as e:
+        FANATICAL.check(e)
+        raise
+    FANATICAL.ok()
+    return out
+
+
 def fanatical_bundles():
-    """Current Fanatical bundles and their games (best effort: Fanatical has no documented public API)."""
+    """Current Fanatical game bundles and their games (best effort: Fanatical has no documented public API)."""
     out = []
-    data = _json("https://www.fanatical.com/api/algolia/bundles?altRank=false")
-    for b in (data if isinstance(data, list) else data.get("results") or [])[:30]:
+    data = _fan("https://www.fanatical.com/api/algolia/bundles?altRank=false")
+    for b in data if isinstance(data, list) else data.get("results") or []:
         slug = b.get("slug")
-        if not slug:
-            continue
-        items = []
-        try:
-            pg = _json(f"https://www.fanatical.com/api/products-group/{slug}/en")
-            for tier in pg.get("bundles") or []:
-                items += [g.get("name") for g in tier.get("games") or [] if g.get("name")]
-        except Exception:
-            pass
+        items = [c.get("name") for c in b.get("bundle_covers") or [] if c.get("name") and c.get("type") in ("game", "dlc")]
+        if not slug or not items:
+            continue   # books, comics, courses and software bundles
         out.append({"store": "Fanatical", "name": b.get("name"), "url": f"https://www.fanatical.com/en/pick-and-mix/{slug}" if b.get("type") == "pick-and-mix" else f"https://www.fanatical.com/en/bundle/{slug}",
                     "ends": b.get("available_valid_until"), "items": items})
-        time.sleep(0.3)
     return out
 
 
@@ -491,16 +520,28 @@ class Deals:
                 continue
             out.append({"game": game, "name": i["name"], "art": i.get("art"), "url": f"https://store.steampowered.com/app/{a}", "appid": a,
                         "price": p, "wishlisted": a in set(extra.get("wish_dlc") or [])})
-        # a cheaper key store for the bigger ones
+        # a cheaper key store for the bigger ones: CheapShark IDs kept for a week, prices for all of them in one go
+        cs = self.state.setdefault("dlc_cs", {})     # dlc appid -> {"id", "t"}
+        want = {}
         for d in sorted(out, key=lambda d: -d["price"]["initial"])[:20]:
-            try:
-                gid = cheapshark_id(d["name"], d["appid"])
-                deals = (cheapshark_deals([gid]).get(str(gid)) or {}).get("deals") if gid else None
-                best = next((x for x in deals or [] if x["store"] != "Steam"), None)
-                if best and best["price"] < d["price"]["final"]:
+            hit = cs.get(str(d["appid"]))
+            if not hit or now - hit.get("t", 0) > 7 * 24 * HOUR:
+                if CHEAPSHARK.resting():
+                    continue
+                try:
+                    hit = cs[str(d["appid"])] = {"id": cheapshark_id(d["name"], d["appid"]) or "", "t": now}
+                except Exception:
+                    continue
+            if hit.get("id"):
+                want[str(hit["id"])] = d
+        try:
+            for gid, got in (cheapshark_deals(list(want)) if want else {}).items():
+                d = want.get(str(gid))
+                best = next((x for x in got.get("deals") or [] if x["store"] != "Steam"), None)
+                if d and best and best["price"] < d["price"]["final"]:
                     d["alt"] = best
-            except Exception:
-                pass
+        except Exception:
+            pass
         out.sort(key=lambda d: (not d["wishlisted"], -d["price"]["discount"]))
         return out[:60]
 
@@ -577,13 +618,12 @@ class Deals:
             cs_ids = {}
             for g in pc:
                 e = games[g["name"]]
-                if e.get("cs_id") is None or now - e.get("cs_t", 0) > 7 * 24 * HOUR:
+                if (e.get("cs_id") is None or now - e.get("cs_t", 0) > 7 * 24 * HOUR) and not CHEAPSHARK.resting():
                     try:
                         e["cs_id"] = cheapshark_id(g["name"], e.get("appid")) or ""
                         e["cs_t"] = now
                     except Exception:
                         pass
-                    time.sleep(0.4)
                 if e.get("cs_id"):
                     cs_ids[e["cs_id"]] = g["name"]
             try:
