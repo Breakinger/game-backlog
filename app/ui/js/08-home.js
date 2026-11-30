@@ -47,7 +47,17 @@ function offersFor(name) {
     const f = /free/i.test(e.ps.final) ? 0 : num(e.ps.final), b = num(e.ps.base);
     if (f != null) out.push({ store: "PlayStation Store", price: f, was: b, cur, off: e.ps.discount ? Math.abs(parseInt(e.ps.discount, 10)) || (b ? Math.round(100 - f / b * 100) : 0) : 0, ends: e.ps.ends, url: e.ps.url });
   }
+  if (e.xbox && e.xbox.initial) out.push({ store: "Microsoft Store", price: e.xbox.final, was: e.xbox.initial, cur: e.xbox.currency, off: e.xbox.discount, ends: e.xbox.ends, url: e.xbox.url || "",
+    note: e.xbox.title && e.xbox.title.toLowerCase() !== name.toLowerCase() ? e.xbox.title : "" });
   return out.sort((a, b) => (inGEL(a.price, a.cur) ?? 1e9) - (inGEL(b.price, b.cur) ?? 1e9));
+}
+/* Game Pass: whether a game is in it (console, PC) or leaving it soon */
+const gamepassOf = name => dealState.data?.gamepass?.[name] || null;
+function gpTag(name) {
+  const gp = gamepassOf(name);
+  if (!gp) return "";
+  const where = [gp.console && "console", gp.pc && "PC"].filter(Boolean).join(" and ");
+  return `<span class="gptag ${gp.leaving ? "leaving" : ""}" title="${esc(gp.title || "")}">${gp.leaving ? "Leaving Game Pass soon" : `On Game Pass${where ? ` (${where})` : ""}`}</span>`;
 }
 function priceTag(g) {
   const o = offersFor(g.name), e = dealState.data?.games?.[g.name];
@@ -61,7 +71,7 @@ function priceTag(g) {
 function dealSig() {
   const d = dealState.data;
   if (!d) return "";
-  return JSON.stringify(Object.entries(d.games || {}).map(([n, e]) => [n, e?.steam?.final, e?.steam?.discount, e?.release?.ts, e?.ps?.final])) + (d.dlc || []).length + (d.bundles || []).length;
+  return JSON.stringify(Object.entries(d.games || {}).map(([n, e]) => [n, e?.steam?.final, e?.steam?.discount, e?.release?.ts, e?.ps?.final, e?.xbox?.final])) + (d.dlc || []).length + (d.bundles || []).length + Object.keys(d.gamepass || {}).length;
 }
 async function loadDeals(force) {
   if (!api || dealState.loading) return;
@@ -96,7 +106,7 @@ function dealCard(g) {
     <div class="dbody"><h3>${esc(g.name)}</h3><p class="muted">${esc(plat(g.platform).label)}${g.format === "Physical" ? " · physical" : ""}</p>
       ${best ? `<div class="best" data-url="${esc(best.url)}"><span class="store">${esc(best.store)}${best.region ? " · your region" : ""}</span>
         <span class="now">${best.off > 0 ? `<b>-${best.off}%</b>` : ""}${esc(money(best.price, best.cur))}</span>${best.off > 0 && best.was ? `<s>${esc(money(best.was, best.cur))}</s>` : ""}</div>` : `<p class="muted">No store price yet.</p>`}
-      ${ends}${rel}${low != null ? `<span class="low">All-time low ${esc(money(low, "USD"))}</span>` : ""}
+      ${ends}${rel}${gpTag(g.name)}${low != null ? `<span class="low">All-time low ${esc(money(low, "USD"))}</span>` : ""}
       ${alts ? `<ul class="alts">${alts}</ul>` : ""}
       ${(dealState.data?.links?.[g.name] || []).map(l => `<button class="linkish" data-url="${esc(l.url)}">Search ${esc(l.store)}</button>`).join(" ")}
     </div></article>`;
@@ -105,12 +115,13 @@ function dealsHTML() {
   const d = dealState.data;
   const wish = state.games.filter(g => g.status === "Wishlist");
   const toggle = `<div class="seg" role="group" aria-label="Currency"><button data-money="native" aria-pressed="${state.settings.money !== "GEL"}">Store prices</button><button data-money="GEL" aria-pressed="${state.settings.money === "GEL"}">₾ GEL</button></div>`;
-  const head = `<header class="deals-head"><div><h1>Deals</h1><p class="muted">Your wishlist across Steam (your region), GOG, Humble, Fanatical, Epic and more, the PlayStation Store, and the deal subreddits. ${d?.rates?.date ? `GEL at the ${esc(d.rates.source)} rate of ${new Date(d.rates.date).toLocaleDateString()}.` : ""}</p></div>
+  const head = `<header class="deals-head"><div><h1>Deals</h1><p class="muted">Your wishlist across Steam (your region), GOG, Humble, Fanatical, Epic and more, the PlayStation Store, the Microsoft Store, Game Pass, and the deal subreddits. ${d?.rates?.date ? `GEL at the ${esc(d.rates.source)} rate of ${new Date(d.rates.date).toLocaleDateString()}.` : ""}</p></div>
     <div class="deals-actions">${toggle}<button class="ghost small" id="dealsRefresh">${d?.running ? `<span class="spinner"></span> Checking prices…` : "Check prices now"}</button></div></header>`;
   if (!d) return `${wishTabs()}<section class="deals">${head}<div class="news-loading"><span class="spinner"></span> Checking prices for your wishlist…</div></section>`;
   const onSale = wish.filter(g => offersFor(g.name).some(o => o.off > 0));
   const soon = wish.filter(g => d.games[g.name]?.release?.coming).sort((a, b) => (d.games[a.name].release.ts || 9e12) - (d.games[b.name].release.ts || 9e12));
   const waiting = wish.filter(g => !onSale.includes(g) && !soon.includes(g) && offersFor(g.name).length);
+  const onGP = wish.filter(g => gamepassOf(g.name));
   const renames = Object.entries(d.renames || {}).map(([old, h]) => `<li>${esc(old)} → <b>${esc(h.name)}</b> <small>(${h.suggest ? `spotted in ${esc(h.source)}, not on a store yet` : esc(h.source)})</small> <button class="ghost small" data-rename="${esc(old)}">Rename</button></li>`).join("");
   const subs = (d.subs || []).slice(0, 30).map(p => `<article class="nitem" data-url="${esc(p.url)}" tabindex="0">${p.thumb ? `<div class="nthumb"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(p.thumb)}" onerror="this.parentNode.classList.add('none')"></div>` : ""}
       <div class="ntext"><div class="ntags"><span class="ngame">${esc(p.game)}</span>${p.owned ? `<span>You own it</span>` : ""}${p.flair ? `<span class="nflair">${esc(p.flair)}</span>` : ""}</div><h3>${esc(p.title)}</h3>
@@ -120,13 +131,14 @@ function dealsHTML() {
   const sec = (title, sub, list) => list.length ? `<section class="dsec"><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}<div class="dgrid">${list.map(dealCard).join("")}</div></section>` : "";
   return `${wishTabs()}<section class="deals">${head}${saleBanner()}
     ${renames ? `<section class="dsec"><h2>Official titles found</h2><ul class="renames">${renames}</ul></section>` : ""}
-    ${sec("On sale now", "Cheapest place first. Prices from stores other than Steam and PlayStation are in U.S. dollars.", onSale)}
+    ${sec("On sale now", "Cheapest place first. Prices from PC stores other than Steam are in U.S. dollars.", onSale)}
     ${sec("Coming out", "Counting down to release.", soon)}
+    ${sec("On Game Pass", "Wishlist games you can play with a Game Pass subscription right now, no purchase needed.", onGP)}
     ${dlc ? `<section class="dsec"><h2>DLC on sale</h2><p class="muted">For your Steam games and DLC on your Steam wishlist, minus DLC you've marked as owned.</p><ul class="dlcsale">${dlc}</ul></section>` : ""}
     ${bundles ? `<section class="dsec"><h2>In a bundle right now</h2><p class="muted">Humble Bundle and Fanatical bundles that include a game on your wishlist (or DLC territory for games you own).</p><ul class="dlcsale bundles">${bundles}</ul></section>` : ""}
     ${subs ? `<section class="dsec"><h2>Spotted on the deal subreddits</h2><p class="muted">r/GameDeals, r/PS5Deals, r/PS4Deals, r/NintendoSwitchDeals and r/FreeGameFindings: wishlist games, and DLC or editions for games you own. Amazon and eBay deals usually show up here.</p><div class="news-grid">${subs}</div></section>` : ""}
     ${sec("Waiting for a sale", d.sale && !d.sale.live ? `Full price for now. The ${esc(d.sale.name)} starts in ${countdown(d.sale.start)}.` : "Full price for now.", waiting)}
-    ${!onSale.length && !soon.length && !waiting.length && !d.running ? `<p class="muted">No prices yet. Wishlist games need a Steam, PlayStation Store or PC store listing to be priced.</p>` : ""}
+    ${!onSale.length && !soon.length && !waiting.length && !d.running ? `<p class="muted">No prices yet. Wishlist games need a Steam, PlayStation Store, Microsoft Store or PC store listing to be priced.</p>` : ""}
   </section>`;
 }
 /* the big seasonal Steam sale: a one-time celebration when it starts */

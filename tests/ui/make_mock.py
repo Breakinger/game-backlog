@@ -30,6 +30,10 @@ for i, n in enumerate(names):
                   "developer": "Studio " + str(i % 9), "publisher": "Publisher " + str(i % 7), "migrate_to": "", "notes": "", "store_link": "",
                   "type": "Live service" if n in ("Warframe",) else ""})
     games[-1]["hours_text"] = str(games[-1]["hours"] or "")
+# a few Xbox games, so the Xbox cases, filters and shelves show up
+for g in games:
+    if g["name"] in ("Halo Master Chief Collection", "Starfield"):
+        g["platform"], g["play_on"] = ("Xbox Series", "") if g["name"].startswith("Halo") else ("Xbox PC", "PC")
 books = [{"id": i, "row": i + 2, "name": t, "author": a, "series": "", "number": None, "status": s, "priority": "", "finished": "2026-03-14" if s == "Read" else None,
           "format": "Physical", "score": 9.0 if s == "Read" else None, "notes": "", "store_link": ""}
          for i, (t, a, s) in enumerate([("Neuromancer", "William Gibson", "Reading"), ("Fahrenheit 451", "Ray Bradbury", "Read"), ("Dune", "Frank Herbert", "To read")])]
@@ -40,7 +44,7 @@ data = {"ranking": [{"rank": i + 1, "game": n} for i, n in enumerate(names[:100]
                           "finished": False, "finished_on": None, "hours": None, "notes": "", "kind": "Expansion", "state": "Planned", "priority": "High", "run_for": "Shadow of the Erdtree"}],
         "books": books, "can_edit": True, "synced_at": 1764078000,
         "games_options": {"status": ["Library", "Playing", "Paused", "Wishlist", "Completed", "Dropped"], "priority": ["Extreme", "High", "Medium", "Low"],
-                          "platform": ["Steam", "PS5", "Switch 2", "GOG", "Epic Games", "Ubisoft Connect", "EA App", "Emulation", "PS4", "PS2", "PC (Other)", "Switch"],
+                          "platform": ["Steam", "PS5", "Switch 2", "GOG", "Epic Games", "Ubisoft Connect", "EA App", "Emulation", "PS4", "PS2", "PC (Other)", "Switch", "Xbox Series", "Xbox One", "Xbox PC"],
                           "play_on": ["PC", "Steam Deck"], "format": ["Digital", "Physical"], "upgrade": ["Free upgrade", "Paid upgrade", "No upgrade"]},
         "books_options": {}, "playthroughs_options": {}}
 api = open(os.path.join(ROOT, "dev", "mock_api.js"), encoding="utf-8").read()

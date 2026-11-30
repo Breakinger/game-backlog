@@ -1,4 +1,4 @@
-"""Linked accounts: Steam, PlayStation, Heroic (Epic + GOG) and itch.io.
+"""Linked accounts: Steam, PlayStation, Xbox, Heroic (Epic + GOG) and itch.io.
 
 Every call here is read-only. Keys and tokens live in the encrypted vault and only ever travel to the
 service they belong to, over HTTPS.
@@ -18,6 +18,9 @@ IDLE = lambda: {}   # minutes Masterlog spent idling each Steam game for cards (
 
 from art import similar, same_title, _norm
 import saver
+import xbox
+
+SOURCES = ("steam", "psn", "xbox", "heroic", "itch")
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
 # things in a library that aren't games: soundtracks, tools, servers, demos, add-ons, bonus extras
@@ -313,6 +316,7 @@ class Accounts:
         self.state.setdefault("ach", {})       # steam appid -> {"done", "total", "t"}
         self.state.setdefault("blacklist", [])  # ids and names you never want suggested
         self._match_cache = None
+        self._xbox_pending = None
 
     def _save(self):
         self._match_cache = None
@@ -321,11 +325,12 @@ class Accounts:
     # ----- linking -----
     def status(self):
         out = {}
-        for src in ("steam", "psn", "heroic", "itch"):
+        for src in SOURCES:
             s = self.state["sources"].get(src) or {}
             out[src] = {"linked": self.linked(src), "who": s.get("who"), "games": len(s.get("games") or []),
                         "synced": s.get("synced"), "error": s.get("error")}
         out["heroic"]["found"] = bool(Heroic.folder())
+        out["xbox"]["pending"] = bool(self._xbox_pending)
         out["running"] = self.running
         return out
 
@@ -369,6 +374,32 @@ class Accounts:
         self._save()
         return {"who": user.get("username"), "games": None}
 
+    def link_xbox(self):
+        """Step 1: a code to type at microsoft.com/link. Step 2 is xbox_poll(), until you've signed in there."""
+        self._xbox_pending = xbox.XboxLive.start()
+        return {"pending": True, "code": self._xbox_pending["code"], "url": self._xbox_pending["url"]}
+
+    def xbox_poll(self):
+        p = self._xbox_pending
+        if not p:
+            return {"error": "Press Link to get a new code."}
+        if time.time() > p["until"]:
+            self._xbox_pending = None
+            return {"error": "The code ran out of time. Press Link again for a new one."}
+        try:
+            tok = xbox.XboxLive.poll(p["device"])
+            if not tok:
+                return {"pending": True, "code": p["code"], "url": p["url"]}
+            auth = xbox.XboxLive.xsts(tok["access"])
+        except Exception as e:
+            self._xbox_pending = None
+            return {"error": str(e) or "Couldn't link Xbox."}
+        self._xbox_pending = None
+        self.vault.set("xbox", dict(tok, auth=auth))
+        self.state["sources"]["xbox"] = {"who": auth["gamertag"], "games": [], "synced": None}
+        self._save()
+        return {"who": auth["gamertag"], "games": None}
+
     def unlink(self, src):
         if src == "heroic":
             self.settings["heroic_linked"] = False
@@ -392,6 +423,24 @@ class Accounts:
         new["refresh"] = new.get("refresh") or tok["refresh"]
         self.vault.set("psn", new)
         return new["access"]
+
+    def _xbox_auth(self):
+        tok = self.vault.get("xbox") or {}
+        auth = tok.get("auth") or {}
+        if auth.get("header") and time.time() < auth.get("until", 0):
+            return auth
+        expired = PermissionError("Xbox sign-in expired. Link it again.")
+        if not tok.get("refresh"):
+            raise expired
+        try:
+            if time.time() >= tok.get("access_until", 0):
+                new = xbox.XboxLive.refresh(tok["refresh"])
+                tok.update(access=new["access"], access_until=new["access_until"], refresh=new.get("refresh") or tok["refresh"])
+            tok["auth"] = xbox.XboxLive.xsts(tok["access"])
+        except Exception:
+            raise expired
+        self.vault.set("xbox", tok)
+        return tok["auth"]
 
     def _fetch(self, src):
         if src == "steam":
@@ -453,6 +502,14 @@ class Accounts:
                 out.append({"id": f"psn:{t.get('titleId')}", "name": name, "platform": "PS5" if "ps5" in (t.get("category") or "") else "PS4", "art": _ps_art(t),
                             "minutes": _duration_minutes(t.get("playDuration")), "last_played": t.get("lastPlayedDateTime"), "complete": False})
             return out
+        if src == "xbox":
+            auth = self._xbox_auth()
+            titles = [t for t in xbox.XboxLive.titles(auth) if (t.get("type") or "Game") == "Game"]
+            try:
+                mins = xbox.XboxLive.minutes(auth, [t.get("titleId") for t in titles])
+            except Exception:
+                mins = {}
+            return xbox.parse_titles(titles, mins)
         if src == "heroic":
             return [{"id": f"heroic:{g['runner']}:{g['app']}", "name": g["name"], "platform": "GOG" if g["runner"] == "gog" else "Epic Games",
                      "minutes": g["minutes"], "last_played": g["last_played"], "runner": g["runner"], "app": g["app"], "complete": False}
@@ -468,7 +525,7 @@ class Accounts:
             return
         self.running = True
         try:
-            for src in ("steam", "psn", "heroic", "itch"):
+            for src in SOURCES:
                 if not self.linked(src):
                     continue
                 entry = self.state["sources"].setdefault(src, {})
@@ -496,7 +553,7 @@ class Accounts:
         sig = (tuple((g["name"], g.get("platform")) for g in sheet_games), self.running,
                tuple((k, v.get("synced"), len(v.get("wishlist") or [])) for k, v in self.state["sources"].items()),
                tuple((k, len(v)) for k, v in self.state["seen"].items()), len(self.state["blacklist"]),
-               tuple(s for s in ("steam", "psn", "heroic", "itch") if self.linked(s)))
+               tuple(s for s in SOURCES if self.linked(s)))
         if self._match_cache and self._match_cache[0] == sig:
             return self._match_cache[1]
         exact, words = {}, {}
@@ -507,7 +564,8 @@ class Accounts:
                 if len(w) > 2:
                     words.setdefault(w, []).append(g)
         black = set(self.state["blacklist"])
-        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS2"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",)}
+        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS2"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",),
+                 "xbox": xbox.PLATFORMS}
 
         def find(a, src):
             k = _norm(a["name"])
@@ -563,8 +621,15 @@ class Accounts:
                         f["heroic"] = {"runner": a["runner"], "app": a["app"]}
                     if src == "steam":
                         f["appid"] = a.get("appid")
-                    if a.get("art"):
+                    if a.get("art") and src == "psn":
                         f["ps_art"] = a["art"]
+                    if src == "xbox":
+                        if a.get("art"):
+                            f["xbox_art"] = a["art"]
+                        if a.get("product_id"):
+                            f["xbox_id"] = a["product_id"]
+                        if a.get("gamepass"):
+                            f["gamepass"] = True
                     if src == "psn" and a.get("platform") == "PS5" and best.get("platform") == "PS4":
                         f["ps5_version"] = True   # you have the PS5 version of a PS4 disc: the upgrade is yours
                 elif a["id"] not in black and _norm(a["name"]) not in black:

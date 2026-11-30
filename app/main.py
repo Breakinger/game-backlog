@@ -37,6 +37,7 @@ import sheet
 import updater
 import vault
 import platforms
+import xbox
 from version import VERSION
 
 APP_NAME = "Masterlog"
@@ -63,16 +64,16 @@ def resource(rel):
 DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "refresh_minutes": 2,
             "view_mode": "covers", "sound_on": True, "ambient_volume": 0.35, "fx_volume": 0.5, "intro": True,
             "heroic_linked": False, "big_picture": False, "ambience_path": "", "steam_cc": "GE", "ps_locale": "en-us",
-            "money": "native", "auto_names": True, "scale": 1, "ui_state": {}, "eshop_country": "DE",
+            "money": "native", "auto_names": True, "scale": 1, "ui_state": {}, "eshop_country": "DE", "xbox_market": "US",
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
-         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "classic", "my_goty", "fx_level", "close_to_tray")
+         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 # what stays with each PC when you copy Masterlog to another one
 MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
-SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "ranking")
+SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -429,14 +430,15 @@ class Api:
                         result["pending"] = self._settings["pair_pending"]
                 except Exception as e:
                     result["pair_error"] = str(e)
-        region = (self._settings.get("steam_cc"), self._settings.get("ps_locale"), self._settings.get("eshop_country"))
+        region = (self._settings.get("steam_cc"), self._settings.get("ps_locale"), self._settings.get("eshop_country"), self._settings.get("xbox_market"))
         for k in ("sgdb_key",) + PREFS:
             if k in new:
                 self._settings[k] = new[k]
-        if region != (self._settings.get("steam_cc"), self._settings.get("ps_locale"), self._settings.get("eshop_country")):
+        if region != (self._settings.get("steam_cc"), self._settings.get("ps_locale"), self._settings.get("eshop_country"), self._settings.get("xbox_market")):
             self._deals.state["t"] = 0      # new region: fetch prices again
             for e in self._deals.state.get("games", {}).values():
                 e.pop("ps", None)
+                e.pop("xbox", None)
                 e.pop("steam_ends", None)
                 e.pop("eshop", None)
         self._art.sgdb_key = self._settings.get("sgdb_key", "")
@@ -758,7 +760,7 @@ class Api:
                 appid = self._art.steam_appid(game.get("name", ""))
             except Exception:
                 pass
-        return art.links_for(game, appid, facts.get("heroic"))
+        return art.links_for(game, appid, facts.get("heroic"), xbox_id=facts.get("xbox_id"), gamepass=self._deals.gamepass_of(game.get("name")))
 
     def hero(self, name):
         try:
@@ -860,7 +862,7 @@ class Api:
 
     def _cover_hints(self, name):
         f = self._facts().get(name) or {}
-        return {"appid": f.get("appid"), "ps_art": f.get("ps_art")}
+        return {"appid": f.get("appid"), "ps_art": f.get("ps_art"), "xbox_art": f.get("xbox_art"), "xbox_id": f.get("xbox_id")}
 
     def accounts_status(self):
         return self._accounts.status()
@@ -868,13 +870,22 @@ class Api:
     def link_account(self, source, a="", b=""):
         try:
             fn = {"steam": lambda: self._accounts.link_steam(a, b), "psn": lambda: self._accounts.link_psn(a),
-                  "heroic": self._accounts.link_heroic, "itch": lambda: self._accounts.link_itch(a)}[source]
+                  "heroic": self._accounts.link_heroic, "itch": lambda: self._accounts.link_itch(a), "xbox": self._accounts.link_xbox}[source]
             out = fn()
+            if out.get("pending"):
+                return out      # Xbox: you finish signing in on Microsoft's page; xbox_link_poll() picks it up
             self._write_settings()
             threading.Thread(target=self._accounts.sync, daemon=True).start()
             return out
         except Exception as e:
             return {"error": str(e) or e.__class__.__name__}
+
+    def xbox_link_poll(self):
+        """Whether you've finished signing in at microsoft.com/link yet."""
+        out = self._accounts.xbox_poll()
+        if out.get("who"):
+            threading.Thread(target=self._accounts.sync, daemon=True).start()
+        return out
 
     def unlink_account(self, source):
         self._accounts.unlink(source)
@@ -898,7 +909,7 @@ class Api:
     def candidate_cover(self, name, platform="", appid=None, art_url=None):
         """Cover for a game that's on your account but not in the sheet yet, so you can recognise it."""
         try:
-            return self._art.cover(name, platform or "", {"appid": appid, "ps_art": art_url})
+            return self._art.cover(name, platform or "", {"appid": appid, "ps_art": art_url, "xbox_art": art_url})
         except Exception:
             return None
 
@@ -926,7 +937,7 @@ class Api:
         for it in items or []:
             values = {"name": it["name"], "status": "Wishlist" if it.get("wishlist") else (it.get("status") or "Library"), "platform": it.get("platform") or "Steam",
                       "format": "Digital"}
-            if it.get("platform") in ("Steam", "GOG", "Epic Games", "EA", "Ubisoft Connect", "itch.io", "PC (Other)"):
+            if it.get("platform") in ("Steam", "GOG", "Epic Games", "EA", "Ubisoft Connect", "itch.io", "PC (Other)", xbox.PC):
                 values["play_on"] = "PC"
             if it.get("store_link"):
                 values["store_link"] = it["store_link"]
@@ -941,7 +952,7 @@ class Api:
     def _account_loop(self):
         time.sleep(8)
         while True:
-            if any(self._accounts.linked(s) for s in ("steam", "psn", "heroic", "itch")):
+            if any(self._accounts.linked(s) for s in accounts.SOURCES):
                 try:
                     self._accounts.sync()
                 except Exception:
@@ -996,7 +1007,7 @@ class Api:
             pass
         extra = {"appids": {n: f["appid"] for n, f in facts.items() if f.get("appid")}, "wish_dlc": wish_dlc, "owned_marks": self.dlc_marks()}
         self._deals.refresh(wish, owned, self._settings.get("steam_cc") or "GE", self._settings.get("ps_locale") or "en-us", self._dlc_cached,
-                            extra=extra, eshop_country=self._settings.get("eshop_country") or "DE",
+                            extra=extra, eshop_country=self._settings.get("eshop_country") or "DE", xbox_market=self._settings.get("xbox_market") or "US",
                             news_lookup=lambda name: info.google_news(name, 20))
         self._apply_renames()
 
@@ -1074,7 +1085,7 @@ class Api:
         wish, _ = self._deals_inputs()
         if force or (not self._deals.running and time.time() - (self._deals.state.get("t") or 0) > 3 * 3600):
             threading.Thread(target=self._run_deals, daemon=True).start()
-        snap = self._deals.snapshot([g["name"] for g in wish])
+        snap = self._deals.snapshot([g["name"] for g in wish], [g["name"] for g in self._sheet_games()])
         snap["links"] = {g["name"]: deals.physical_links(g["name"], g.get("platform")) for g in wish
                          if g.get("platform") in deals.PHYSICAL_LABEL}
         snap["running"] = self._deals.running or force
@@ -1311,7 +1322,7 @@ class Api:
     def store_search(self, q):
         import storesearch
         try:
-            return storesearch.search(q, self._igdb)
+            return storesearch.search(q, self._igdb, self._settings.get("xbox_market") or "US")
         except Exception as e:
             return {"items": [], "errors": [str(e)[:160]]}
 
@@ -1323,12 +1334,16 @@ class Api:
         if not name:
             return {"error": "Which game?"}
         values = {"name": name, "status": "Wishlist", "platform": platform or "Steam", "format": "Digital"}
-        if platform == "Steam":
+        if platform in ("Steam", xbox.PC):
             values["play_on"] = "PC"
         if priority:
             values["priority"] = priority
         link = str(item.get("link") or "")
-        if link.startswith("https://") and (platform == "Steam") == ("steampowered.com" in link):
+        if platform in xbox.PLATFORMS:
+            xid = str(item.get("xbox_id") or "")
+            if re.fullmatch(r"[A-Za-z0-9]{12}", xid):
+                values["store_link"] = xbox.store_url(xid)
+        elif link.startswith("https://") and (platform == "Steam") == ("steampowered.com" in link):
             values["store_link"] = link
         rel = str(item.get("release") or "")
         m = re.match(r"(\d{4})-(\d{2})-(\d{2})$", rel)

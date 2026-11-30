@@ -88,7 +88,8 @@ class Cache:
 
 MC_PLATFORM = {"PS5": "PlayStation 5", "PS4": "PlayStation 4", "PS2": "PlayStation 2", "Switch 2": "Nintendo Switch 2",
                "Switch": "Nintendo Switch", "Steam": "PC", "GOG": "PC", "Epic Games": "PC", "Ubisoft Connect": "PC",
-               "EA App": "PC", "PC (Other)": "PC", "Emulation": None}
+               "EA App": "PC", "PC (Other)": "PC", "Emulation": None,
+               "Xbox Series": "Xbox Series X", "Xbox One": "Xbox One", "Xbox 360": "Xbox 360", "Xbox PC": "PC"}
 
 
 def mc_search(query, limit=10):
@@ -308,6 +309,9 @@ class Info:
             jobs["steam_app"] = self.pool.submit(steam_details, appid)
         if plat in ("PS5", "PS4", "PS2"):
             jobs["ps"] = self.pool.submit(ps_store_rating, name)
+        if plat in ("Xbox Series", "Xbox One", "Xbox 360", "Xbox PC"):
+            import xbox
+            jobs["xbox"] = self.pool.submit(lambda: ((xbox.find(name) or {}).get("rating")))
         res = {}
         for k, f in jobs.items():
             try:
@@ -331,10 +335,10 @@ class Info:
             "metacritic": mc and {k: mc.get(k) for k in ("title", "url", "critic", "critic_count", "user", "user_count", "user_sentiment")},
             "platform_score": primary, "platform_name": main_platform,
             "other_platforms": sorted(others, key=lambda p: -(p["score"] or 0)),
-            "steam": res.get("steam"), "playstation": res.get("ps"),
+            "steam": res.get("steam"), "playstation": res.get("ps"), "xbox": res.get("xbox"),
             "appid": appid,
         }
-        if any([out["metacritic"], out["steam"], out["playstation"]]):
+        if any([out["metacritic"], out["steam"], out["playstation"], out["xbox"]]):
             self.cache.put("ratings", key, out)
         return out
 

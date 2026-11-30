@@ -3,6 +3,7 @@
 - Steam prices in your Steam region (Georgia uses Steam's U.S. dollar region), with the sale's end time.
 - Every other PC store CheapShark tracks (GOG, Humble, Fanatical, Green Man Gaming, Epic, …) and the all-time low.
 - PlayStation Store prices for PlayStation games (region you choose).
+- Microsoft Store prices for Xbox games (market you choose), and which of your games are on Game Pass or leaving it.
 - Matching posts from r/GameDeals, r/PS4Deals, r/PS5Deals, r/NintendoSwitchDeals and r/FreeGameFindings,
   which is where Amazon, eBay, Humble and Fanatical deals usually show up first.
 - Release countdowns, Steam's big seasonal sales, and the National Bank of Georgia's daily rates for GEL.
@@ -20,6 +21,7 @@ from datetime import datetime, timezone
 from art import _norm, numerals, same_title
 import feeds
 import saver
+import xbox
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 HOUR = 3600
@@ -28,7 +30,9 @@ DEAL_SUBS = [("GameDeals", "r/GameDeals", "pc"), ("FreeGameFindings", "r/FreeGam
 PC = {"Steam", "GOG", "Epic Games", "EA", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation"}
 PS = {"PS5", "PS4", "PS2"}
 SWITCH = {"Switch 2", "Switch"}
-PHYSICAL_LABEL = {"PS5": "PS5", "PS4": "PS4", "Switch 2": "Nintendo Switch 2", "Switch": "Nintendo Switch", "PS2": "PS2"}
+XBOX = set(xbox.PLATFORMS)
+PHYSICAL_LABEL = {"PS5": "PS5", "PS4": "PS4", "Switch 2": "Nintendo Switch 2", "Switch": "Nintendo Switch", "PS2": "PS2",
+                  "Xbox Series": "Xbox Series X", "Xbox One": "Xbox One", "Xbox 360": "Xbox 360"}
 
 # Steam's big storewide sales, from Valve's Steamworks calendar. All start and end at 10:00 Pacific.
 STEAM_SALES = [
@@ -416,6 +420,7 @@ class Deals:
         self.running = False
         self.state = {"games": {}, "subs": [], "rates": None, "t": 0}
         self.ebay = None
+        self.gamepass = xbox.GamePass()
         try:
             with open(self.path, encoding="utf-8") as f:
                 st = json.load(f)
@@ -499,7 +504,7 @@ class Deals:
         out.sort(key=lambda d: (not d["wishlisted"], -d["price"]["discount"]))
         return out[:60]
 
-    def refresh(self, wishlist, owned, cc="GE", ps_locale="en-us", dlc_lookup=None, extra=None, eshop_country="DE", news_lookup=None):
+    def refresh(self, wishlist, owned, cc="GE", ps_locale="en-us", dlc_lookup=None, extra=None, eshop_country="DE", news_lookup=None, xbox_market="US"):
         """Slow: runs in the background and fills self.state; the page polls snapshot()."""
         if self.running:
             return
@@ -599,6 +604,29 @@ class Deals:
                             pass
                         time.sleep(0.6)
             self._remember()
+            # Microsoft Store (Xbox and the Xbox app on PC)
+            for g in wishlist:
+                if g.get("platform") in XBOX:
+                    e = games[g["name"]]
+                    if not e.get("xbox") or now - e["xbox"].get("t", 0) > 6 * HOUR:
+                        try:
+                            p = xbox.find(g["name"], xbox_market, same_title)
+                            e["xbox"] = dict((p or {}).get("price") or {}, url=(p or {}).get("url"), title=(p or {}).get("title"), t=now)
+                        except Exception:
+                            pass
+                        time.sleep(0.4)
+            # Game Pass: wishlist games you could play with it, and games you play that are leaving it
+            try:
+                gp = self.gamepass.lists(xbox_market)
+                found = {}
+                for g in list(wishlist) + list(owned):
+                    hit = xbox.GamePass.lookup(gp, g["name"], same_title)
+                    if hit:
+                        found[g["name"]] = {k: hit[k] for k in ("console", "pc", "leaving", "title", "id")}
+                st["gamepass"] = found
+            except Exception:
+                pass
+            self._remember()
             # deal subreddits: wishlist games, and DLC or editions for games you own
             posts = []
             for sub, label, kind in DEAL_SUBS:
@@ -680,10 +708,14 @@ class Deals:
         finally:
             self.running = False
 
-    def snapshot(self, wishlist_names):
+    def gamepass_of(self, name):
+        return (self.state.get("gamepass") or {}).get(name)
+
+    def snapshot(self, wishlist_names, all_names=None):
         st = self.state
         sale = steam_sales()
-        return {"games": {n: st["games"].get(n) for n in wishlist_names if st["games"].get(n)},
+        names = set(all_names or wishlist_names)
+        return {"gamepass": {n: v for n, v in (st.get("gamepass") or {}).items() if n in names},"games": {n: st["games"].get(n) for n in wishlist_names if st["games"].get(n)},
                 "subs": st.get("subs") or [], "dlc": st.get("dlc") or [], "rates": st.get("rates"), "bundles": st.get("bundles") or [],
                 "renames": {k: v for k, v in (st.get("renames") or {}).items() if k in wishlist_names and not v.get("done") and not v.get("undone")},
                 "sale": sale, "t": st.get("t", 0), "running": self.running}

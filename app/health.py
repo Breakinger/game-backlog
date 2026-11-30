@@ -31,6 +31,14 @@ HOSTS = {
     "www.metacritic.com": ("metacritic", "Metacritic", "Critic and user scores"),
     "backend.metacritic.com": ("metacritic", "Metacritic", "Critic and user scores"),
     "store.playstation.com": ("psstore", "PlayStation Store", "PlayStation prices and ratings"),
+    "displaycatalog.mp.microsoft.com": ("msstore", "Microsoft Store", "Xbox prices, covers, ratings and store search"),
+    "store-images.s-microsoft.com": ("msstore", "Microsoft Store", "Xbox prices, covers, ratings and store search"),
+    "catalog.gamepass.com": ("gamepass", "Game Pass", "Which of your games are on Game Pass, or leaving it"),
+    "login.live.com": ("xbox", "Xbox Live", "Your Xbox games, hours and achievements"),
+    "user.auth.xboxlive.com": ("xbox", "Xbox Live", "Your Xbox games, hours and achievements"),
+    "xsts.auth.xboxlive.com": ("xbox", "Xbox Live", "Your Xbox games, hours and achievements"),
+    "titlehub.xboxlive.com": ("xbox", "Xbox Live", "Your Xbox games, hours and achievements"),
+    "userstats.xboxlive.com": ("xbox", "Xbox Live", "Your Xbox games, hours and achievements"),
     "www.cheapshark.com": ("cheapshark", "CheapShark", "PC store prices"),
     "nbg.gov.ge": ("rates", "Exchange rates", "Prices in lari"),
     "open.er-api.com": ("rates", "Exchange rates", "Prices in lari"),
@@ -202,8 +210,10 @@ def install(data_dir):
         try:
             r = orig(req, *a, **k)
         except urllib.error.HTTPError as e:
-            # 'not found' means the site answered: a missing page, not a broken source
-            record(url, e.code in (404, 410), None if e.code in (404, 410) else _reason(e))
+            # 'not found' means the site answered: a missing page, not a broken source; so does Microsoft's
+            # 'still waiting for you to sign in' while you link Xbox
+            answered = e.code in (404, 410) or (e.code == 400 and "login.live.com/oauth20_token" in url)
+            record(url, answered, None if answered else _reason(e))
             raise
         except Exception as e:
             record(url, False, _reason(e))
