@@ -209,6 +209,15 @@
      "Reddit is read one subreddit at a time, and after a refusal Masterlog waits instead of asking again and again",
      "A game with no Fextralife wiki no longer marks Fextralife as down"
     ]
+   },
+   {
+    "v": "1.0.57.3",
+    "date": "2026-11-30",
+    "notes": [
+     "New Masterlog logo: a silver disc with a blue M, brighter and easier to spot in the taskbar and tray",
+     "The logo now sits next to the name in the top bar, and the name is brighter",
+     "The intro shows the new logo above the name"
+    ]
    }
   ]
  },
