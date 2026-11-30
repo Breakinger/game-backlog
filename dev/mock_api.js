@@ -8,6 +8,19 @@
   };
   let i = 0;
   const wait = (v, ms = 250) => new Promise(r => setTimeout(() => r(v), ms));
+  function mockLeaks() {
+    const subs = (window.__ml_subs = window.__ml_subs || ["GamingLeaksAndRumours", "LeaksAndRumors", "DCULeaks", "MarvelStudiosSpoilers"].map(sub => ({ sub, flairs: {} })));
+    const titles = ["Insider: next open-world game from a big studio set in feudal Japan, reveal planned for spring", "Ratings board lists an unannounced remaster for PS5 and Switch 2",
+      "Set photos show a familiar face returning for the next DC film", "Trade report: casting announced for the Fantastic Four sequel", "What do you all think about the rumour?", "Datamine finds three unreleased maps in the latest patch"];
+    const flairs = [["Rumour", "rumor"], ["Leak", "leak"], ["Set Photos", "leak"], ["News", "news"], ["Discussion", "talk"], ["Leak", "leak"]];
+    return { errors: [], subs, items: Array.from({ length: 18 }, (_, k) => ({
+      title: titles[k % 6], url: "https://www.reddit.com/r/x/comments/" + k, date: Date.now() / 1000 - k * 3600 - 300,
+      source: "r/" + subs[k % subs.length].sub, flair: flairs[k % 6][0], kind: flairs[k % 6][1], spoiler: k % 4 === 3,
+      summary: k % 2 ? "" : "Two sources say the reveal is planned for the spring showcase.",
+      text: k % 2 ? "" : "Two sources say the reveal is planned for the **spring showcase**.\n\n> Take it with a grain of salt.\n\n- Japan setting\n- New engine\n\nSource: [the original post](https://example.com/story) and >!a hidden detail!<",
+      thumb: k % 3 === 2 ? null : art("leak" + k, k), images: k % 3 === 2 ? [] : [art("leak" + k, k)],
+      link: k % 3 === 1 ? "https://example.com/article" : "", domain: k % 3 === 1 ? "example.com" : "", comments: 120 })) };
+  }
   window.pywebview = { api: {
     get_settings: async () => ({ intro: !window.SKIP_INTRO, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
     save_settings: async s => s, set_pref: async () => true, cached: async () => window.MOCK, sync: async () => window.MOCK,
@@ -124,10 +137,11 @@
       wishlist: [{ id: "steamwish:9", name: "Hollow Knight: Silksong", platform: "Steam", source: "steam", appid: 9 }], wish_appids: [9], new: [], unreviewed: window.MOCK_IMPORT ? ["steam"] : [] }),
     accounts_seen: async () => true, accounts_sync: async () => true, import_games: async l => wait({ added: l.map(x => x.name), failed: [] }),
     link_account: async k => wait(k === "xbox" ? { pending: true, code: "ABCD1234", url: "https://www.microsoft.com/link" } : { who: "test", games: 10 }), unlink_account: async () => ({}),
+    reddit_sub_check: async t => wait(/^r?\/?[A-Za-z0-9_]{2,21}$/.test(t.replace(/^r\//, "")) ? { sub: t.replace(/^r\//, ""), flairs: ["News"] } : { error: "That doesn't look like a subreddit name." }, 200),
     xbox_link_poll: async () => wait({ who: "Tester", games: null }, 200),
     update_check: async () => ({ current: "1.0.4", latest: "1.0.5", available: true, can_install: true, page: "x" }),
     update_progress: async () => ({ state: "downloading", done: 5, total: 10 }), update_apply: async () => ({ ok: true }),
-    news_section: async sec => wait({ errors: sec === "breaking" ? ["Bloomberg: URLError"] : [], pending: 0, items: Array.from({ length: 14 }, (_, k) => ({
+    news_section: async sec => sec === "leaks" ? wait(mockLeaks()) : wait({ errors: sec === "breaking" ? ["Bloomberg: URLError"] : [], pending: 0, items: Array.from({ length: 14 }, (_, k) => ({
       title: sec === "leaks" ? ["Insider: Next Assassin's Creed set in Japan's Edo period, reveal planned for spring", "Rumour: Hollow Knight Silksong DLC listed on retailer", "Ratings board lists unannounced remaster for PS5 and Switch 2"][k % 3]
         : sec === "marvel" ? ["Set photos tease a familiar face returning", "Runtime for the next DCU film reportedly confirmed"][k % 2]
         : sec === "yours" ? ["Update 1.12 \"Ember\" is out", "Hotfix 1.12.1", "Season 9 roadmap"][k % 3]

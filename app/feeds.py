@@ -1,5 +1,5 @@
-"""The News catalog: leaks and rumours, breaking news from the gaming press, Marvel & DC spoilers, and updates for
-your own games. Reads public RSS feeds and Reddit's public listings; nothing is posted or logged in."""
+"""The News catalog: breaking news from the gaming press, leaks and rumours from the subreddits you follow, and
+updates for your own games. Reads public RSS feeds and Reddit's public listings; nothing is posted or logged in."""
 import concurrent.futures as cf
 import html
 import json
@@ -128,11 +128,65 @@ def _reddit_oauth():
     return _reddit_token["token"]
 
 
+# Leaks and rumours: the subreddits you follow (Settings in the tab), only their posts, never the comments
+DEFAULT_SUBS = ["GamingLeaksAndRumours", "LeaksAndRumors", "DCULeaks", "MarvelStudiosSpoilers"]
+SUB_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]{1,20}$")
+# what a post's flair says it is. Moderators' "removed" marks and debunked posts are dropped; chat is hidden by default
+_GONE = re.compile(r"^\s*removed|not a (leak|rumou?r)|\brule ?\d|low.?effort|duplicate|repost|misleading|\bfake\b|debunk|\bfalse\b|\bspam\b", re.I)
+_TALK = re.compile(r"discuss|\bmeta\b|question|opinion|theor|humou?r|meme|megathread|\bpoll\b|\bfan\b|fan.?(art|made|cast|edit)|request|apprecia|"
+                   r"\brant\b|off.?topic|weekly|daily|community|shitpost|joke|recommend|\bhelp\b|specula|serious|reaction|\bama\b|mod post|petition|prediction", re.I)
+_RUMOR = re.compile(r"rumou?r|unverified|unconfirmed|claim|scoop|insider|hearsay|alleged|whisper", re.I)
+_LEAK = re.compile(r"leak|datamin|set (photo|pic|image|video)|spy (shot|photo)|footage", re.I)
+_NEWS = re.compile(r"news|official|announce|trailer|teaser|release|box office|casting|\bcast\b|first look|promo|poster|clip|interview|article|"
+                   r"report|confirm|image|video|reveal|press|update|patch|marketing|merch|toy|still|rating|trade", re.I)
+
+
+def kind_of(flair):
+    """leak, rumor, news, talk (discussion and other chat), gone (removed or debunked) or other (no flair or one we don't know)."""
+    f = (flair or "").strip()
+    if not f:
+        return "other"
+    for kind, rx in (("gone", _GONE), ("talk", _TALK), ("rumor", _RUMOR), ("leak", _LEAK), ("news", _NEWS)):
+        if rx.search(f):
+            return kind
+    return "other"
+
+
+def sub_name(text):
+    """'r/DCULeaks', 'https://www.reddit.com/r/DCULeaks/new' or 'DCULeaks' -> 'DCULeaks' (None if it isn't one)."""
+    t = (text or "").strip()
+    m = re.search(r"(?:^|/)r/([A-Za-z0-9_]+)", t)
+    t = m.group(1) if m else t.strip("/ ")
+    return t if SUB_NAME.match(t) else None
+
+
+def _images(p):
+    """The post's pictures, largest sensible size first: a gallery, or the preview of an image or link post."""
+    out = []
+    meta = p.get("media_metadata") or {}
+    for g in ((p.get("gallery_data") or {}).get("items") or [])[:8]:
+        m = meta.get(g.get("media_id")) or {}
+        if m.get("status") != "valid" or m.get("e") not in ("Image", "AnimatedImage"):
+            continue
+        res = [r for r in (m.get("p") or []) if r.get("x", 0) <= 1080]
+        best = (res[-1] if res else None) or m.get("s") or {}
+        u = best.get("u") or best.get("gif")
+        if u:
+            out.append(html.unescape(u))
+    if not out:
+        for im in ((p.get("preview") or {}).get("images") or [])[:1]:
+            res = [r for r in (im.get("resolutions") or []) if r.get("width", 0) <= 1080]
+            best = (res[-1] if res else None) or im.get("source") or {}
+            if best.get("url"):
+                out.append(html.unescape(best["url"]))
+    return out
+
+
 def _reddit_posts(data, label):
     out = []
     for c in (data.get("data") or {}).get("children") or []:
         p = c.get("data") or {}
-        if p.get("over_18") or p.get("stickied"):
+        if p.get("over_18") or p.get("stickied") or p.get("removed_by_category"):
             continue
         thumb = None
         imgs = ((p.get("preview") or {}).get("images") or [])
@@ -144,10 +198,16 @@ def _reddit_posts(data, label):
             thumb = p["thumbnail"]
         link = p.get("url_overridden_by_dest") or ""
         domain = p.get("domain") or ""
+        text = p.get("selftext") or ""
+        if text.strip() in ("[removed]", "[deleted]"):
+            text = ""
+        pics = _images(p)
+        flair = html.unescape(p.get("link_flair_text") or "").strip()
         out.append({"title": html.unescape(p.get("title", "")), "url": "https://www.reddit.com" + p.get("permalink", ""),
-                    "date": int(p.get("created_utc") or 0), "source": label, "summary": _clean(p.get("selftext", ""), 260),
-                    "thumb": thumb, "flair": p.get("link_flair_text") or "", "spoiler": bool(p.get("spoiler")),
+                    "date": int(p.get("created_utc") or 0), "source": label, "summary": _clean(text, 260),
+                    "thumb": thumb or (pics[0] if pics else None), "flair": flair, "kind": kind_of(flair), "spoiler": bool(p.get("spoiler")),
                     "score": p.get("score"), "comments": p.get("num_comments"),
+                    "text": text[:8000], "images": pics,
                     "link": link if link and "reddit.com" not in domain and not domain.startswith("self.") else "",
                     "domain": domain if domain and not domain.startswith("self.") else ""})
     return out
@@ -279,17 +339,27 @@ class Feeds:
             self.cache[label] = entry
         return entry
 
-    def section(self, name, limit=120):
-        sources = SECTIONS.get(name) or []
-        futures = [self.pool.submit(self._load, *s) for s in sources]
+    def _load_all(self, sources):
+        # Reddit turns away bursts, so subreddits are read one after another, never side by side
+        return [self._load(*s) for s in sources]
+
+    def section(self, name, limit=120, sources=None):
+        sources = sources if sources is not None else (SECTIONS.get(name) or [])
+        slow = [s for s in sources if s[0] == "reddit"]
+        futures = [self.pool.submit(self._load, *s) for s in sources if s[0] != "reddit"]
+        if slow:
+            futures.append(self.pool.submit(self._load_all, slow))
         items, errors = [], []
         for f in futures:
-            _, got, err = f.result()
-            items += got
-            if err:
-                errors.append(err)
+            got_all = f.result()
+            for _, got, err in (got_all if isinstance(got_all, list) else [got_all]):
+                items += got
+                if err:
+                    errors.append(err)
         seen, out = set(), []
         for i in sorted(items, key=lambda x: -(x.get("date") or 0)):
+            if i.get("kind") == "gone":
+                continue
             k = (i.get("url") or i.get("title", "")).split("?")[0]
             if k in seen:
                 continue

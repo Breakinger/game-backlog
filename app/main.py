@@ -67,13 +67,13 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "money": "native", "auto_names": True, "scale": 1, "ui_state": {}, "eshop_country": "DE", "xbox_market": "US",
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
-         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray")
+         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 # what stays with each PC when you copy Masterlog to another one
 MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
-SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking")
+SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -1211,7 +1211,34 @@ class Api:
                      ("Playing", "Paused", "Library", "Live service", "Wishlist", "Completed") or g.get("type") == "Live service"]
             games.sort(key=lambda g: (g.get("status") not in ("Playing", "Live service"), g.get("status") == "Completed"))
             return _safe(self._info.your_news, games) or {"items": [], "pending": 0}
+        if name == "leaks":
+            subs = self._reddit_subs()
+            out = _safe(self._feeds.section, name, 150, [("reddit", s["sub"], "r/" + s["sub"]) for s in subs]) or {"items": [], "errors": ["Couldn't load the news."]}
+            out["subs"] = subs
+            return out
         return _safe(self._feeds.section, name) or {"items": [], "errors": ["Couldn't load the news."]}
+
+    def _reddit_subs(self):
+        subs = self._settings.get("reddit_subs")
+        if not isinstance(subs, list):
+            subs = [{"sub": n, "flairs": {}} for n in feeds.DEFAULT_SUBS]
+        return [x for x in subs if isinstance(x, dict) and feeds.sub_name(x.get("sub"))]
+
+    def reddit_sub_check(self, text):
+        """Before following a subreddit: tidy the name and read it once, so its posts are ready when it's added."""
+        name = feeds.sub_name(text)
+        if not name:
+            return {"error": "That doesn't look like a subreddit name. Try something like r/GamingLeaksAndRumours."}
+        try:
+            items = feeds.reddit(name, "r/" + name)
+        except Exception:
+            return {"sub": name, "note": "Reddit didn't answer just now, so Masterlog couldn't check it. It's added anyway and loads with the rest."}
+        if not items:
+            return {"error": f"r/{name} has no posts Masterlog can show. It may be private, banned or not exist."}
+        real = next((i["url"].split("/r/")[1].split("/")[0] for i in items if "/r/" in (i.get("url") or "")), name)
+        with self._feeds.lock:
+            self._feeds.cache["r/" + real] = (time.time(), [dict(i, source="r/" + real) for i in items], None)
+        return {"sub": real, "flairs": sorted({i["flair"] for i in items if i.get("flair")})}
 
     def set_youtube_key(self, key):
         """Optional: the official YouTube Data API instead of reading YouTube's search page."""
