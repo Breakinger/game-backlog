@@ -219,7 +219,14 @@ def _ps_art(title):
 
 
 def _clean_ps_name(n):
-    return re.sub(r"\s*(\(PS[45]\)|PS[45]( & PS[45])?|Trophies|™|®)\s*", " ", n or "").strip()
+    return re.sub(r"\s*(\(PS[345]\)|PS[345]( & PS[345])?|Trophies|™|®)\s*", " ", n or "").strip()
+
+
+def _ps_trophy_platform(s):
+    """The console a trophy list is for ("PS5", "PS4", "PS3", "PS3,PSVITA"…): the newest one in it. A Vita-only list
+    stays on PS4, as before."""
+    plats = {p.strip().upper() for p in (s or "").split(",")}
+    return "PS5" if "PS5" in plats else "PS4" if "PS4" in plats else "PS3" if "PS3" in plats else "PS4"
 
 
 # ---------------- Heroic (reads local files only) ----------------
@@ -495,7 +502,7 @@ class Accounts:
             out = []
             for t in PSN.trophies(access):
                 name = _clean_ps_name(t.get("trophyTitleName"))
-                plat = "PS5" if "PS5" in (t.get("trophyTitlePlatform") or "") else "PS4"
+                plat = _ps_trophy_platform(t.get("trophyTitlePlatform"))
                 earned, defined = t.get("earnedTrophies") or {}, t.get("definedTrophies") or {}
                 p = played.pop(_norm(name), {})
                 out.append({"id": f"psn:{t.get('npCommunicationId')}", "name": name, "platform": plat, "art": _ps_art(p),
@@ -578,7 +585,7 @@ class Accounts:
                 if len(w) > 2:
                     words.setdefault(w, []).append(g)
         black = set(self.state["blacklist"])
-        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS2"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",),
+        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS3", "PS2", "PS1"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",),
                  "xbox": xbox.PLATFORMS}
 
         def find(a, src):
@@ -596,7 +603,9 @@ class Accounts:
             if not pool:
                 return None
             # the same game on several platforms: the row for this account's platform
-            return next((g for g in pool if g.get("platform") in PLATS.get(src, ())), pool[0])
+            # (the very platform first: a PS3 trophy list goes to your PS3 row, not the PS4 one)
+            return next((g for g in pool if g.get("platform") == a.get("platform")),
+                        next((g for g in pool if g.get("platform") in PLATS.get(src, ())), pool[0]))
 
         facts, candidates, new_ids, unreviewed, wish = {}, [], [], [], []
         wish_appids = []

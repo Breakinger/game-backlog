@@ -12,8 +12,10 @@ import urllib.request
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
 # IGDB platform names and abbreviations → the platforms Masterlog knows (the rest still show, for information)
-PLATFORM_MAP = [(r"playstation 5|\bps5\b", "PS5"), (r"playstation 4|\bps4\b", "PS4"), (r"playstation 2|\bps2\b", "PS2"),
+PLATFORM_MAP = [(r"playstation 5|\bps5\b", "PS5"), (r"playstation 4|\bps4\b", "PS4"), (r"playstation 3|\bps3\b", "PS3"),
+                (r"playstation 2|\bps2\b", "PS2"), (r"^playstation$|playstation 1|\bps1\b|\bpsx\b|\bps one\b", "PS1"),
                 (r"switch 2", "Switch 2"), (r"nintendo switch|\bswitch\b", "Switch"),
+                (r"wii u|\bwiiu\b", "Wii U"), (r"\bwii\b", "Wii"), (r"gamecube|\bngc\b|\bgcn\b", "GameCube"),
                 (r"xbox series", "Xbox Series"), (r"xbox one|\bxone\b", "Xbox One"), (r"xbox 360|\bx360\b", "Xbox 360"),
                 (r"\bpc\b|windows|\bwin\b", "Steam")]
 # IGDB kinds that aren't a game you'd buy on its own: DLC, expansion, bundle, mod, episode, season, fork, pack, update

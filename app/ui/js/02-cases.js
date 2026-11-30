@@ -434,8 +434,10 @@ function loadVirtualArt(root) {
 }
 
 /* ----- the same game more than once: one cover, the other copies stacked behind it ----- */
-// physical first (see copyRank), then PS5 / Switch / Steam over the rest; Xbox consoles after PS4, the Xbox app with the PC launchers
-const PLAT_RANK = ["PS5", "Switch 2", "Switch", "Steam", "PS4", "Xbox Series", "Xbox One", "GOG", "Epic Games", "Xbox PC", "EA", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation", "PS2", "Xbox 360"];
+// physical first (see copyRank), then PS5 / Switch / Steam over the rest; Xbox consoles after PS4, the Xbox app with the PC launchers;
+// the older systems last: PS2, then PS1 (plays on the PS2), then the ones you'd need another console for
+const PLAT_RANK = ["PS5", "Switch 2", "Switch", "Steam", "PS4", "Xbox Series", "Xbox One", "GOG", "Epic Games", "Xbox PC", "EA", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation",
+  "PS2", "PS1", "PS3", "Xbox 360", "Wii U", "Wii", "GameCube"];
 const VERSION_WORDS = [[/\banniversary( edition)?\b/, 3], [/\bspecial edition\b/, 3], [/\benhanced( edition)?\b/, 3], [/\bdefinitive( edition)?\b/, 2],
   [/\bremaster(ed)?\b/, 2], [/\bdirector'?s cut\b/, 2], [/\b(complete|ultimate|goty|game of the year)( edition)?\b/, 1], [/\blegacy( edition)?\b/, -3],
   [/\b(classic|original)( edition)?\b/, -2]];
