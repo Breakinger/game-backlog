@@ -194,6 +194,15 @@
     "v": "1.0.57.1",
     "date": "2026-11-30",
     "notes": [
+     "Your Xbox library is now only the games your Microsoft account holds a license for; games launched through Steam or elsewhere no longer show up",
+     "Xbox and Xbox PC are always in the platform filters, even before your first Xbox game",
+     "After updating, Xbox rechecks your library on its own; if it asks, unlink Xbox and link it again"
+    ]
+   },
+   {
+    "v": "1.0.57.2",
+    "date": "2026-11-30",
+    "notes": [
      "New Masterlog logo: a silver disc with a blue M, brighter and easier to spot in the taskbar and tray",
      "The logo now sits next to the name in the top bar, and the name is brighter",
      "The intro shows the new logo above the name"

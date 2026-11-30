@@ -411,7 +411,8 @@ const PLAT_TREE = [
 ];
 const PLAT_LEAVES = PLAT_TREE.flatMap(t => t.items.flatMap(i => i.sub ? i.items.map(x => ({ ...x, c: i.c })) : [i]));
 function platPicker(f) {
-  const has = new Set(PLAT_LEAVES.filter(l => state.games.some(l.match)).map(l => l.key));
+  // Xbox and Xbox PC always show, so you can filter by them before your first Xbox game
+  const has = new Set([...PLAT_LEAVES.filter(l => state.games.some(l.match)).map(l => l.key), "xbox", "xboxpc"]);
   const leaf = (l, c) => `<button type="button" class="pleaf" data-pleaf="${l.key}" aria-pressed="${f.plats.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
   const allOn = keys => keys.length && keys.every(k => f.plats.has(k));
   return `<div class="plats" role="group" aria-label="Where you play">${PLAT_TREE.map(t => {
