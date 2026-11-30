@@ -27,12 +27,16 @@ DAY = 86400
 SOON = 3 * DAY          # most events appear three days before they start
 
 YT = "https://www.youtube.com/@{}/streams"
+YT_CHANNEL = "https://www.youtube.com/@{}"
 TW = "https://www.twitch.tv/{}"
 SERIES = {
     "tga": {"name": "The Game Awards", "kind": "Awards show", "theme": "tga", "hours": 3.5, "lead": 21 * DAY,
             "match": r"\bthe game awards\b(?! (?:20\d\d )?(?:nominee|winner|vote|predict))",
             "watch": [("YouTube", YT.format("thegameawards")), ("Twitch", TW.format("thegameawards"))],
-            "links": [("Official site", "https://thegameawards.com"), ("All nominees", "https://thegameawards.com/nominees")]},
+            "links": [("Official site", "https://thegameawards.com"), ("All nominees", "https://thegameawards.com/nominees")],
+            # thegameawards.com sits behind a Cloudflare check that turns apps away (403); the show's own YouTube
+            # channel banner is the same official key art, with this year's date on it
+            "art": [YT_CHANNEL.format("thegameawards")]},
     "sop": {"name": "State of Play", "kind": "PlayStation showcase", "theme": "ps", "hours": 1, "match": r"\bstate of play\b",
             "watch": [("YouTube", YT.format("PlayStation")), ("Twitch", TW.format("playstation"))],
             "links": [("PlayStation Blog", "https://blog.playstation.com/")]},
@@ -217,6 +221,23 @@ def og_image(page, base):
     return None
 
 
+def youtube_banner(page):
+    """A YouTube channel's banner (the widest copy): channels refresh it for each show with that year's key art."""
+    m = re.search(r'"banner":\{"imageBannerViewModel":\{"image":\{"sources":\[(.*?)\]', page or "")
+    block = m.group(1) if m else ""
+    best, width = None, 0
+    for u, w in re.findall(r'"url":"(https://yt3\.googleusercontent\.com/[^"]+)","width":(\d+)', block):
+        if int(w) > width:
+            best, width = u.replace("\\u0026", "&"), int(w)
+    return best
+
+
+def art_pages(e):
+    """Where an event's official art is looked up, best first: its announcement, then the official pages."""
+    s = SERIES.get(e.get("series")) or {}
+    return [u for u in [e.get("url")] + (s.get("art") or [u for _, u in (s.get("links") or [])][:1]) if u]
+
+
 def _iso(s):
     return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
 
@@ -311,7 +332,10 @@ class Events:
             self.store = {"t": 0, "steam": [], "seen": []}
 
     def _get(self, url, timeout=20):
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
+        h = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
+        if "youtube.com/" in url:
+            h["Cookie"] = "CONSENT=YES+1; SOCS=CAI"   # skip the cookie notice shown in Europe, as the Videos tab does
+        req = urllib.request.Request(url, headers=h)
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read().decode("utf-8", "replace")
 
@@ -359,18 +383,18 @@ class Events:
             art = dict(store.get("art") or {})
             self.store = {**self.store, **store}
             for e in self.current(now, refresh=False)["events"]:
-                for page in [e.get("url")] + [u for _, u in (e.get("links") or [])][:1]:
-                    if not page:
-                        continue
+                for page in art_pages(e):
                     hit = art.get(page)
                     if hit and now - hit.get("t", 0) < DAY:
                         break
                     try:
-                        img = og_image(self._get(page, timeout=15), page)
+                        body = self._get(page, timeout=15)
+                        img = youtube_banner(body) if "youtube.com/@" in page else og_image(body, page)
                     except Exception:
                         img = None
                     art[page] = {"img": img, "t": now}
                     if img:
+                        health.record("event_art", True, label="Event pages", purpose="Official art for the Events banner")
                         break
             store["art"] = art
             with self.lock:
@@ -386,8 +410,8 @@ class Events:
         if e.get("thumb"):
             return e["thumb"]
         arts = self.store.get("art") or {}
-        for page in [e.get("url")] + [u for _, u in (SERIES.get(e["series"], {}).get("links") or [])][:1]:
-            if page and (arts.get(page) or {}).get("img"):
+        for page in art_pages(e):
+            if (arts.get(page) or {}).get("img"):
                 return arts[page]["img"]
         return None
 
