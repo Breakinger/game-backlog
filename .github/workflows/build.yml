@@ -50,6 +50,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Parsers, on saved copies of the sites they read
         run: python -m pytest -q tests/test_parsers.py tests/test_leaks.py
+      - name: The sheet's connection script, on a stand-in sheet
+        run: python -m pytest -q tests/test_sheet_script.py
       - name: The app in a browser, on a stand-in library
         run: |
           python tests/ui/make_mock.py
