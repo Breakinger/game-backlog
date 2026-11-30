@@ -196,3 +196,19 @@ def test_franchise_links(page):
     page.wait_for_selector("[data-unpin=related]")
     page.evaluate("state.filter.related = null; go('home'); 1")
     ok(page)
+
+
+def test_background_refresh_keeps_an_open_form(page):
+    """The rerun form (and its dropdowns) must survive a background sync: it used to vanish mid-choice."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    gid = page.evaluate("state.games.find(g => g.status === 'Completed').id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_selector("#runSec")
+    page.evaluate("openRunForm('plan'); 1")
+    page.wait_for_selector("#runFormEl")
+    page.focus("#runFormEl select[name=priority]")
+    page.evaluate("state.games[0].notes = 'changed in the sheet'; bgRender(true); 1")
+    page.wait_for_timeout(400)
+    assert page.locator("#runFormEl").count() == 1                 # still there, nothing redrew under it
+    page.evaluate("setBackground(true); setBackground(false); closePanel(); go('home'); 1")
+    ok(page)

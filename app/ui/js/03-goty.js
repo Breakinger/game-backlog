@@ -15,7 +15,7 @@ async function loadGoty(force) {
   if (!d?.years) return;
   const before = JSON.stringify(gotyState.data?.years);
   gotyState.data = d; gotyState.key = "";
-  if (before !== JSON.stringify(d.years) || force) { if (state.view === "home") fillGotyHome(); if (state.view !== "home" && state.catalog === "games") render(); }
+  if (before !== JSON.stringify(d.years) || force) { if (state.view === "home") fillGotyHome(); if (state.view !== "home" && state.catalog === "games") bgRender(); }
   if (!gotyState.retry && !d.checked) { gotyState.retry = true; setTimeout(() => loadGoty(), 20000); }   // the first weekly read is still running
 }
 /* game id -> what it won: { official: [years], mine: [years], also: [{ceremony, year}] } */

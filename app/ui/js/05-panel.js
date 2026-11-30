@@ -323,6 +323,7 @@ function showPanelTab(tab) {
     return;
   }
   if (tab === "overview") {
+    panelSig = itemSig(item);
     body.innerHTML = gameOverviewHTML(item);
     Promise.resolve(api?.links(item)).then(links => { const box = $("#links"); if (box && still()) box.innerHTML = (links || []).map(l => `<button class="${l.primary ? "primary" : "ghost"}" data-url="${esc(l.url)}">${esc(l.label)}</button>`).join(""); }).catch(() => {});
     Promise.resolve(api?.media(item)).then(m => { if (still()) renderGallery(m || { shots: [], videos: [] }); }).catch(() => renderGallery({ shots: [], videos: [] }));
@@ -679,6 +680,21 @@ async function saveEdit(cat, item, changes, quiet) {
   if (changes.name) { covers.delete(coverKey(before)); }
   toast(`Saved to the sheet${res.skipped?.length ? ` (the sheet fills in ${res.skipped.join(", ")} itself)` : ""}.`, "ok");
   setTimeout(() => sync(false), 1500);
+}
+let panelSig = "";
+const itemSig = it => it ? JSON.stringify([it, factsOf(it), state.plays.filter(p => p.game === it.name), state.updated[it.name] || null]) : "";
+/* after a background update: the head always, the body only if this game changed (and you're not reading a form) */
+function refreshPanelSoft() {
+  const item = panelItem && findItem(panelItem.kind, panelItem.id);
+  if (!item) return;
+  const head = $("#panel .cv-head");
+  if (head) { head.querySelector("h2").textContent = item.name; head.querySelector(".pills").innerHTML = panelItem.kind === "game" ? pillsHTML(item) : bookPills(item); }
+  if ($("#pbody")?.dataset.tab !== "overview" || itemSig(item) === panelSig) return;
+  if ($("#panel").querySelector("#runFormEl, #wPlayer, #gMain iframe, video")) return;   // a form, or a trailer playing
+  const body = $("#pbody"), y = body.scrollTop, open = [...body.querySelectorAll("details[open]")].map(d => d.id).filter(Boolean);
+  showPanelTab("overview");
+  body.scrollTop = y;
+  open.forEach(id => { const d = document.getElementById(id); if (d) d.open = true; });
 }
 function refreshPanelHead() {
   const item = findItem(panelItem.kind, panelItem.id);

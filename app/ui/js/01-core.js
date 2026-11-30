@@ -58,6 +58,8 @@ const state = {
 const covers = new Map();       // key -> dataURI | null
 const coverWaiters = new Map();
 let api = null, refreshTimer = null, updateInfo = null;
+/* repeating work that rests while Masterlog is in the background (minimized or in the tray) */
+const every = (ms, fn) => setInterval(() => { if (!state.bg) fn(); }, ms);
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -218,7 +220,7 @@ async function loadFamily() {
   if (!d) return;
   const changed = JSON.stringify(d.apps?.length) + d.t !== JSON.stringify(familyState.data?.apps?.length) + familyState.data?.t;
   familyState.data = d;
-  if (changed && d.apps?.length && ["home", "library"].includes(state.view)) render();
+  if (changed && d.apps?.length && ["home", "library"].includes(state.view)) bgRender();
 }
 
 /* ---------- release dates: the one you set (sheet's Release date), else what was found ---------- */
@@ -237,7 +239,7 @@ async function loadReleaseDates() {
   Object.assign(releaseState.dates, r.dates || {});
   releaseState.pending = r.pending;
   const sorting = ["newest", "oldest"].includes(state.filter.sort);
-  if (sorting && Object.keys(releaseState.dates).length !== before) render();
+  if (sorting && Object.keys(releaseState.dates).length !== before) bgRender();
   if (sorting && r.pending) setTimeout(loadReleaseDates, 5000);
 }
 function fmtRelease(ts, precision) {

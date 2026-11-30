@@ -1,0 +1,24 @@
+[
+ { "n": 1, "title": "First Light", "from": 3, "to": 4, "date": "2026-11-25", "highlights": [  "Edit your sheet from the app",  "List view",  "Books",  "Game info",  "One-click updates" ]
+ },
+ { "n": 2, "title": "Press Start", "from": 5, "to": 8, "date": "2026-11-25", "highlights": [  "Linked accounts",  "The case-opening view",  "Sound, ambience and the startup intro",  "Media gallery and IGDB",  "Big Picture mode" ]
+ },
+ { "n": 3, "title": "Stack & Shine", "from": 9, "to": 11, "date": "2026-11-25", "highlights": [  "Stacked duplicates",  "Status effects on covers",  "Picks from your accounts",  "Watch, modpacks, Ask Claude",  "Deals for DLC, bundles and eShop",  "Official game names" ]
+ },
+ { "n": 4, "title": "Hall of Fame", "from": 12, "to": 18, "date": "2026-11-25", "highlights": [  "Your Top 100 with favourites",  "Fandom and Map Genie",  "itch.io browsing",  "Right-click menu on covers",  "Covers that fit their frame",  "Walk the shelves" ]
+ },
+ { "n": 5, "title": "Many Rooms", "from": 19, "to": 23, "date": "2026-11-26", "highlights": [  "All Time Classic",  "Top 100 award tiers",  "Your PCs, kept in step through the sheet",  "The sheet's connection script updates itself" ]
+ },
+ { "n": 6, "title": "Handheld", "from": 24, "to": 31, "date": "2026-11-26", "highlights": [  "Backlog tab in priority lanes",  "Coming soon calendar",  "Controller support",  "Steam Deck build",  "Masterlog's own title bar",  "What's new carousel" ]
+ },
+ { "n": 7, "title": "Crowned", "from": 32, "to": 39, "date": "2026-11-26", "highlights": [  "Game of the Year: official and yours",  "History frames for every year",  "Completion medals",  "Events with official art" ]
+ },
+ { "n": 8, "title": "Load-Bearing", "from": 40, "to": 46, "date": "2026-11-26", "highlights": [  "Tests on every build",  "A daily check against the live sites",  "List view shows only what matters",  "Front end split into parts" ]
+ },
+ { "n": 9, "title": "Release Day", "from": 47, "to": 50, "date": "2026-11-27", "highlights": [  "Release dates, ports and newer versions",  "Copy diagnostics",  "Steam trading card idling",  "Pause sign and cobwebs",  "Editions keep the original release" ]
+ },
+ { "n": 10, "title": "New Game+", "from": 51, "to": 53, "date": "2026-11-30", "highlights": [  "Reruns: Vanilla, Modded and Expansion",  "New Game+ emblem",  "Games-only import with Select all",  "Your own platform logos",  "Franchise, studio and publisher links",  "Store search for your wishlist" ]
+ },
+ { "n": 11, "title": "Lightweight", "from": 54, "to": null, "date": "2026-11-30", "highlights": [  "Background refreshes no longer wipe what you're doing (forms, dropdowns, trailers, scroll)",  "Masterlog rests when minimized or in the tray",  "Lighter effects, and an Effects setting: Full, Light or Off",  "Close to the tray, and start with Windows quietly in the tray",  "One Masterlog at a time",  "Named waves and an update history" ]
+ }
+]

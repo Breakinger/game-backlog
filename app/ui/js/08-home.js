@@ -74,7 +74,7 @@ async function loadDeals(force) {
   // redraw only when prices or dates actually changed, and never Home (its prices catch up on the next visit)
   if (dealSig() !== before && state.catalog === "games" && (state.view === "deals" || state.view === "wishlist")) {
     if (state.view === "deals") { const v = $("#view"), y = v.scrollTop; v.innerHTML = dealsHTML(); activateArt(v); v.scrollTop = y; }
-    else { const v = $("#view"), y = v.scrollTop; render(); v.scrollTop = y; }
+    else bgRender();
   }
   if (dealState.data?.running) setTimeout(() => loadDeals(false), 15000);
 }

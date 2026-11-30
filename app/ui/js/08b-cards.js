@@ -75,4 +75,4 @@ $("#cardsDialog")?.addEventListener("change", async e => {
   paintCards();
 });
 // the toolbar button lights up while idling runs, even with the window closed
-setInterval(() => { if (api?.cards_view && !$("#cardsDialog")?.open) paintCards(); }, 60000);
+every(60000, () => { if (api?.cards_view && !$("#cardsDialog")?.open) paintCards(); });

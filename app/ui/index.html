@@ -84,6 +84,7 @@
       <span class="sgroup">Look &amp; feel</span>
       <button type="button" data-stab="sound">Sound &amp; look</button>
       <button type="button" data-stab="logos">Platform logos</button>
+      <button type="button" data-stab="startup" class="win-only">Closing &amp; startup</button>
       <button type="button" data-stab="pad">Controller</button>
       <span class="sgroup">Shopping</span>
       <button type="button" data-stab="deals">Deals &amp; regions</button>
@@ -185,6 +186,9 @@
       <label>Clicks and chimes <input type="range" name="fx_volume" min="0" max="1" step="0.05"></label>
       <label class="check"><input type="checkbox" name="intro"> Play the startup animation</label>
       <label class="check"><input type="checkbox" name="big_picture"> Start in Big Picture mode (borderless fullscreen; F11 or the controller's Start button toggles it)</label>
+      <label>Effects on covers (flames, glows, sparks)
+        <select name="fx_level"><option value="full">Full: always moving</option><option value="light">Light: they move while you point at a cover</option><option value="off">Off: still, for older or slower PCs</option></select>
+      </label>
       <label class="check"><input type="checkbox" name="smooth_scroll"> Smooth scrolling (takes effect after a restart)</label>
       <label class="check win-only"><input type="checkbox" name="native_titlebar"> Use Windows' own title bar instead of Masterlog's (takes effect after a restart)</label>
       <p class="fine">Pick an audio file on this PC (MP3, OGG, M4A, WAV). If it carries intro and loop marks, the intro plays at startup and the rest loops seamlessly. The file stays on this PC. Ambience pauses when Masterlog isn't the window you're using.</p>
@@ -233,6 +237,14 @@
         <li>To bring your library over, open Settings → Your PCs on your Windows PC and copy it across, or paste your sheet's Masterlog link on the Deck.</li></ol></details>
     </div>
 
+    <div class="spane" data-spane="startup" hidden>
+      <label>When I close Masterlog's window
+        <select name="close_to_tray"><option value="">Quit Masterlog</option><option value="1">Keep it running in the tray (the icons by the clock)</option></select>
+        <small>In the tray Masterlog rests: nothing moves or checks for news, while card idling carries on. Open it again from the icon, or quit it from the icon's menu.</small>
+      </label>
+      <label class="check"><input type="checkbox" name="start_with_windows"> Start with Windows, quietly in the tray: no window, no intro, just the icon until you open it</label>
+      <p class="fine" id="startupNote"></p>
+    </div>
     <div class="spane" data-spane="logos" hidden>
       <p class="intro">Masterlog doesn't ship official platform logos, so each case's top strip shows the platform's name. Add your own logo files here and they're used on every case of that platform.</p>
       <div class="logospec" id="logoSpec"></div>
@@ -269,6 +281,8 @@
     <div class="spane" data-spane="about" hidden>
       <div class="row version-row"><span id="versionText"></span><button type="button" class="ghost small" id="checkUpdates">Check for updates</button></div>
       <div class="row"><button type="button" class="ghost" id="clearCovers">Download covers again</button></div>
+      <h3 class="wavehead">Updates, wave by wave</h3>
+      <div class="wavelist" id="waveList"><p class="fine">Loading…</p></div>
     </div>
 
     <div class="row">

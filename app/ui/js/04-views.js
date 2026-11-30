@@ -622,3 +622,27 @@ async function wishFindAdd(i, btn) {
   btn.outerHTML = `<span class="wfhave">Added</span>`;
   sync(true);
 }
+
+/* ---------- background updates (sync, accounts, prices, release dates…) ----------
+   They redraw only when you're not in the middle of something: no open dropdown, menu, dialog or form, nothing
+   typed or clicked in the last moment, and not while Masterlog is in the background. The page keeps its scroll
+   position, and the game panel redraws only when that game's own details changed. */
+let lastInteract = 0, bgDirty = false, bgPanelDirty = false, bgTimer = 0;
+for (const t of ["pointerdown", "keydown", "wheel", "input", "focusin"]) addEventListener(t, () => { lastInteract = Date.now(); }, { capture: true, passive: true });
+function userBusy() {
+  const a = document.activeElement;
+  if (a && (a.tagName === "SELECT" || a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["button", "checkbox", "radio", "range", "submit"].includes(a.type)))) return true;
+  if (document.getElementById("ctx") || document.querySelector("dialog[open]") || document.querySelector("#runFormEl")) return true;
+  if (document.querySelector("#editForm.dirty, #walk.in")) return true;
+  return Date.now() - lastInteract < 1800;
+}
+function bgRender(panelToo = false) {
+  bgDirty = true; bgPanelDirty = bgPanelDirty || panelToo;
+  clearTimeout(bgTimer);
+  if (state.bg || userBusy()) { bgTimer = setTimeout(() => bgRender(), 1500); return; }
+  const v = $("#view"), y = v ? v.scrollTop : 0;
+  bgDirty = false;
+  render();
+  if (v) v.scrollTop = y;
+  if (bgPanelDirty && panelItem) { bgPanelDirty = false; refreshPanelSoft(); }
+}

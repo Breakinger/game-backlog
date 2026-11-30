@@ -424,7 +424,7 @@ function bindGlobal() {
   addEventListener("blur", calm); addEventListener("focus", calm); document.addEventListener("visibilitychange", calm);
   pollPad();
   loadGoty();
-  setTimeout(checkHealthDot, 60 * 1000); setInterval(checkHealthDot, 30 * 60 * 1000);
+  setTimeout(checkHealthDot, 60 * 1000); every(30 * 60 * 1000, checkHealthDot);
   $("#gotyPickList")?.addEventListener("click", e => {
     const b = e.target.closest("[data-gchoose]");
     if (!b) return;

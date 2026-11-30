@@ -33,14 +33,11 @@ async function sync(manual) {
   const res = await api.sync().catch(e => ({ error: String(e) }));
   if (res && !res.error) {
     const before = JSON.stringify([state.games, state.books, state.canEdit]);
-    applyData(res); state.error = null;
-    if (res.state_changed) { const s = await api.get_settings().catch(() => null); if (s) { state.settings = s; render(); } }
+    applyData(res); state.error = null; state.lastSyncT = Date.now();
+    if (res.state_changed) { const s = await api.get_settings().catch(() => null); if (s) { state.settings = s; bgRender(); } }
     $("#banner").hidden = true;
-    const editing = document.activeElement?.closest?.("#editForm, #runForm");
-    if ((before !== JSON.stringify([state.games, state.books, state.canEdit]) || manual) && !editing) {
-      render();
-      if (panelItem) refreshPanelHead();
-    }
+    if (before !== JSON.stringify([state.games, state.books, state.canEdit])) bgRender(true);
+    else if (manual) bgRender();
     refreshUpdated();
     setTimeout(addMissingRanked, 1500);
     scriptNotice(res);
@@ -57,7 +54,7 @@ async function sync(manual) {
 }
 function scheduleRefresh() {
   clearInterval(refreshTimer);
-  refreshTimer = setInterval(() => sync(false), (+state.settings.refresh_minutes || 2) * 60000);
+  refreshTimer = every((+state.settings.refresh_minutes || 2) * 60000, () => sync(false));
 }
 async function refreshUpdated() {
   if (!api) return;
@@ -66,7 +63,7 @@ async function refreshUpdated() {
   if (!res) return;
   const changed = JSON.stringify(Object.keys(res).sort()) !== JSON.stringify(Object.keys(state.updated).sort());
   state.updated = res;
-  if (changed && !document.activeElement?.closest?.("#editForm")) render();
+  if (changed) bgRender(true);
 }
 
 /* ---------- updates ---------- */
@@ -75,7 +72,9 @@ async function checkForUpdate(manual) {
   const r = await Promise.resolve(api.update_check()).catch(() => null);
   updateInfo = r;
   const btn = $("#updateBtn");
-  if (r?.available) { btn.hidden = false; btn.textContent = `Update to ${r.latest}`; }
+  // "Masterlog 1.0.54 · Wave 11: Lightweight" → the wave's name on the button
+  const wave = (r?.title || "").split("·")[1]?.trim() || "";
+  if (r?.available) { btn.hidden = false; btn.textContent = `Update to ${r.latest}${wave ? ` · ${wave.replace(/^Wave \d+: /, "")}` : ""}`; btn.title = r.title || ""; }
   else btn.hidden = true;
   $("#versionText").textContent = `Version ${state.settings.version || "dev"}${r?.latest && !r.available ? " · you're up to date" : r?.available ? ` · ${r.latest} is available` : ""}`;
   if (manual) toast(r?.error ? `Couldn't check: ${r.error}` : r?.available ? `Version ${r.latest} is ready to install.` : "You're on the latest version.", r?.error ? "err" : "ok");
@@ -103,6 +102,7 @@ function showSettingsTab(t) {
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();
+  if (t === "about") paintWaves();
 }
 /* which kind of controller, so hints show the letters printed on it */
 function padFamily(id = "") {
@@ -150,6 +150,12 @@ function openSettings(showHowTo, tab = "sheet") {
   f.intro.checked = st.intro !== false;
   f.big_picture.checked = !!st.big_picture;
   f.smooth_scroll.checked = st.smooth_scroll !== false;
+  f.fx_level.value = st.fx_level || "full";
+  f.close_to_tray.value = st.close_to_tray ? "1" : "";
+  f.start_with_windows.checked = !!st.start_with_windows;
+  f.close_to_tray.disabled = f.start_with_windows.disabled = !st.tray_available;
+  if (!st.can_autostart) f.start_with_windows.disabled = true;
+  $("#startupNote").textContent = !st.tray_available ? "The tray isn't available in this build." : !st.can_autostart ? "Starting with Windows works in the installed Masterlog.exe." : "";
   f.native_titlebar.checked = !!st.native_titlebar;
   f.pad_scroll.value = st.pad_scroll || 1; $("#padScrollVal").textContent = `${(+f.pad_scroll.value).toFixed(1)}×`;
   f.steam_cc.value = st.steam_cc || "GE";
@@ -199,7 +205,14 @@ function soundSettings() {
   return { sound_on: f.sound_on.checked, ambient_volume: +f.ambient_volume.value, fx_volume: +f.fx_volume.value, intro: f.intro.checked, big_picture: f.big_picture.checked,
     smooth_scroll: f.smooth_scroll.checked, native_titlebar: f.native_titlebar.checked, pad_scroll: +f.pad_scroll.value,
     steam_cc: f.steam_cc.value, ps_locale: f.ps_locale.value, money: f.money_gel.checked ? "GEL" : "native", auto_names: f.auto_names.checked,
-    eshop_country: f.eshop_country.value };
+    eshop_country: f.eshop_country.value, fx_level: f.fx_level.value,
+    ...(state.settings.tray_available ? { close_to_tray: f.close_to_tray.value === "1", start_with_windows: f.start_with_windows.checked } : {}) };
+}
+/* Effects: Full, Light (moving only under the pointer) or Off */
+function applyFx(st = state.settings) {
+  const lvl = st.fx_level || "full";
+  document.body.classList.toggle("fx-light", lvl === "light");
+  document.body.classList.toggle("fx-off", lvl === "off");
 }
 function applySound(st = state.settings) {
   try { FX.configure({ on: st.sound_on !== false, ambient: st.ambient_volume ?? 0.35, fx: st.fx_volume ?? 0.5, track: st.ambience || null }); } catch {}
@@ -214,7 +227,8 @@ async function saveSettings() {
   const hadKey = state.settings.has_sgdb_key;
   const res = await api.save_settings({ sheet_url: f.sheet_url.value.trim(), sgdb_key: f.sgdb_key.value.trim(), refresh_minutes: +f.refresh_minutes.value, ...soundSettings() });
   state.settings = res;
-  applySound();
+  applySound(); applyFx();
+  if (res.startup_error) toast(res.startup_error, "err");
   if (res.pair_error) toast(`Couldn't connect: ${res.pair_error}`, "err");
   else if (res.pending) openSheetApproval(res.pending);
   else if (res.paired) toast(`Connected to ${typeof res.paired === "string" ? res.paired : "your sheet"}.`, "ok");
@@ -328,7 +342,7 @@ function pollAccounts(fast) {
     if (d) {
       const before = JSON.stringify(state.facts);
       state.facts = d.facts || {}; state.candidates = d.candidates || []; state.steamWish = d.wishlist || []; state.wishAppids = new Set(d.wish_appids || []);
-      if (before !== JSON.stringify(state.facts) && !document.activeElement?.closest?.("#editForm")) { render(); if (panelItem) refreshPanelHead(); }
+      if (before !== JSON.stringify(state.facts)) bgRender(true);
       if (d.unreviewed?.length && state.candidates.length && !importOffered && state.canEdit) { importOffered = true; openImport(d.unreviewed); }
       if (d.new?.length && state.canEdit) offerNew(d.new);
       syncTrophies();
@@ -529,4 +543,16 @@ async function logoAction(btn) {
   await loadLogos();
   paintLogos();
   render();
+}
+
+/* ---------- Settings → About: every update, by named wave ---------- */
+async function paintWaves() {
+  const box = $("#waveList");
+  if (!box || box.dataset.done) return;
+  const r = await Promise.resolve(api?.waves?.()).catch(() => null);
+  if (!r?.waves?.length) return;
+  box.dataset.done = "1";
+  box.innerHTML = r.waves.map((w, i) => `<details class="wave ${w.current ? "now" : ""}" ${i === 0 ? "open" : ""}>
+    <summary><span class="wn">Wave ${w.n}</span><b>${esc(w.title)}</b><small>${esc(w.versions)} · ${esc(fmtDate(w.date))}</small>${w.current ? `<i>You're here</i>` : ""}</summary>
+    <ul>${(w.highlights || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul></details>`).join("");
 }

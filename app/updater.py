@@ -63,7 +63,7 @@ class Updater:
         tag = rel.get("tag_name", "")
         self.latest = {"version": tag.lstrip("v"), "url": asset and asset["browser_download_url"],
                        "size": asset and asset.get("size"), "notes": rel.get("body") or "", "page": rel.get("html_url")}
-        return {"current": VERSION, "latest": self.latest["version"],
+        return {"current": VERSION, "latest": self.latest["version"], "title": rel.get("name") or "",
                 "available": bool(asset) and VERSION != "dev" and _ver(tag) > _ver(VERSION),
                 "can_install": frozen(), "page": self.latest["page"]}
 

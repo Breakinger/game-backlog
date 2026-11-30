@@ -2368,3 +2368,33 @@ form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"],
 
 .relwait { margin: 0; display: flex; align-items: center; gap: 8px; }
 .relrow > .relchip + .relchip { margin-left: 0; }
+
+/* in the background: nothing moves */
+body.bg *, body.bg *::before, body.bg *::after { animation-play-state: paused !important; transition: none !important; }
+
+/* ---------- performance: nothing animates a blur every frame ---------- */
+.flames, .flames i, .classic-flames i { filter: none !important; }
+.flames i { will-change: transform, opacity; }
+/* the classic's slow starfield: the blur is drawn once inside a layer that only turns */
+.cosmos i { filter: none !important; will-change: transform; }
+.cosmos i::before { content: ""; position: absolute; inset: 0; background: inherit; filter: blur(30px); }
+.cosmos i { background: none !important; }
+.cosmos i:first-child::before { background: conic-gradient(from 0deg at 50% 50%, transparent, rgba(10, 34, 240, .28), transparent 30%, rgba(120, 60, 255, .22), transparent 60%); }
+.cosmos i:nth-child(2)::before { background: conic-gradient(from 0deg at 50% 50%, transparent, rgba(10, 34, 240, .28), transparent 30%, rgba(120, 60, 255, .22), transparent 60%); opacity: .7; }
+.cosmos i:nth-child(3)::before { background: radial-gradient(circle at 70% 30%, rgba(255,255,255,.12), transparent 40%); filter: none; }
+/* Settings → Sound & look → Effects: Light moves a cover's effects only while you point at it; Off keeps them still */
+body.fx-light #view .case:not(:hover):not(:focus-visible) *, body.fx-light #view .case:not(:hover):not(:focus-visible) *::before { animation-play-state: paused !important; }
+body.fx-light .flames i:nth-child(n+4) { display: none; }
+body.fx-off .flames, body.fx-off .sparks, body.fx-off .dust, body.fx-off .cosmos.aura { display: none !important; }
+body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !important; transition-duration: 0s !important; }
+
+/* Settings → About: updates by wave */
+.wavehead { margin: 8px 0 0; font-weight: 600; }
+.wavelist { display: grid; gap: 6px; }
+.wave { border: 1px solid var(--line); border-radius: 10px; background: rgba(6, 12, 31, .4); padding: 0 12px; }
+.wave.now { border-color: rgba(201, 182, 255, .55); }
+.wave summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; cursor: pointer; list-style: none; }
+.wave summary::-webkit-details-marker { display: none; }
+.wave .wn { color: var(--muted); font-size: 12px; min-width: 56px; } .wave summary b { color: #fff; font-size: 15px; }
+.wave summary small { color: var(--muted); margin-left: auto; } .wave summary i { font-style: normal; font-size: 11px; font-weight: 700; color: #C9B6FF; }
+.wave ul { margin: 0 0 12px; padding-left: 20px; color: var(--silver); font-size: 13.5px; display: grid; gap: 3px; }

@@ -203,6 +203,11 @@ class Chrome:
         user32.ShowWindow(hwnd, SW_RESTORE if user32.IsZoomed(hwnd) else SW_MAXIMIZE)
         return bool(user32.IsZoomed(hwnd))
 
+    def to_front(self):
+        hwnd = self.hwnd or self._handle()
+        if ok and hwnd:
+            self._on_ui(lambda: user32.SetForegroundWindow(hwnd))
+
     def maximize(self):
         hwnd = self.hwnd or self._handle()
         if ok and hwnd and not user32.IsZoomed(hwnd):

@@ -45,18 +45,37 @@ async function copyDiagnostics(show) {
   if (b) { b.textContent = ok ? "Copied" : "Select the text below and copy it"; setTimeout(() => { b.textContent = "Copy diagnostics"; }, 2500); }
 }
 
+/* ---------- in the background (minimized, or closed to the tray): rest ----------
+   Animations stop, repeating checks skip their turn, and nothing redraws; on the way back, whatever changed meanwhile
+   is drawn once and the sheet is read again if it's due. Card idling carries on (it runs in Masterlog's Python side). */
+function setBackground(on) {
+  on = !!on;
+  if (!!state.bg === on) return;
+  state.bg = on;
+  document.body.classList.toggle("bg", on);
+  try { FX.duck(on); } catch {}
+  if (on) return;
+  if (bgDirty || bgPanelDirty) bgRender(bgPanelDirty);
+  if (Date.now() - (state.lastSyncT || 0) > (+state.settings.refresh_minutes || 2) * 60000) sync(false);
+  tick();
+}
+window.setBackground = setBackground;
+document.addEventListener("visibilitychange", () => setBackground(document.hidden));
+
 /* ---------- start ---------- */
 async function start() {
   api = window.pywebview?.api ? watchApi(window.pywebview.api) : null;
-  bindGlobal(); tick(); setInterval(tick, 15000);
+  bindGlobal(); tick(); every(15000, tick);
   if (!api) { $("#intro")?.remove(); towers(); render(); return; }
   state.settings = await api.get_settings();
-  applySound(); applyScale(state.settings.scale || 1);
+  applySound(); applyScale(state.settings.scale || 1); applyFx();
+  // started with Windows into the tray: no intro, and rest until the window is opened
+  if (state.settings.launched_hidden) setBackground(true);
   loadLogos();
   Object.assign(newsState.seen, uiGet("news_seen", {}));
   state.dlcMarks = await Promise.resolve(api.dlc_marks()).catch(() => ({})) || {};
   document.body.classList.toggle("bigpic", !!state.settings.big_picture);
-  if (state.settings.intro !== false && !window.SKIP_INTRO) await new Promise(r => playIntro(r));
+  if (state.settings.intro !== false && !window.SKIP_INTRO && !state.settings.launched_hidden) await new Promise(r => playIntro(r));
   else $("#intro")?.remove();
   try { FX.startAmbient(false); } catch {}
   towers();
@@ -67,15 +86,15 @@ async function start() {
   if (state.settings.pair_pending) openSheetApproval(state.settings.pair_pending);
   sync(false);
   setTimeout(() => checkForUpdate(false), 4000);
-  setInterval(() => checkForUpdate(false), 6 * 3600 * 1000);
-  setInterval(refreshUpdated, 5 * 60 * 1000);
-  setTimeout(checkNewsDot, 15000); setInterval(checkNewsDot, 15 * 60 * 1000);
-  setTimeout(() => loadDeals(false), 6000); setInterval(() => loadDeals(false), 30 * 60 * 1000);
-  setInterval(pollRenames, 60 * 1000);
-  setTimeout(loadFamily, 3000); setInterval(loadFamily, 10 * 60 * 1000);
+  every(6 * 3600 * 1000, () => checkForUpdate(false));
+  every(5 * 60 * 1000, refreshUpdated);
+  setTimeout(checkNewsDot, 15000); every(15 * 60 * 1000, checkNewsDot);
+  setTimeout(() => loadDeals(false), 6000); every(30 * 60 * 1000, () => loadDeals(false));
+  every(60 * 1000, pollRenames);
+  setTimeout(loadFamily, 3000); every(10 * 60 * 1000, loadFamily);
   setTimeout(setupChrome, 600);
-  setInterval(async () => { const a = await Promise.resolve(api?.itch_added()).catch(() => []); if (a?.length) { toast(`Added to your wishlist from itch.io: ${a.join(", ")}.`, "party"); sync(true); } }, 5000);
-  setInterval(() => { if (state.catalog === "news") loadNews(state.view, true); }, 15 * 60 * 1000);
+  every(5000, async () => { const a = await Promise.resolve(api?.itch_added()).catch(() => []); if (a?.length) { toast(`Added to your wishlist from itch.io: ${a.join(", ")}.`, "party"); sync(true); } });
+  every(15 * 60 * 1000, () => { if (state.catalog === "news") loadNews(state.view, true); });
   pollAccounts(false);
 }
 if (window.pywebview?.api) start();

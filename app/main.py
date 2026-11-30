@@ -66,11 +66,11 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "money": "native", "auto_names": True, "scale": 1, "ui_state": {}, "eshop_country": "DE",
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
-         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "classic", "my_goty")
+         "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "classic", "my_goty", "fx_level", "close_to_tray")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll")
+MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "ranking")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
@@ -382,6 +382,11 @@ class Api:
         s["data_dir"] = self._dir
         s["ambience"] = self._ambience_info()
         s["version"] = VERSION
+        import tray
+        s["tray_available"] = tray.available()
+        s["start_with_windows"] = tray.startup_enabled()
+        s["can_autostart"] = bool(tray.startup_command())
+        s["launched_hidden"] = bool(getattr(self, "_start_hidden", False))
         return s
 
     def _write_settings(self):
@@ -436,6 +441,16 @@ class Api:
                 e.pop("eshop", None)
         self._art.sgdb_key = self._settings.get("sgdb_key", "")
         self._write_settings()
+        if "start_with_windows" in new:
+            import tray
+            err = tray.set_startup(bool(new["start_with_windows"]))
+            if err:
+                result["startup_error"] = err
+        if "close_to_tray" in new:
+            if self._settings.get("close_to_tray"):
+                self._tray_start()
+            elif self._window and not getattr(self, "_start_hidden", False):
+                self._tray_stop()
         s = self.get_settings()
         s.update(result)
         return s
@@ -1797,6 +1812,12 @@ class Api:
         return self._fullscreen
 
     # ----- Masterlog's own title bar (Windows) -----
+    def _page_background(self, on):
+        try:
+            self._window.evaluate_js(f"window.setBackground && setBackground({'true' if on else 'false'})")
+        except Exception:
+            pass
+
     def _setup_chrome(self, *_):
         self._chrome = chrome.Chrome(self._window)
         if self._settings.get("native_titlebar") or self._fullscreen:
@@ -1849,8 +1870,82 @@ class Api:
         return c.toggle_max() if c else False
 
     def win_close(self):
-        if self._window:
-            self._window.destroy()
+        if self._wants_tray():
+            threading.Thread(target=self._hide_to_tray, daemon=True).start()
+            return True
+        self.quit_app()
+        return True
+
+    # ----- the tray (tray.py): closing hides Masterlog there when you've chosen so -----
+    def _wants_tray(self):
+        import tray
+        return bool(self._settings.get("close_to_tray")) and tray.available() and not getattr(self, "_quitting", False)
+
+    def _tray_start(self):
+        import tray
+        if getattr(self, "_tray", None) is None:
+            self._tray = tray.Tray(resource("icon.png"), self._show_window, self.quit_app)
+        return self._tray.start()
+
+    def _tray_stop(self):
+        t = getattr(self, "_tray", None)
+        if t:
+            t.stop()
+        self._tray = None
+
+    def _hide_to_tray(self):
+        if not self._tray_start():
+            return self.quit_app()
+        try:
+            self._window.hide()
+        except Exception:
+            pass
+        self._page_background(True)
+        self._tray.tell_once()
+
+    def _show_window(self):
+        w = self._window
+        if not w:
+            return
+        try:
+            w.show()
+            w.restore()
+        except Exception:
+            pass
+        self._start_hidden = False
+        self._page_background(False)
+        c = getattr(self, "_chrome", None)
+        try:
+            if c:
+                c.maximize()
+                c.to_front()
+        except Exception:
+            pass
+        if not self._settings.get("close_to_tray"):
+            self._tray_stop()   # the icon was only there for a start with Windows
+
+    def _on_closing(self, *_):
+        """The window's own close (Alt+F4, Windows' title bar): to the tray instead, when you've chosen so."""
+        if self._wants_tray():
+            threading.Thread(target=self._hide_to_tray, daemon=True).start()
+            return False
+        return True
+
+    def quit_app(self):
+        self._quitting = True
+        try:
+            self._cards.shutdown()
+        except Exception:
+            pass
+        self._tray_stop()
+        inst = getattr(self, "_instance", None)
+        if inst:
+            inst.release()
+        try:
+            if self._window:
+                self._window.destroy()
+        except Exception:
+            pass
         return True
 
     # ----- the sheet's connection script keeps itself up to date (version 6 and later) -----
@@ -1875,6 +1970,22 @@ class Api:
             except Exception as e:
                 self._script_note = {"error": str(e), "version": bundled}
         threading.Thread(target=run, daemon=True).start()
+
+    def waves(self):
+        """Masterlog's updates, grouped into named waves (waves.json, bundled with the app), newest first."""
+        try:
+            with open(resource("waves.json"), encoding="utf-8") as f:
+                waves = json.load(f)
+        except Exception:
+            return {"waves": [], "current": VERSION}
+        try:
+            n = int(VERSION.rsplit(".", 1)[1])
+        except Exception:
+            n = None
+        for w in waves:
+            w["current"] = n is not None and w["from"] <= n <= (w["to"] or 10 ** 9)
+            w["versions"] = f"1.0.{w['from']}" + (f" – 1.0.{w['to']}" if w.get("to") and w["to"] != w["from"] else "" if w.get("to") else f" – 1.0.{n}" if n and n > w["from"] else "")
+        return {"waves": list(reversed(waves)), "current": VERSION}
 
     def connection_manifest(self):
         with open(resource(os.path.join("ui", "appsscript.json")), encoding="utf-8") as f:
@@ -2197,6 +2308,17 @@ def selftest():
     import webview  # noqa: F401
     if platforms.LINUX:
         from webview.platforms import qt  # noqa: F401  (Qt WebEngine)
+    if platforms.WINDOWS:
+        import tray
+        import pystray  # noqa: F401  (the tray icon, with its Windows backend)
+        from pystray import _win32  # noqa: F401
+        if not tray.available() or not os.path.exists(resource("icon.png")):
+            print("selftest: the tray icon isn't in the bundle")
+            return 1
+    for f in ("waves.json", "top100.txt"):
+        if not os.path.exists(resource(f)):
+            print(f"selftest: {f} isn't in the bundle")
+            return 1
     print("selftest ok", VERSION, sys.platform)
     return 0
 
@@ -2235,7 +2357,17 @@ def main():
         sys.exit(selftest())
     if "--smoketest" in sys.argv:
         smoketest()
+    import tray
     api = Api()
+    # one Masterlog at a time: opening it again brings the running one to the front
+    inst = tray.Instance(api._dir)
+    if inst.ask_running_to_show():
+        sys.exit(0)
+    inst.serve()
+    api._instance = inst
+    inst.on_show = api._show_window
+    # started with Windows: no window and no intro, just the tray icon until you open it
+    api._start_hidden = "--tray" in sys.argv and tray.available()
     # let the startup sound and ambience play without waiting for a click; scroll smoothly on the graphics card
     flags = ["--autoplay-policy=no-user-gesture-required",
              "--disable-smooth-scrolling" if api._settings.get("smooth_scroll") is False else "--enable-smooth-scrolling"]
@@ -2255,11 +2387,20 @@ def main():
               fullscreen=full, zoomable=True)
     try:
         # always opens maximized (the Steam Deck's Gaming Mode and Big Picture fill the screen instead)
-        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, maximized=not full, **kw)
+        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api,
+                                            maximized=not full and not api._start_hidden, hidden=api._start_hidden, **kw)
     except TypeError:   # an older pywebview without 'maximized'
-        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, **kw)
+        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, hidden=api._start_hidden, **kw)
     api._fullscreen = full
-    api._window.events.closed += lambda *a: api._cards.shutdown()
+    api._window.events.closed += lambda *a: (api._cards.shutdown(), api._tray_stop(), inst.release())
+    api._window.events.closing += api._on_closing
+    if api._start_hidden or api._settings.get("close_to_tray"):
+        api._tray_start()
+    # minimized or hidden in the tray: the page rests (see setBackground in the page)
+    for ev, on in (("minimized", True), ("restored", False), ("maximized", False), ("shown", False)):
+        e = getattr(api._window.events, ev, None)
+        if e is not None:
+            e += (lambda on: lambda *a: api._page_background(on))(on)
     if platforms.WINDOWS:
         api._window.events.shown += api._setup_chrome
     # served over http://127.0.0.1 rather than file://, so embedded YouTube trailers know where they're playing
