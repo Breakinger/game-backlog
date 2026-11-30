@@ -268,6 +268,43 @@ def test_xbox(page):
     ok(page)
 
 
+def test_older_platforms(page):
+    """PS1, PS3 and GameCube games get their own cases, discs, filters and shelves; Wii and Wii U stay out of the
+    filters until you have a game on them, but you can still pick them in Modify."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(800)
+    text = page.locator("#view").inner_text().upper()
+    assert "NINTENDO GAMECUBE" in text and "PS3" in text
+    leaves = page.evaluate("[...document.querySelectorAll('#view [data-pleaf]')].map(b => b.dataset.pleaf)")
+    assert {"ps1", "ps3", "gcn"} <= set(leaves) and not {"wii", "wiiu"} & set(leaves)
+    assert {"xbox", "xboxpc"} <= set(leaves)
+    for plat, disc in (("PS1", "ps1"), ("PS3", "ps3"), ("GameCube", "gcn")):
+        assert page.locator(f"#view .case.p-{plat} .media.disc.{disc}").count()
+        gid = page.evaluate(f"state.games.find(g => g.platform === '{plat}').id")
+        page.evaluate(f"openPanel('game', {gid}); 1")
+        page.wait_for_timeout(700)
+        assert page.locator(f"#panel .bigdisc.disc-{disc}").count()
+        page.evaluate("closePanel(); 1")
+        page.wait_for_timeout(350)
+    # filtering by PS1 keeps only the PS1 game
+    page.click("#view [data-pleaf=ps1]")
+    page.wait_for_timeout(500)
+    plats = page.evaluate("filtered().map(g => g.platform)")
+    assert plats and set(plats) == {"PS1"}
+    page.evaluate("state.filter.plats.clear(); go('library'); 1")
+    # shelves in Walk the shelves: PS1 discs sit with the PS2 games
+    titles = page.evaluate("walkSections().map(s => s.title)")
+    assert "PS2 & PS1" in titles and "GameCube" in titles and "PS3" in titles
+    # Modify offers every platform, even ones the sheet doesn't list yet
+    assert {"PS1", "PS3", "Wii", "Wii U", "GameCube"} <= set(page.evaluate("opts('games', 'platform')"))
+    assert page.evaluate("CONSOLES.has('Wii U') && PLAT_RANK.indexOf('PS1') === PLAT_RANK.indexOf('PS2') + 1")
+    page.evaluate("go('stats'); 1")
+    page.wait_for_timeout(600)
+    side = page.locator("#view .side section:nth-of-type(3)").inner_text().split("PS4 discs")[0]
+    assert "PlayStation 3" in side and "GameCube" in side and "Wii U" not in side
+    page.evaluate("go('home'); 1")
+
+
 def test_leaks_and_rumors(page):
     """Your subreddits: posts only, discussion hidden, flair chips filter, the reader opens inside Masterlog."""
     page.evaluate("switchCatalog('news'); go('leaks'); 1")

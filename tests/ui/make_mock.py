@@ -7,7 +7,8 @@ import os
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 names = [l.strip() for l in open(os.path.join(ROOT, "app", "top100.txt"), encoding="utf-8") if l.strip()]
 extra = ["Elden Ring", "Clair Obscur: Expedition 33", "Legend of Zelda: Breath of the Wild", "Astro Bot", "Pragmata",
-         "Hollow Knight", "Stray", "Alan Wake 2", "Warframe", "Halo Master Chief Collection", "Starfield", "Hades"]
+         "Hollow Knight", "Stray", "Alan Wake 2", "Warframe", "Halo Master Chief Collection", "Starfield", "Hades",
+         "Metal Gear Solid", "Uncharted 2: Among Thieves", "Metroid Prime"]
 for n in extra:
     if n not in names:
         names.append(n)
@@ -34,6 +35,11 @@ for i, n in enumerate(names):
 for g in games:
     if g["name"] in ("Halo Master Chief Collection", "Starfield"):
         g["platform"], g["play_on"] = ("Xbox Series", "") if g["name"].startswith("Halo") else ("Xbox PC", "PC")
+# and one each on PS1, PS3 and GameCube (none on Wii or Wii U, so those stay out of the filters)
+OLD = {"Metal Gear Solid": "PS1", "Uncharted 2: Among Thieves": "PS3", "Metroid Prime": "GameCube"}
+for g in games:
+    if g["name"] in OLD:
+        g["platform"], g["play_on"], g["status"], g["format"] = OLD[g["name"]], "", "Library", "Physical"
 books = [{"id": i, "row": i + 2, "name": t, "author": a, "series": "", "number": None, "status": s, "priority": "", "finished": "2026-03-14" if s == "Read" else None,
           "format": "Physical", "score": 9.0 if s == "Read" else None, "notes": "", "store_link": ""}
          for i, (t, a, s) in enumerate([("Neuromancer", "William Gibson", "Reading"), ("Fahrenheit 451", "Ray Bradbury", "Read"), ("Dune", "Frank Herbert", "To read")])]

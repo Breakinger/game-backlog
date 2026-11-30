@@ -7,12 +7,17 @@ const PLAT = {
   "Steam":           { label: "STEAM", band: "#171A21", text: "#C7D5E0", shell: "#1B2838", accent: "#66C0F4", media: "disc", chip: "#1B2838", chipText: "#66C0F4" },
   "PS5":             { label: "PS5", band: "#F5F6F8", text: "#0B0B0B", shell: "#1446A8", accent: "#0070D1", media: "disc", chip: "#003791", chipText: "#FFFFFF" },
   "PS4":             { label: "PS4", band: "linear-gradient(180deg,#1C74D9,#0A4FA8)", text: "#FFFFFF", shell: "#0B3F8C", accent: "#3D8BFF", media: "disc", chip: "#0070D1", chipText: "#FFFFFF" },
+  "PS3":             { label: "PS3", band: "linear-gradient(180deg,#2A2C31,#0B0B0D)", text: "#E4E6EA", shell: "#123C82", accent: "#9AA4B2", media: "disc", disc: "ps3", chip: "#2A2C31", chipText: "#E4E6EA" },
   "PS2":             { label: "PlayStation 2", band: "#050505", text: "#FFFFFF", shell: "#0B0B0B", accent: "#2B3A9E", media: "disc", disc: "ps2", chip: "#000000", chipText: "#FFFFFF" },
+  "PS1":             { label: "PlayStation", band: "linear-gradient(180deg,#DADBDF,#B9BBC1)", text: "#1A1A1A", shell: "#16171B", accent: "#8E9099", media: "disc", disc: "ps1", chip: "#8E9099", chipText: "#101010" },
   "Switch 2":        { label: "Nintendo Switch 2", band: "#E60012", text: "#FFFFFF", shell: "#C4000F", accent: "#E60012", media: "card", chip: "#E60012", chipText: "#FFFFFF" },
   "Switch":          { label: "Nintendo Switch", band: "#E60012", text: "#FFFFFF", shell: "#C4000F", accent: "#E60012", media: "card", chip: "#B0000E", chipText: "#FFFFFF" },
   "Xbox Series":     { label: "XBOX SERIES X|S", band: "#107C10", text: "#FFFFFF", shell: "#0D4F0D", accent: "#52B043", media: "disc", disc: "xbox", chip: "#107C10", chipText: "#FFFFFF" },
   "Xbox One":        { label: "XBOX ONE", band: "linear-gradient(180deg,#1E9A1E,#0E6B0E)", text: "#FFFFFF", shell: "#0D4F0D", accent: "#52B043", media: "disc", disc: "xbox", chip: "#2A8A2A", chipText: "#FFFFFF" },
   "Xbox 360":        { label: "XBOX 360", band: "linear-gradient(180deg,#A8D65A,#5E9C1E)", text: "#0E2A04", shell: "#2F5E12", accent: "#7CBF2E", media: "disc", disc: "x360", chip: "#6FAF24", chipText: "#0E2A04" },
+  "Wii U":           { label: "Wii U", band: "linear-gradient(180deg,#22A9E0,#0A85C2)", text: "#FFFFFF", shell: "#0A6FA6", accent: "#22A9E0", media: "disc", disc: "wiiu", chip: "#0A85C2", chipText: "#FFFFFF" },
+  "Wii":             { label: "Wii", band: "linear-gradient(180deg,#FFFFFF,#DCDEE2)", text: "#7A7E86", shell: "#E9EAED", accent: "#34BEED", media: "disc", disc: "wii", chip: "#C9CCD2", chipText: "#2A2D33" },
+  "GameCube":        { label: "NINTENDO GAMECUBE", band: "linear-gradient(180deg,#3A3A44,#1E1E24)", text: "#E6E6F0", shell: "#141418", accent: "#6A5ACD", media: "disc", disc: "gcn", chip: "#5B4FB8", chipText: "#FFFFFF" },
   "Xbox PC":         { label: "XBOX PC", band: "#141414", text: "#9BE15D", shell: "#0F1A0F", accent: "#52B043", media: "disc", chip: "#1E3A1E", chipText: "#9BE15D" },
   "GOG":             { label: "HEROIC", tag: "GOG", band: "linear-gradient(90deg,#1A1033,#2B1858)", text: "#D9C8FF", shell: "#1A1033", accent: "#9F7AEA", media: "disc", chip: "#86328A", chipText: "#FFFFFF" },
   "Epic Games":      { label: "HEROIC", tag: "EPIC", band: "linear-gradient(90deg,#1A1033,#2B1858)", text: "#D9C8FF", shell: "#1A1033", accent: "#9F7AEA", media: "disc", chip: "#2A2A2A", chipText: "#FFFFFF" },
@@ -35,7 +40,11 @@ const PRIO_COLOR = { Extreme: "#FF5C93", High: "#FF8A3D", Medium: "#FFC94D", Low
 const STATUS_COLOR = { Family: "#66C0F4", Library: "#8F9BB3", Playing: "#4DABF7", Paused: "#FFB547", Wishlist: "#9775FA", Completed: "#5BD38A", Dropped: "#FF6B6B", "Second chance": "#FF922B",
   "To read": "#8F9BB3", Reading: "#4DABF7", Read: "#5BD38A" };
 const XBOX_PLATS = ["Xbox Series", "Xbox One", "Xbox 360", "Xbox PC"];
-const CONSOLES = new Set(["PS5", "PS4", "PS2", "Switch 2", "Switch", "Xbox Series", "Xbox One", "Xbox 360"]);
+// older systems: PS1 discs play on a PS2; PS3, Wii U, Wii and GameCube are for logging and wishlists (their online stores are gone)
+const RETRO_PLATS = ["PS3", "PS1", "Wii U", "Wii", "GameCube"];
+// platforms a sheet made before they existed may not list yet; Masterlog offers them anyway
+const NEW_PLATS = [...XBOX_PLATS, ...RETRO_PLATS];
+const CONSOLES = new Set(["PS5", "PS4", "PS3", "PS2", "PS1", "Switch 2", "Switch", "Xbox Series", "Xbox One", "Xbox 360", "Wii U", "Wii", "GameCube"]);
 const IS_WINDOWS = /Windows/.test(navigator.userAgent);
 const UPGRADE_TO = { PS4: "PS5", Switch: "Switch 2", "Xbox One": "Xbox Series" };
 const FALLBACK_OPTIONS = {
@@ -77,8 +86,8 @@ const fmtDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString(u
 const scoreText = v => (v == null ? "" : `${(+v).toFixed(v % 1 ? 1 : 0)}/10`);
 const opts = (cat, field) => {
   const o = state.options[cat]?.[field], list = Array.isArray(o) && o.length ? o : FALLBACK_OPTIONS[cat]?.[field] || [];
-  // a sheet made before Xbox support still offers the Xbox platforms
-  return cat === "games" && field === "platform" && Array.isArray(o) && o.length ? [...new Set([...list, ...XBOX_PLATS])] : list;
+  // a sheet made before Xbox or the older systems were added still offers them
+  return cat === "games" && field === "platform" && Array.isArray(o) && o.length ? [...new Set([...list, ...NEW_PLATS])] : list;
 };
 const isBooks = () => state.catalog === "books";
 const coverKey = item => (item.author !== undefined ? `book:${item.name}|${item.author}` : item.name);

@@ -80,8 +80,8 @@ def companies_agree(meta, developers, publishers):
 COVER_VERSION = 5   # 5: no platform strips printed on the art (Masterlog draws its own band); 4: the cover shape (2:3)
 APPID_VERSION = 2  # raising this re-downloads every cover you didn't pick yourself
 PC_PLATFORMS = {"Steam", "GOG", "Epic Games", "EA", "EA App", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation", ""}
-PS_PLATFORMS = {"PS5", "PS4", "PS2"}
-NINTENDO = {"Switch 2", "Switch"}
+PS_PLATFORMS = {"PS5", "PS4", "PS3", "PS2", "PS1"}
+NINTENDO = {"Switch 2", "Switch", "Wii U", "Wii", "GameCube"}
 XBOX = {"Xbox Series", "Xbox One", "Xbox 360", "Xbox PC"}   # same values as xbox.PLATFORMS
 USER_CHOSEN = ("custom", "picked")
 
@@ -445,7 +445,7 @@ class Art:
         if platform in PS_PLATFORMS:
             if hints.get("ps_art"):
                 order.append(("psn", lambda: [hints["ps_art"]]))
-            if platform != "PS2":
+            if platform in ("PS5", "PS4"):   # the web store only sells PS5 and PS4 games
                 order.append(("psstore", lambda: self.ps_cover_urls(name, platform)))
             order.append(("igdb", lambda: [self.igdb_cover_url(name)]))
         elif platform in NINTENDO:
@@ -914,8 +914,8 @@ def links_for(game, appid=None, heroic=None, xbox_id=None, gamepass=None):
         add("PlayStation Store", f"https://store.playstation.com/en-us/search/{q}", not owned)
     elif plat in ("Switch 2", "Switch"):
         add("Nintendo eShop", f"https://www.nintendo.com/us/search/#q={q}", True)
-    elif plat == "PS2":
-        add("PlayStation Store (PS2 Classics)", f"https://store.playstation.com/en-us/search/{q}", True)
+    elif plat in ("PS3", "PS2", "PS1"):
+        add(f"PlayStation Store ({plat} Classics)", f"https://store.playstation.com/en-us/search/{q}", True)
     elif plat in ("GOG", "Epic Games"):
         if owned:
             if heroic:

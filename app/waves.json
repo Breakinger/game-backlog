@@ -234,6 +234,20 @@
    "Filter by Leaks, Rumors or News, or by subreddit; turn any flair off, and discussion and memes start off",
    "Read a post inside Masterlog, with its pictures and links, or jump straight to the source",
    "Spoiler posts stay blurred until you click them, and the News dot lights up for new leaks"
+  ],
+  "hotfixes": [
+   {
+    "v": "1.0.60.1",
+    "date": "2026-11-30",
+    "notes": [
+     "PS1 and PS3: their own cases and discs, filters, History, shelves, covers, scores, release dates and a place in the duplicate order, just after PS2",
+     "PS1 games sit with your PS2 games on the shelves and in History, since PS1 discs play on a PS2",
+     "Your PlayStation account brings in PS3 games from their trophy lists",
+     "GameCube, Wii and Wii U: cases, covers, release dates, scores, used-disc prices and filters",
+     "A platform shows in the filters once you have a game on it (Xbox and Xbox PC still always show)",
+     "Also brings the new silver-disc logo from 1.0.57.3 to Wave 13"
+    ]
+   }
   ]
  }
 ]

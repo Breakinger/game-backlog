@@ -221,14 +221,17 @@ async function batchAction(li) {
 
 /* the disc or game card inside the case, after the real thing on each system (no logos, just the look) */
 function discKind(platform) {
-  return { PS2: "ps2", PS4: "ps4", PS5: "ps5", "Xbox Series": "xbox", "Xbox One": "xbox", "Xbox 360": "x360" }[platform] || "pc";
+  return { PS1: "ps1", PS2: "ps2", PS3: "ps3", PS4: "ps4", PS5: "ps5", "Xbox Series": "xbox", "Xbox One": "xbox", "Xbox 360": "x360",
+    GameCube: "gcn", Wii: "wii", "Wii U": "wiiu" }[platform] || "pc";
 }
 function discHTML(item, cached) {
   const k = discKind(item.platform);
   const img = cached ? `<img alt="" decoding="async" src="${cached}">` : `<div class="dfall">${esc(item.name)}</div>`;
   const band = k === "ps4" ? `<div class="dband"><b>PS4</b></div>` : k === "ps5" ? `<div class="dband"><b>PS5</b></div>`
-    : k === "xbox" ? `<div class="dband"><b>${item.platform === "Xbox One" ? "XBOX ONE" : "XBOX SERIES X"}</b></div>` : k === "x360" ? `<div class="dband"><b>XBOX 360</b></div>` : "";
-  const arc = { ps2: "PlayStation 2 · DVD-ROM", ps4: "", ps5: "", xbox: "", x360: "", pc: "PC DVD-ROM · " + (item.developer || "Windows") }[k];
+    : k === "xbox" ? `<div class="dband"><b>${item.platform === "Xbox One" ? "XBOX ONE" : "XBOX SERIES X"}</b></div>` : k === "x360" ? `<div class="dband"><b>XBOX 360</b></div>`
+    : k === "ps3" ? `<div class="dband"><b>PS3</b></div>` : k === "wiiu" ? `<div class="dband"><b>Wii U</b></div>` : "";
+  const arc = { ps1: "PlayStation · CD-ROM", ps2: "PlayStation 2 · DVD-ROM", ps3: "", ps4: "", ps5: "", xbox: "", x360: "", wiiu: "",
+    gcn: "Nintendo GameCube · Game Disc", wii: "Wii · Game Disc", pc: "PC DVD-ROM · " + (item.developer || "Windows") }[k];
   const id = "arc" + item.id;
   return `<div class="bigdisc disc-${k}">
     <div class="dlabel">${img}${band}</div>
@@ -712,9 +715,10 @@ function walkSections() {
   const item = g => ({ g, p: plat(g.platform), tier: isClassic(g) ? "classic" : rankTier(rankOf(g)) });
   const own = G.filter(g => g.status !== "Wishlist"), taken = new Set(), shelves = [];
   // PS5 and PS4 games share a shelf: they run on the same console
-  // so do Xbox Series and Xbox One games
+  // so do Xbox Series and Xbox One games, PS2 and PS1 discs, and Wii U and Wii games
   const order = [["PlayStation", ["PS5", "PS4"], "PS5"], ["Switch 2", ["Switch 2"], "Switch 2"], ["Switch", ["Switch"], "Switch"], ["Steam", ["Steam"], "Steam"],
-    ["Xbox", ["Xbox Series", "Xbox One"], "Xbox Series"], ["Xbox PC", ["Xbox PC"], "Xbox PC"], ["PS2", ["PS2"], "PS2"], ["Xbox 360", ["Xbox 360"], "Xbox 360"]];
+    ["Xbox", ["Xbox Series", "Xbox One"], "Xbox Series"], ["Xbox PC", ["Xbox PC"], "Xbox PC"], ["PS2 & PS1", ["PS2", "PS1"], "PS2"], ["PS3", ["PS3"], "PS3"],
+    ["Xbox 360", ["Xbox 360"], "Xbox 360"], ["Wii U & Wii", ["Wii U", "Wii"], "Wii U"], ["GameCube", ["GameCube"], "GameCube"]];
   for (const [title, keys, look] of order) {
     const items = own.filter(g => keys.includes(ALIAS[g.platform] || g.platform)).sort(byName);
     items.forEach(g => taken.add(g));

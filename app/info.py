@@ -86,7 +86,8 @@ class Cache:
 
 # ---------------- Metacritic ----------------
 
-MC_PLATFORM = {"PS5": "PlayStation 5", "PS4": "PlayStation 4", "PS2": "PlayStation 2", "Switch 2": "Nintendo Switch 2",
+MC_PLATFORM = {"PS5": "PlayStation 5", "PS4": "PlayStation 4", "PS3": "PlayStation 3", "PS2": "PlayStation 2", "PS1": "PlayStation",
+               "Wii U": "Wii U", "Wii": "Wii", "GameCube": "GameCube", "Switch 2": "Nintendo Switch 2",
                "Switch": "Nintendo Switch", "Steam": "PC", "GOG": "PC", "Epic Games": "PC", "Ubisoft Connect": "PC",
                "EA App": "PC", "PC (Other)": "PC", "Emulation": None,
                "Xbox Series": "Xbox Series X", "Xbox One": "Xbox One", "Xbox 360": "Xbox 360", "Xbox PC": "PC"}

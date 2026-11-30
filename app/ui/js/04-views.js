@@ -400,9 +400,14 @@ const PLAT_TREE = [
   ] },
   { group: "Consoles", items: [
     { key: "ps5", label: "PlayStation 5", c: "#3D8BFF", match: g => g.platform === "PS5" || g.platform === "PS4" },
+    { key: "ps3", label: "PlayStation 3", c: "#9AA4B2", match: g => g.platform === "PS3" },
     { key: "ps2", label: "PlayStation 2", c: "#C9D1DC", match: g => g.platform === "PS2" },
+    { key: "ps1", label: "PlayStation 1", c: "#B9BBC1", match: g => g.platform === "PS1" },
     { key: "xbox", label: "Xbox Series X|S", c: "#52B043", match: g => g.platform === "Xbox Series" || g.platform === "Xbox One" },
     { key: "x360", label: "Xbox 360", c: "#9BD14A", match: g => g.platform === "Xbox 360" },
+    { key: "wiiu", label: "Wii U", c: "#22A9E0", match: g => g.platform === "Wii U" },
+    { key: "wii", label: "Wii", c: "#DCDEE2", match: g => g.platform === "Wii" },
+    { key: "gcn", label: "GameCube", c: "#8B7FE0", match: g => g.platform === "GameCube" },
   ] },
   { group: "Handhelds", items: [
     { key: "switch", label: "Nintendo Switch 2", c: "#FF3B4A", match: g => g.platform === "Switch 2" || g.platform === "Switch" },
@@ -411,7 +416,7 @@ const PLAT_TREE = [
 ];
 const PLAT_LEAVES = PLAT_TREE.flatMap(t => t.items.flatMap(i => i.sub ? i.items.map(x => ({ ...x, c: i.c })) : [i]));
 function platPicker(f) {
-  // Xbox and Xbox PC always show, so you can filter by them before your first Xbox game
+  // a platform shows once you have a game on it; Xbox and Xbox PC always show, so you can filter by them before your first Xbox game
   const has = new Set([...PLAT_LEAVES.filter(l => state.games.some(l.match)).map(l => l.key), "xbox", "xboxpc"]);
   const leaf = (l, c) => `<button type="button" class="pleaf" data-pleaf="${l.key}" aria-pressed="${f.plats.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
   const allOn = keys => keys.length && keys.every(k => f.plats.has(k));
@@ -549,10 +554,13 @@ function yearsHTML() {
     ["Steam Deck", "#1A9FFF", g => !CONSOLES.has(g.platform) && g.play_on === "Steam Deck"],
     ["PlayStation 5", "#2E7BFF", g => g.platform === "PS5" || g.platform === "PS4"],
     ["Nintendo Switch 2", "#E60012", g => g.platform === "Switch 2" || g.platform === "Switch"],
-    ["PlayStation 2", "#B8B8B8", g => g.platform === "PS2"],
+    ["PlayStation 2", "#B8B8B8", g => g.platform === "PS2" || g.platform === "PS1"],
     ["Xbox Series X|S", "#107C10", g => g.platform === "Xbox Series" || g.platform === "Xbox One"],
     ["Xbox 360", "#7CBF2E", g => g.platform === "Xbox 360"],
-  ].map(([d, c, fn]) => [d, c, rest.filter(fn).length]);
+    ["PlayStation 3", "#9AA4B2", g => g.platform === "PS3", true],
+    ["Wii U", "#22A9E0", g => g.platform === "Wii U" || g.platform === "Wii", true],
+    ["GameCube", "#8B7FE0", g => g.platform === "GameCube", true],
+  ].map(([d, c, fn, onlyIfAny]) => [d, c, rest.filter(fn).length, onlyIfAny]).filter(x => x[2] || !x[3]);
   const dmax = Math.max(1, ...dev.map(x => x[2]));
   return `<div class="years">
     <div>
@@ -565,7 +573,7 @@ function yearsHTML() {
     <aside class="side">
       <section><h3>Owned by platform</h3>${platCounts.map(([p, n]) => split(p, n, pmax, PLAT[p].accent)).join("")}</section>
       <section><h3>By status</h3>${sts.map(([s, n]) => split(s, n, smax, STATUS_COLOR[s])).join("")}</section>
-      <section><h3>Where you'll play the rest</h3>${dev.map(([d, c, n]) => split(d, n, dmax, c)).join("")}<p class="fine">PS4 discs count toward PlayStation 5 and Switch 1 games toward Switch 2, since that's where you play them.</p></section>
+      <section><h3>Where you'll play the rest</h3>${dev.map(([d, c, n]) => split(d, n, dmax, c)).join("")}<p class="fine">PS4 discs count toward PlayStation 5, Switch 1 games toward Switch 2, PS1 discs toward PlayStation 2 and Wii games toward Wii U, since that's where you play them.</p></section>
       <section><h3>All time</h3><div class="kv">
         <div><small>Games tracked</small><span>${total}</span></div>
         <div><small>Total runs</small><span>${state.games.reduce((a, g) => a + (g.runs || 0), 0)}</span></div>

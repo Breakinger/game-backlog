@@ -157,6 +157,9 @@ main::-webkit-scrollbar-thumb, .shelf-row::-webkit-scrollbar-thumb { background:
 .p-PS5 .band .wm { font-size: 1.12em; font-style: italic; letter-spacing: .02em; }
 .p-PS4 .band .wm { font-size: 1.12em; font-style: italic; }
 .p-PS2 .band .wm, .p-Switch2 .band .wm, .p-Switch .band .wm { font-weight: 600; letter-spacing: .01em; font-size: .86em; }
+.p-PS1 .band .wm, .p-GameCube .band .wm { font-weight: 600; letter-spacing: .02em; font-size: .82em; }
+.p-PS3 .band .wm { font-size: 1.1em; letter-spacing: .08em; }
+.p-Wii .band .wm, .p-WiiU .band .wm { font-size: 1.08em; font-weight: 600; letter-spacing: .03em; }
 .p-Steam .band .wm, .p-GOG .band .wm, .p-EpicGames .band .wm { letter-spacing: .14em; }
 .case .art { position: absolute; z-index: 2; left: 7.5%; right: 2.6%; top: 12.1%; bottom: 2.6%; border-radius: 0 0 2px 2px; overflow: hidden; background: #0B1124; }
 .case .art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fadein .35s ease; }
@@ -207,6 +210,30 @@ main::-webkit-scrollbar-thumb, .shelf-row::-webkit-scrollbar-thumb { background:
     radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .95) 7.5% 13%, rgba(120, 130, 150, .9) 13.5% 14.5%, transparent 15%),
     radial-gradient(circle, transparent 0 30%, #7CBF2E 30.5% 47%, transparent 47.5%),
     conic-gradient(from 20deg, #E4E7E4, #C4D8A8, #EEF3E6, #CFE3B4, #E4E7E4);
+}
+.case .media.ps1 .disc-face {   /* PS1 discs: the black underside */
+  background:
+    radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .85) 7.5% 13%, rgba(70, 72, 80, .9) 13.5% 14.5%, transparent 15%),
+    conic-gradient(from 30deg, #101014, #26262E, #0C0C10, #2E2E38, #121216, #22222A, #101014);
+}
+.case .media.ps3 .disc-face {   /* PS3 discs: silver, with a black label ring */
+  background:
+    radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .95) 7.5% 13%, rgba(120, 130, 150, .9) 13.5% 14.5%, transparent 15%),
+    radial-gradient(circle, transparent 0 30%, #17181C 30.5% 47%, transparent 47.5%),
+    conic-gradient(from 20deg, #D5D9E0, #AEB6C4, #ECEFF4, #B9C2D0, #D5D9E0, #E8EAEE, #AEB6C4, #D5D9E0);
+}
+.case .media.wii .disc-face, .case .media.wiiu .disc-face {
+  background:
+    radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .95) 7.5% 13%, rgba(120, 130, 150, .9) 13.5% 14.5%, transparent 15%),
+    radial-gradient(circle, transparent 0 30%, var(--accent) 30.5% 47%, transparent 47.5%),
+    conic-gradient(from 20deg, #F2F4F7, #D6E9F2, #FFFFFF, #DDE3EA, #F2F4F7, #E4F2F8, #F2F4F7);
+}
+.case .media.gcn { top: 22%; left: 18%; width: 64%; }   /* GameCube discs are the small 8 cm kind */
+.case .media.gcn .disc-face {
+  background:
+    radial-gradient(circle, transparent 0 9%, rgba(235, 240, 246, .95) 9.5% 17%, rgba(120, 130, 150, .9) 17.5% 18.5%, transparent 19%),
+    radial-gradient(circle, transparent 0 36%, #5B4FB8 36.5% 52%, transparent 52.5%),
+    conic-gradient(from 20deg, #D9DCE6, #B7B2E0, #EEF0F6, #C6C2EA, #D9DCE6);
 }
 .case .media.card { top: 9%; right: 8%; width: 46%; aspect-ratio: 21 / 31; }
 .case .card-face { width: 100%; height: 100%; border-radius: 6px 6px 4px 4px; background: linear-gradient(180deg, #F4F4F4 0 18%, var(--accent) 18% 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 8px 18px rgba(0,0,0,.5); display: grid; place-items: end center; padding-bottom: 12%; }
@@ -1752,12 +1779,23 @@ button.wbadge { cursor: pointer; }
 .disc-xbox .dband b { color: #fff; }
 .disc-x360 .dband { background: linear-gradient(180deg, #A8D65A, #5E9C1E); }
 .disc-x360 .dband b { color: #0E2A04; }
+.disc-ps3 .dband { background: linear-gradient(180deg, #2A2C31, #0B0B0D); box-shadow: 0 1px 0 rgba(255,255,255,.25); }
+.disc-ps3 .dband b { color: #E4E6EA; letter-spacing: .12em; }
+.disc-wiiu .dband { background: linear-gradient(180deg, #22A9E0, #0A85C2); }
+.disc-wiiu .dband b { color: #fff; }
+.disc-ps1 { background: conic-gradient(from 30deg, #101014, #26262E, #0C0C10, #2E2E38, #121216, #22222A, #101014); }
+.disc-ps1 .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 80%, rgba(0,0,0,.9) 81% 100%); }
+.disc-wii .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 81%, rgba(246,248,250,.92) 82% 100%); }
+.disc-gcn .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 81%, rgba(222,224,236,.9) 82% 100%); }
+.bigdisc.disc-gcn { width: 66%; }
 .disc-ps2 { background: conic-gradient(from 40deg, #1B2160, #3B2C8F, #182A7A, #4B3BA8, #14205A, #2E3FA0, #1B2160); }
 .disc-ps2 .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 80%, rgba(0,0,0,.88) 81% 100%); }
 .disc-pc .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 82%, rgba(235,238,244,.86) 83% 100%); }
 .darc { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .darc text { font: 600 3.4px var(--font); letter-spacing: .25px; }
 .disc-ps2 .darc text { fill: rgba(255,255,255,.85); }
+.disc-ps1 .darc text { fill: rgba(255,255,255,.8); }
+.disc-wii .darc text, .disc-gcn .darc text { fill: #4A4F5C; }
 .disc-pc .darc text { fill: #3A4254; }
 /* the middle: hole, clear plastic, and the mirrored stacking ring, like a pressed disc */
 .bigdisc .hub { width: 34%; background:
@@ -2173,7 +2211,8 @@ body.calm .glint { animation-play-state: paused; }
 #settings .spane { min-width: 0; overflow-wrap: anywhere; }
 
 /* Modify: "Play on" only for PC games (a console game plays on its console) */
-form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"], [value="PS2"], [value="Switch"], [value="Switch 2"])) [data-field="play_on"] { display: none; }
+form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"], [value="PS3"], [value="PS2"], [value="PS1"], [value="Switch"], [value="Switch 2"],
+  [value="Xbox Series"], [value="Xbox One"], [value="Xbox 360"], [value="Wii U"], [value="Wii"], [value="GameCube"])) [data-field="play_on"] { display: none; }
 
 /* lighter Game of the Year sparks: a soft dot instead of a glow that has to be repainted */
 .goty-sparks.gold i { box-shadow: none; background: radial-gradient(circle, #FFF6D0 0 35%, rgba(255, 179, 0, .6) 55%, transparent 75%); width: 6px; height: 6px; }

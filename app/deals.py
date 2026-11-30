@@ -36,8 +36,10 @@ PC = {"Steam", "GOG", "Epic Games", "EA", "Ubisoft Connect", "PC (Other)", "itch
 PS = {"PS5", "PS4", "PS2"}
 SWITCH = {"Switch 2", "Switch"}
 XBOX = set(xbox.PLATFORMS)
+RETRO = {"PS3", "PS1", "Wii U", "Wii", "GameCube"}   # their stores are gone: a used disc is the way to buy them
 PHYSICAL_LABEL = {"PS5": "PS5", "PS4": "PS4", "Switch 2": "Nintendo Switch 2", "Switch": "Nintendo Switch", "PS2": "PS2",
-                  "Xbox Series": "Xbox Series X", "Xbox One": "Xbox One", "Xbox 360": "Xbox 360"}
+                  "Xbox Series": "Xbox Series X", "Xbox One": "Xbox One", "Xbox 360": "Xbox 360",
+                  "PS3": "PS3", "PS1": "PS1", "Wii U": "Wii U", "Wii": "Nintendo Wii", "GameCube": "Nintendo GameCube"}
 
 # Steam's big storewide sales, from Valve's Steamworks calendar. All start and end at 10:00 Pacific.
 STEAM_SALES = [
@@ -721,7 +723,7 @@ class Deals:
             # eBay, if you added keys
             if self.ebay and self.ebay.configured():
                 for g in wishlist:
-                    if g.get("platform") in PHYSICAL_LABEL and (g.get("format") == "Physical" or g.get("platform") in PS | SWITCH):
+                    if g.get("platform") in PHYSICAL_LABEL and (g.get("format") == "Physical" or g.get("platform") in PS | SWITCH | RETRO):
                         e = games[g["name"]]
                         if not e.get("ebay") or now - e["ebay"].get("t", 0) > 12 * HOUR:
                             try:
