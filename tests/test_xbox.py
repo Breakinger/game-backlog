@@ -118,3 +118,32 @@ def test_sign_in_errors_are_plain_english(monkeypatch):
         assert False
     except xbox.XboxLive.SignInError as e:
         assert "ran out of time" in str(e)
+
+
+def test_library_is_what_you_hold_a_license_for():
+    lic = [{"productId": "AAAAAAAAAAA1", "productKind": "Game", "status": "Active", "acquisitionType": "Single"},
+           {"productId": "AAAAAAAAAAA2", "productKind": "Game", "status": "Active", "acquisitionType": "Subscription"},   # Game Pass
+           {"productId": "AAAAAAAAAAA3", "productKind": "Durable", "status": "Active"},                                    # an add-on
+           {"productId": "AAAAAAAAAAA4", "productKind": "Game", "status": "Revoked"},                                     # refunded
+           {"productId": "AAAAAAAAAAA5", "productKind": "Game", "status": "Active", "endDate": "2020-01-01T00:00:00Z"},   # expired
+           {"productId": "AAAAAAAAAAA6", "productKind": "Game", "status": "Active", "isTrial": True}]
+    assert xbox.owned_ids(lic) == {"AAAAAAAAAAA1": {"gamepass": False}, "AAAAAAAAAAA2": {"gamepass": True}}
+    cat = [dict(xbox.parse_product(PRODUCT), id="AAAAAAAAAAA1"),
+           dict(xbox.parse_product(PRODUCT), id="AAAAAAAAAAA2", title="Pentiment", platforms=[xbox.SERIES])]
+    history = [{"titleId": 2030093255, "name": "Forza Horizon 5", "type": "Game", "devices": ["XboxSeries", "PC"], "productId": "AAAAAAAAAAA1",
+                "achievement": {"currentAchievements": 10, "totalAchievements": 20}},
+               {"titleId": 77, "name": "Cyberpunk 2077", "type": "Game", "devices": ["PC"]},          # launched through Steam: no license
+               {"titleId": 78, "name": "Some Cracked Game", "type": "Game", "devices": ["Win32"]}]   # seen by the Game Bar: no license
+    lib = xbox.library(lic, cat, history, {"2030093255": 600})
+    assert [(g["name"], g["platform"], g["gamepass"]) for g in lib] == [("Forza Horizon 5", xbox.PC, False), ("Pentiment", xbox.SERIES, True)]
+    assert lib[0]["minutes"] == 600 and lib[0]["achievements"]["done"] == 10 and lib[0]["licensed"]
+    assert lib[1]["minutes"] == 0 and lib[1]["achievements"] is None
+
+
+def test_old_play_history_is_dropped_on_start():
+    d = tempfile.mkdtemp()
+    import json
+    with open(os.path.join(d, "accounts.json"), "w") as f:
+        json.dump({"sources": {"xbox": {"who": "G", "games": [{"id": "xbox:77", "name": "Cyberpunk 2077"}], "synced": 1}}, "seen": {"xbox": ["xbox:77"]}}, f)
+    a = accounts.Accounts(d, Vault(), {})
+    assert a.state["sources"]["xbox"]["games"] == [] and "xbox" not in a.state["seen"]

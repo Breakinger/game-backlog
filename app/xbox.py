@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
 HOUR = 3600
@@ -327,7 +328,39 @@ class XboxLive:
             until = calendar.timegm(time.strptime(x.get("NotAfter", "")[:19], "%Y-%m-%dT%H:%M:%S")) - 300
         except Exception:
             pass
-        return {"xuid": claims.get("xid"), "gamertag": claims.get("gtg") or "Xbox", "header": f"XBL3.0 x={claims.get('uhs')};{x['Token']}", "until": until}
+        # a second token for the Microsoft Store's own services: the licenses your account holds
+        store = None
+        try:
+            st = _req("https://xsts.auth.xboxlive.com/xsts/authorize", data={
+                "RelyingParty": "http://mp.microsoft.com/", "TokenType": "JWT",
+                "Properties": {"UserTokens": [user["Token"]], "SandboxId": "RETAIL"}}, headers={"x-xbl-contract-version": "1"})
+            sc = ((st.get("DisplayClaims") or {}).get("xui") or [{}])[0]
+            store = f"XBL3.0 x={sc.get('uhs') or claims.get('uhs')};{st['Token']}"
+        except Exception:
+            store = None
+        return {"xuid": claims.get("xid"), "gamertag": claims.get("gtg") or "Xbox", "header": f"XBL3.0 x={claims.get('uhs')};{x['Token']}",
+                "store_header": store, "until": until}
+
+    @staticmethod
+    def licenses(auth, market="US"):
+        """Everything your Microsoft account holds a license for (bought, redeemed, free, or through Game Pass), from
+        the Microsoft Store's collections service. This, not play history, is what you own."""
+        if not auth.get("store_header"):
+            raise XboxLive.SignInError("Couldn't read your Xbox licenses. Unlink Xbox and link it again.")
+        out, token = [], None
+        for _ in range(60):
+            body = {"maxPageSize": 100, "excludeDuplicates": True, "market": market, "validityType": "All",
+                    "beneficiaries": [{"identityType": "xuid", "identityValue": auth["xuid"], "localTicketReference": "masterlog"}]}
+            if token:
+                body["continuationToken"] = token
+            data = _req("https://collections.mp.microsoft.com/v7.0/collections/query", data=body, timeout=40,
+                        headers={"Authorization": auth["store_header"], "MS-CV": uuid.uuid4().hex.upper() + ".0"})
+            items = data.get("items") or []
+            out += items
+            token = data.get("continuationToken")
+            if not token or not items:
+                break
+        return out
 
     @staticmethod
     def titles(auth):
@@ -403,4 +436,58 @@ def parse_titles(titles, minutes=None):
                     "achievements": {"done": done, "total": total, "gamerscore": gs, "gamerscore_total": gs_total} if total else None,
                     "gamepass": bool((t.get("gamePass") or {}).get("isGamePass")),
                     "complete": bool(total and done >= total)})
+    return out
+
+
+def owned_ids(licenses, now=None):
+    """{product ID: {"gamepass": bool}} for the games your account holds a current license for. Add-ons, apps,
+    trials and revoked or expired licenses are left out."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now or time.time()))
+    out = {}
+    for it in licenses or []:
+        pid = it.get("productId") or it.get("ProductId")
+        kind = str(it.get("productKind") or "").lower()
+        if not pid or (kind and kind != "game") or it.get("isTrial"):
+            continue
+        if str(it.get("status") or "Active").lower() != "active":
+            continue
+        end = str(it.get("endDate") or "")
+        if end[:4].isdigit() and int(end[:4]) < 9000 and end[:19] < stamp:
+            continue
+        how = " ".join(str(it.get(k) or "") for k in ("acquisitionType", "skuType", "licenseType")).lower()
+        gp = "subscri" in how or "pass" in how
+        if pid in out:
+            out[pid]["gamepass"] = out[pid]["gamepass"] and gp     # bought as well as on Game Pass: it's yours
+        else:
+            out[pid] = {"gamepass": gp}
+    return out
+
+
+def library(licenses, catalog, titles=None, minutes=None):
+    """Your Xbox library: one entry per game you hold a license for, with hours and achievements from your
+    title history where you've played it. Games you only launched elsewhere (Steam, other launchers) aren't
+    licensed to your Microsoft account, so they never show up."""
+    owned = owned_ids(licenses)
+    cat = {p["id"]: p for p in catalog or []}
+    by_pid, by_name = {}, {}
+    for h in parse_titles(titles, minutes):
+        if h.get("product_id"):
+            by_pid.setdefault(h["product_id"], h)
+        by_name.setdefault(_norm(h["name"]), h)
+    out, names = [], set()
+    for pid, lic in owned.items():
+        p = cat.get(pid)
+        if not p or not p.get("title") or p.get("kind") not in (None, "Game") or NOT_A_GAME.search(p["title"]):
+            continue
+        name = re.sub(r"\s+standard edition$", "", clean_name(p["title"]), flags=re.I)
+        if _norm(name) in names:
+            continue
+        names.add(_norm(name))
+        h = by_pid.get(pid) or by_name.get(_norm(name)) or {}
+        plats = p.get("platforms") or []
+        platform = next((x for x in (PC, SERIES, ONE) if x in plats), SERIES)
+        out.append({"id": f"xbox:{pid}", "name": name, "platform": platform, "minutes": h.get("minutes") or 0,
+                    "last_played": h.get("last_played"), "title_id": p.get("title_id") or h.get("title_id"), "product_id": pid,
+                    "art": p.get("poster") or h.get("art"), "achievements": h.get("achievements"), "gamepass": lic["gamepass"],
+                    "complete": bool(h.get("complete")), "licensed": True})
     return out

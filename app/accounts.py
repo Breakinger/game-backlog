@@ -317,6 +317,11 @@ class Accounts:
         self.state.setdefault("blacklist", [])  # ids and names you never want suggested
         self._match_cache = None
         self._xbox_pending = None
+        x = self.state["sources"].get("xbox")
+        if x and any(not g.get("licensed") for g in x.get("games") or []):
+            # 1.0.57 read play history, which included games launched through Steam or elsewhere: start over
+            x["games"], x["synced"] = [], None
+            self.state["seen"].pop("xbox", None)
 
     def _save(self):
         self._match_cache = None
@@ -427,7 +432,7 @@ class Accounts:
     def _xbox_auth(self):
         tok = self.vault.get("xbox") or {}
         auth = tok.get("auth") or {}
-        if auth.get("header") and time.time() < auth.get("until", 0):
+        if auth.get("header") and auth.get("store_header") and time.time() < auth.get("until", 0):
             return auth
         expired = PermissionError("Xbox sign-in expired. Link it again.")
         if not tok.get("refresh"):
@@ -503,13 +508,22 @@ class Accounts:
                             "minutes": _duration_minutes(t.get("playDuration")), "last_played": t.get("lastPlayedDateTime"), "complete": False})
             return out
         if src == "xbox":
+            # only games your Microsoft account holds a license for; play history just adds hours and achievements
             auth = self._xbox_auth()
-            titles = [t for t in xbox.XboxLive.titles(auth) if (t.get("type") or "Game") == "Game"]
+            market = self.settings.get("xbox_market") or "US"
+            lic = xbox.XboxLive.licenses(auth, market)
+            catalog = xbox.products(list(xbox.owned_ids(lic)), market)
             try:
-                mins = xbox.XboxLive.minutes(auth, [t.get("titleId") for t in titles])
+                titles = [t for t in xbox.XboxLive.titles(auth) if (t.get("type") or "Game") == "Game"]
+            except Exception:
+                titles = []
+            lib = xbox.library(lic, catalog, titles)
+            played = {e["title_id"] for e in lib if e.get("title_id")}
+            try:
+                mins = xbox.XboxLive.minutes(auth, [t.get("titleId") for t in titles if str(t.get("titleId")) in played])
             except Exception:
                 mins = {}
-            return xbox.parse_titles(titles, mins)
+            return xbox.library(lic, catalog, titles, mins)
         if src == "heroic":
             return [{"id": f"heroic:{g['runner']}:{g['app']}", "name": g["name"], "platform": "GOG" if g["runner"] == "gog" else "Epic Games",
                      "minutes": g["minutes"], "last_played": g["last_played"], "runner": g["runner"], "app": g["app"], "complete": False}
