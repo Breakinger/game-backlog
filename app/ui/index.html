@@ -12,12 +12,12 @@
   <linearGradient id="mythCrest" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F7BFF"/><stop offset="1" stop-color="#071066"/></linearGradient>
   <linearGradient id="mythFlame" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1F4BFF"/><stop offset=".6" stop-color="#5FC8FF"/><stop offset="1" stop-color="#BFEAFF"/></linearGradient>
 </defs></svg>
-<div id="intro" class="intro"><canvas></canvas><div class="intro-name"><span>MASTERLOG</span><small>games · books · everything you've played</small></div></div>
+<div id="intro" class="intro"><canvas></canvas><div class="intro-name"><img class="intro-mark" src="logo.svg" alt=""><span>MASTERLOG</span><small>games · books · everything you've played</small></div></div>
 <div id="towers" aria-hidden="true"></div>
 
 <header class="bar">
   <div class="brandbox">
-    <div class="wordmark">MASTERLOG</div>
+    <div class="wordmark"><img src="mark.svg" alt=""><span>MASTERLOG</span></div>
     <div class="catalogs" role="tablist" aria-label="Catalog">
       <button class="catalog" data-catalog="games" role="tab">Games</button>
       <button class="catalog" data-catalog="books" role="tab">Books</button>
@@ -328,6 +328,18 @@
     <p class="fine" id="gotyPickNote" aria-live="polite"></p>
     <div class="gpicklist" id="gotyPickList"></div>
     <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Close</button></div>
+  </form>
+</dialog>
+<dialog id="leakDialog" class="settings wide leakdlg" aria-labelledby="leakTitle">
+  <form method="dialog">
+    <div id="leakBody"></div>
+    <div class="row"><div id="leakActs" class="lacts"></div><span class="spacer"></span><button value="cancel" class="ghost">Close</button></div>
+  </form>
+</dialog>
+<dialog id="subsDialog" class="settings subsdlg" aria-labelledby="subsTitle">
+  <form method="dialog">
+    <div id="subsBody"></div>
+    <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Done</button></div>
   </form>
 </dialog>
 <dialog id="addDialog" class="settings">

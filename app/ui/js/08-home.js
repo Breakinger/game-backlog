@@ -394,9 +394,10 @@ async function fillSoon() {
 const NEWS_INFO = {
   breaking: "IGN, PC Gamer, Kotaku, Eurogamer, Steam, Bloomberg and Jason Schreier, newest first.",
   yours: "Patches, major updates and news for the games you're playing, own and want.",
+  leaks: "Posts from the subreddits you follow, newest first. Comments stay on Reddit.",
 };
 const KIND_LABEL = { major: "Major update", update: "Update", minor: "Patch", release: "Release", news: "News" };
-const newsState = { data: {}, source: {}, loading: {}, seen: {} };
+const newsState = { data: {}, source: {}, loading: {}, seen: {}, kind: "all" };
 /* small things to remember between runs (what you've seen), kept in Masterlog's settings */
 function uiGet(k, d) { return (state.settings.ui_state || {})[k] ?? d; }
 function uiSet(k, v) {
@@ -405,7 +406,7 @@ function uiSet(k, v) {
 }
 function newsShellHTML(sec) {
   return `<section class="news" data-sec="${sec}"><header class="news-head"><div><h1>${esc(TABS.news.find(t => t[0] === sec)?.[1] || "News")}</h1><p class="muted">${esc(NEWS_INFO[sec] || "")}</p></div>
-    <button class="ghost small" id="newsRefresh">Refresh</button></header>
+    <div class="news-acts">${sec === "leaks" ? `<button class="ghost small" id="subsOpen">Subreddits</button>` : ""}<button class="ghost small" id="newsRefresh">Refresh</button></div></header>
     <div class="news-filter" id="newsFilter"></div><div id="newsBody"><div class="news-loading"><span class="spinner"></span> Loading the latest…</div></div></section>`;
 }
 async function loadNews(sec, force) {
@@ -423,37 +424,45 @@ async function loadNews(sec, force) {
 }
 function newsItemHTML(it, lead, sec, seenBefore) {
   const fresh = seenBefore && it.date > seenBefore;
-  const kind = it.kind && it.kind !== "news" ? `<span class="nk k-${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span>` : "";
-  const flair = it.flair ? `<span class="nflair">${esc(it.flair)}</span>` : "";
+  const kind = sec !== "leaks" && it.kind && it.kind !== "news" ? `<span class="nk k-${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span>` : "";
+  const flair = it.flair ? `<span class="nflair${sec === "leaks" ? " f-" + esc(it.kind || "other") : ""}">${esc(it.flair)}</span>` : "";
   const game = it.game ? `<span class="ngame">${esc(it.game)}</span>` : "";
   const when = it.upcoming && it.start ? `Starts ${fmtDateTime(it.start)}` : ago(it.date);
-  const spoil = it.spoiler ? " spoiler" : "";
-  const meta = `<div class="nmeta"><span class="nsrc">${esc(it.source)}</span><span>${esc(when)}</span>${it.comments != null ? `<span>${it.comments} comments</span>` : ""}${it.domain ? `<span>${esc(it.domain)}</span>` : ""}</div>`;
+  const spoil = it.spoiler && !(sec === "leaks" && state.settings.leaks_blur === false) ? " spoiler" : "";
+  const leaks = sec === "leaks";
+  const meta = `<div class="nmeta"><span class="nsrc">${esc(it.source)}</span><span>${esc(when)}</span>${it.comments != null && !leaks ? `<span>${it.comments} comments</span>` : ""}${it.domain ? `<span>${esc(it.domain)}</span>` : ""}</div>`;
   const thumb = it.thumb ? `<div class="nthumb"><img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(it.thumb)}" onerror="this.parentNode.classList.add('none')"></div>` : `<div class="nthumb none"><span>${esc((it.source || "").replace(/^r\//, ""))}</span></div>`;
-  return `<article class="nitem${lead ? " lead" : ""}${spoil}${fresh ? " fresh" : ""}" data-url="${esc(it.url || "")}" tabindex="0">
-    ${thumb}<div class="ntext"><div class="ntags">${fresh ? `<span class="nnew">New</span>` : ""}${game}${kind}${flair}${it.spoiler ? `<span class="nflair sp">Spoiler · click to reveal</span>` : ""}</div>
-    <h3>${esc(it.title)}</h3>${it.summary && (lead || sec !== "leaks") ? `<p>${esc(it.summary)}</p>` : ""}${meta}
+  const open = leaks ? `data-read="${esc(it.url || "")}"` : `data-url="${esc(it.url || "")}"`;
+  return `<article class="nitem${lead ? " lead" : ""}${spoil}${fresh ? " fresh" : ""}" ${open} tabindex="0">
+    ${thumb}<div class="ntext"><div class="ntags">${fresh ? `<span class="nnew">New</span>` : ""}${game}${kind}${flair}${spoil ? `<span class="nflair sp">Spoiler · click to reveal</span>` : ""}</div>
+    <h3>${esc(it.title)}</h3>${it.summary && (lead || !leaks) ? `<p>${esc(it.summary)}</p>` : ""}${meta}
     ${it.link ? `<button class="linkish" data-url="${esc(it.link)}">Open the source</button>` : ""}</div></article>`;
 }
 function paintNews(sec) {
   const d = newsState.data[sec], body = $("#newsBody"), filt = $("#newsFilter");
   if (!d || !body) return;
-  const srcs = [...new Set(d.items.map(i => sec === "yours" ? i.game : i.source))].filter(Boolean);
+  const leaks = sec === "leaks";
+  const pool = leaks ? leakItems(d) : d.items;
+  const srcs = [...new Set(pool.map(i => sec === "yours" ? i.game : i.source))].filter(Boolean);
   const pick = newsState.source[sec] || "All";
-  if (filt) filt.innerHTML = srcs.length > 1 ? ["All", ...srcs.slice(0, sec === "yours" ? 18 : 12)].map(x => `<button class="chip ${x === pick ? "on" : ""}" data-nsrc="${esc(x)}">${esc(x)}</button>`).join("") : "";
-  const items = d.items.filter(i => pick === "All" || (sec === "yours" ? i.game : i.source) === pick);
+  const chips = srcs.length > 1 ? ["All", ...srcs.slice(0, sec === "yours" ? 18 : 12)].map(x => `<button class="chip ${x === pick ? "on" : ""}" data-nsrc="${esc(x)}">${esc(x === "All" && leaks ? "All subreddits" : x)}</button>`).join("") : "";
+  const kpick = newsState.kind;
+  if (filt) filt.innerHTML = leaks ? `<div class="kchips">${LEAK_KINDS.map(([k, l]) => `<button class="chip k-${k} ${k === kpick ? "on" : ""}" data-nkind="${k}">${l}</button>`).join("")}</div>${chips ? `<span class="fsep"></span>${chips}` : ""}` : chips;
+  const items = pool.filter(i => (pick === "All" || (sec === "yours" ? i.game : i.source) === pick) && (!leaks || kpick === "all" || i.kind === kpick));
   const seenBefore = newsState.seen[sec] || 0;
   const blocked = (d.errors || []).filter(e => / blocked$/.test(e)).map(e => e.split(":")[0]);
   const other = (d.errors || []).filter(e => !/ blocked$/.test(e)).map(e => e.split(":")[0]);
   const errs = (blocked.length ? `<p class="fine nerr">Reddit isn't letting Masterlog read ${esc(blocked.join(", "))} right now. It tries again in a few minutes.</p>` : "")
     + (other.length ? `<p class="fine nerr">Couldn't reach ${esc(other.join(", "))} just now. Showing the rest.</p>` : "");
+  const hidden = leaks ? d.items.length - pool.length : 0;
+  const hid = hidden ? `<p class="fine nhid">${hidden} ${hidden === 1 ? "post" : "posts"} with flairs you've turned off (discussion and the like) are hidden. <button class="linkish" id="subsOpen2">Choose flairs</button></p>` : "";
   if (!items.length) {
-    body.innerHTML = errs + `<p class="muted news-empty">${sec === "yours" && d.pending ? "Fetching news for your games. This fills in over the next minute." : "Nothing here yet."}</p>`;
+    body.innerHTML = errs + `<p class="muted news-empty">${sec === "yours" && d.pending ? "Fetching news for your games. This fills in over the next minute." : leaks && !(d.subs || []).length ? "You're not following any subreddits. Press Subreddits to add some." : "Nothing here yet."}</p>` + hid;
     return;
   }
   const lead = items.find(i => i.thumb) || items[0];
   const rest = items.filter(i => i !== lead);
-  body.innerHTML = errs + `<div class="news-grid">${newsItemHTML(lead, true, sec, seenBefore)}${rest.slice(0, 90).map(i => newsItemHTML(i, false, sec, seenBefore)).join("")}</div>`;
+  body.innerHTML = errs + `<div class="news-grid">${newsItemHTML(lead, true, sec, seenBefore)}${rest.slice(0, 90).map(i => newsItemHTML(i, false, sec, seenBefore)).join("")}</div>` + hid;
   newsState.seen[sec] = Math.max(seenBefore, ...items.map(i => i.date || 0));
   uiSet("news_seen", newsState.seen);
 }
@@ -462,12 +471,122 @@ function fmtDateTime(ts) {
 }
 async function checkNewsDot() {
   if (!api || state.catalog === "news") return;
-  try {
-    const r = await api.news_section("yours");
-    newsState.data.yours = { ...r, t: Date.now() };
-    const newest = Math.max(0, ...(r.items || []).map(i => i.date || 0));
-    $("#newsDot").hidden = !(newsState.seen.yours && newest > newsState.seen.yours);
-  } catch {}
+  let dot = false;
+  for (const sec of ["yours", "leaks"]) {
+    try {
+      const r = await api.news_section(sec);
+      newsState.data[sec] = { ...r, t: Date.now() };
+      const newest = Math.max(0, ...(sec === "leaks" ? leakItems(r) : r.items || []).map(i => i.date || 0));
+      dot = dot || !!(newsState.seen[sec] && newest > newsState.seen[sec]);
+    } catch {}
+  }
+  $("#newsDot").hidden = !dot;
+}
+
+/* ---------- Leaks and rumors: your subreddits, posts only ---------- */
+const LEAK_KINDS = [["all", "All"], ["leak", "Leaks"], ["rumor", "Rumors"], ["news", "News"]];
+function leakSubs() { return state.settings.reddit_subs || newsState.data.leaks?.subs || []; }
+function flairOn(item) {
+  const s = leakSubs().find(x => "r/" + x.sub.toLowerCase() === (item.source || "").toLowerCase());
+  const v = s?.flairs?.[item.flair];
+  return v ?? item.kind !== "talk";
+}
+function leakItems(d) { return (d?.items || []).filter(flairOn); }
+function saveSubs(list) {
+  state.settings.reddit_subs = list;
+  api?.set_pref("reddit_subs", list);
+}
+/* Reddit's formatting, the small part posts use: links, bold, italics, quotes, lists, headings, spoiler tags */
+function redditText(md) {
+  const inline = t => esc(t)
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, l, u) => `<a role="link" tabindex="0" data-url="${u}">${l}</a>`)
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, p, u) => `${p}<a role="link" tabindex="0" data-url="${u}">${u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)}</a>`)
+    .replace(/&gt;!(.+?)!&lt;/g, `<span class="rspoil" tabindex="0">$1</span>`)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\W)\*(?!\s)(.+?)\*(?=\W|$)/g, "$1<i>$2</i>").replace(/~~(.+?)~~/g, "<s>$1</s>");
+  return (md || "").replace(/\r/g, "").split(/\n{2,}/).map(b => b.trim()).filter(b => b && !/^(&amp;#x200B;|&#x200B;|\u200b)$/.test(b)).map(b => {
+    if (/^(-{3,}|\*{3,})$/.test(b)) return "<hr>";
+    if (/^#{1,6}\s/.test(b)) return `<h4>${inline(b.replace(/^#+\s*/, ""))}</h4>`;
+    if (/^>(?!!)/.test(b)) return `<blockquote>${inline(b.replace(/^>\s?/gm, "")).replace(/\n/g, "<br>")}</blockquote>`;
+    if (b.split("\n").every(l => /^\s*([-*+]|\d+\.)\s/.test(l))) return `<ul>${b.split("\n").map(l => `<li>${inline(l.replace(/^\s*([-*+]|\d+\.)\s/, ""))}</li>`).join("")}</ul>`;
+    return `<p>${inline(b).replace(/\n/g, "<br>")}</p>`;
+  }).join("");
+}
+function openLeak(url) {
+  const it = (newsState.data.leaks?.items || []).find(i => i.url === url);
+  if (!it) return;
+  const dlg = $("#leakDialog"), pics = it.images?.length ? it.images : it.thumb ? [it.thumb] : [];
+  const tag = it.flair ? `<span class="nflair f-${esc(it.kind || "other")}">${esc(it.flair)}</span>` : "";
+  $("#leakBody").innerHTML = `<div class="lmeta">${tag}<span class="nsrc">${esc(it.source)}</span><span>${esc(ago(it.date))}</span>${it.domain ? `<span>${esc(it.domain)}</span>` : ""}</div>
+    <h2 id="leakTitle">${esc(it.title)}</h2>
+    ${pics.length ? `<div class="lpics${pics.length > 1 ? " many" : ""}">${pics.map(u => `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(u)}" onerror="this.remove()">`).join("")}</div>` : ""}
+    <div class="ltext">${redditText(it.text) || (it.link ? `<p class="muted">This post is a link. Open the source to read it.</p>` : `<p class="muted">This post has no text.</p>`)}</div>`;
+  $("#leakActs").innerHTML = `${it.link ? `<button type="button" class="primary" data-url="${esc(it.link)}">Open the source</button>` : ""}<button type="button" class="ghost small" data-url="${esc(it.url)}">View on Reddit</button>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.scrollTop = 0;
+  $("#leakBody").scrollTop = 0;
+}
+/* the Subreddits dialog: follow, unfollow, and pick which flairs show */
+function subsHTML(note) {
+  const subs = leakSubs(), items = newsState.data.leaks?.items || [];
+  const rows = subs.map((s, i) => {
+    const seen = new Map();
+    items.filter(x => (x.source || "").toLowerCase() === "r/" + s.sub.toLowerCase() && x.flair).forEach(x => seen.set(x.flair, x.kind));
+    Object.keys(s.flairs || {}).forEach(f => seen.has(f) || seen.set(f, null));
+    const chips = [...seen].sort((a, b) => a[0].localeCompare(b[0])).map(([f, k]) => {
+      const on = s.flairs?.[f] ?? (k !== "talk");
+      return `<button type="button" class="chip fl ${on ? "on" : ""}" data-flair="${i}" data-f="${esc(f)}" data-k="${esc(k || "")}" aria-pressed="${on}">${esc(f)}</button>`;
+    }).join("");
+    return `<li><div class="subrow"><b>r/${esc(s.sub)}</b><span class="spacer"></span><button type="button" class="ghost small" data-unsub="${i}">Unfollow</button></div>
+      <div class="flairs">${chips || `<span class="fine">Its flairs appear here once its posts have loaded.</span>`}</div></li>`;
+  }).join("");
+  return `<h2 id="subsTitle">Subreddits</h2>
+    <p class="muted">Masterlog reads these subreddits' newest posts, the way anyone can without an account. Turn a flair off to hide its posts. Discussion, memes and the like start off.</p>
+    <ul class="sublist">${rows || `<li class="fine">None yet.</li>`}</ul>
+    <div class="row subadd"><input id="subAddQ" type="text" placeholder="Add a subreddit, like r/GamingLeaksAndRumours" aria-label="Subreddit to follow" autocomplete="off" spellcheck="false"><button type="button" class="primary small" id="subAdd">Follow</button></div>
+    <p class="fine" id="subNote" aria-live="polite">${esc(note || "")}</p>
+    <label class="check"><input type="checkbox" id="subBlur" ${state.settings.leaks_blur === false ? "" : "checked"}> Blur posts marked as spoilers until you click them</label>`;
+}
+function openSubs(note) {
+  $("#subsBody").innerHTML = subsHTML(note);
+  const d = $("#subsDialog");
+  if (!d.open) d.showModal();
+}
+async function addSub() {
+  const q = $("#subAddQ"), btn = $("#subAdd"), text = q?.value.trim();
+  if (!text) return;
+  btn.disabled = true; $("#subNote").textContent = "Checking…";
+  const r = await api?.reddit_sub_check(text).catch(() => null) || { error: "Couldn't check that subreddit." };
+  btn.disabled = false;
+  if (r.error) { $("#subNote").textContent = r.error; return; }
+  const list = leakSubs().slice();
+  if (list.some(s => s.sub.toLowerCase() === r.sub.toLowerCase())) return openSubs(`You already follow r/${r.sub}.`);
+  list.push({ sub: r.sub, flairs: {} });
+  saveSubs(list);
+  await loadNews("leaks", true);
+  openSubs(r.note || `Following r/${r.sub}.`);
+}
+function subsClick(e) {
+  const fl = e.target.closest("[data-flair]");
+  if (fl) {
+    const list = leakSubs().map(s => ({ ...s, flairs: { ...(s.flairs || {}) } })), s = list[+fl.dataset.flair];
+    const on = !fl.classList.contains("on"), f = fl.dataset.f;
+    if (on === (fl.dataset.k !== "talk")) delete s.flairs[f]; else s.flairs[f] = on;
+    saveSubs(list);
+    fl.classList.toggle("on", on); fl.setAttribute("aria-pressed", on);
+    if (state.view === "leaks") paintNews("leaks");
+    return;
+  }
+  const un = e.target.closest("[data-unsub]");
+  if (un) {
+    const list = leakSubs().slice(), gone = list.splice(+un.dataset.unsub, 1)[0];
+    saveSubs(list);
+    if (newsState.data.leaks) newsState.data.leaks = { ...newsState.data.leaks, subs: list, items: newsState.data.leaks.items.filter(i => (i.source || "").toLowerCase() !== "r/" + gone.sub.toLowerCase()) };
+    if (newsState.source.leaks === "r/" + gone.sub) newsState.source.leaks = "All";
+    if (state.view === "leaks") paintNews("leaks");
+    return openSubs(`Unfollowed r/${gone.sub}.`);
+  }
+  if (e.target.closest("#subAdd")) return addSub();
+  if (e.target.id === "subBlur") { state.settings.leaks_blur = e.target.checked; api?.set_pref("leaks_blur", e.target.checked); if (state.view === "leaks") paintNews("leaks"); }
 }
 
 /* covers are always cropped to the 2:3 frame (see style.css); nothing to measure here any more */

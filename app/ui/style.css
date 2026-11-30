@@ -563,7 +563,10 @@ details.more summary { cursor: pointer; color: #7FB2FF; margin-bottom: 10px; }
 .intro-name span { display: block; font-size: clamp(38px, 5vw, 72px); font-weight: 200; letter-spacing: .42em; color: #EAF0FF; text-shadow: 0 0 30px rgba(110, 150, 255, .75), 0 0 2px #fff; padding-left: .42em; }
 .intro-name small { display: block; margin-top: 14px; color: rgba(201, 214, 255, .6); letter-spacing: .3em; font-size: 12px; text-transform: lowercase; }
 .brandbox { display: grid; gap: 0; }
-.wordmark { font-size: 10px; letter-spacing: .5em; color: rgba(201, 214, 255, .45); padding-left: 10px; }
+.wordmark { display: flex; align-items: center; gap: 8px; padding-left: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .42em; }
+.wordmark img { width: 18px; height: 18px; flex: none; filter: drop-shadow(0 0 6px rgba(127, 168, 255, .45)); }
+.wordmark span { background: linear-gradient(90deg, #F2F5FA, #8FB3FF); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.intro-mark { display: block; width: clamp(72px, 8vw, 120px); height: auto; margin: 0 auto 26px; filter: drop-shadow(0 0 28px rgba(110, 150, 255, .6)); }
 #soundBtn svg { display: block; }
 
 /* wishlist: not yours yet, so it waits in grey until you look at it */
@@ -2474,3 +2477,41 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 /* Game Pass on a deal card */
 .gptag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(16, 124, 16, .22); color: #9BE15D; font-size: .82em; }
 .gptag.leaving { background: rgba(255, 181, 71, .18); color: #FFC97A; }
+
+/* ---------- Leaks and rumors ---------- */
+.news-acts { display: flex; gap: 8px; }
+.news-filter .kchips { display: contents; }
+.news-filter .fsep { width: 1px; align-self: stretch; background: var(--line-strong); margin: 0 6px; }
+.ntags .f-leak, .leakdlg .f-leak { background: rgba(255, 107, 107, .2); color: #FFC2C2; font-weight: 700; }
+.ntags .f-rumor, .leakdlg .f-rumor { background: rgba(255, 212, 59, .18); color: #FFE48A; font-weight: 700; }
+.ntags .f-news, .leakdlg .f-news { background: rgba(74, 140, 255, .2); color: #C7D8FF; font-weight: 700; }
+.news-filter .chip.k-leak.on { background: #FF8A8A; border-color: #FF8A8A; color: #2A0808; }
+.news-filter .chip.k-rumor.on { background: #FFD43B; border-color: #FFD43B; color: #1A1200; }
+.news-filter .chip.k-news.on { background: #7EA6FF; border-color: #7EA6FF; color: #06122E; }
+.nhid { margin-top: 22px; }
+.leakdlg form { gap: 14px; }
+.leakdlg h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 28px; line-height: 1.2; }
+.lmeta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--muted); font-size: 13px; }
+.lmeta .nflair { font-size: 12px; padding: 2px 8px; border-radius: 4px; background: rgba(255,255,255,.07); color: var(--silver); }
+.lpics { display: grid; gap: 8px; }
+.lpics.many { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.lpics img { width: 100%; max-height: 62vh; object-fit: contain; border-radius: 8px; background: rgba(0,0,0,.3); display: block; }
+.lpics.many img { aspect-ratio: 16/10; object-fit: cover; }
+.ltext { color: var(--silver); font-size: 15.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.ltext p, .ltext ul, .ltext blockquote, .ltext h4 { margin: 0 0 12px; }
+.ltext h4 { color: var(--glass); font-size: 16px; }
+.ltext blockquote { border-left: 3px solid var(--line-strong); padding-left: 12px; color: var(--muted); }
+.ltext hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.ltext a { color: #9DBBFF; text-decoration: underline; cursor: pointer; }
+.ltext .rspoil { background: var(--silver); color: transparent; border-radius: 3px; cursor: pointer; }
+.ltext .rspoil.shown { background: rgba(255,255,255,.08); color: inherit; }
+.lacts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.subsdlg { width: min(640px, 92vw); }
+.sublist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.sublist > li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.subrow { display: flex; align-items: center; gap: 10px; }
+.subrow .spacer { flex: 1; }
+.flairs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.flairs .chip.fl { --c: var(--glass); --t: var(--base); padding: 4px 10px; font-size: 12.5px; }
+.flairs .chip.fl:not(.on) { text-decoration: line-through; opacity: .6; }
+.subadd input { flex: 1; min-width: 200px; }

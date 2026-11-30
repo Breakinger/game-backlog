@@ -327,6 +327,8 @@ function bindGlobal() {
 
   view.addEventListener("click", e => {
     const ns = e.target.closest("[data-nsrc]"); if (ns) { newsState.source[state.view] = ns.dataset.nsrc; return paintNews(state.view); }
+    const nk = e.target.closest("[data-nkind]"); if (nk) { newsState.kind = nk.dataset.nkind; return paintNews(state.view); }
+    if (e.target.closest("#subsOpen, #subsOpen2")) return openSubs();
     if (e.target.closest("#newsRefresh")) return loadNews(state.view, true);
     if (e.target.closest("#redditHelp")) { openSettings(false, "sheet"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
     if (e.target.closest("#dealsRefresh")) return loadDeals(true);
@@ -335,8 +337,12 @@ function bindGlobal() {
     if (mon) { state.settings.money = mon.dataset.money; api?.set_pref("money", mon.dataset.money); $("#view").innerHTML = dealsHTML(); activateArt($("#view")); return; }
     const rn = e.target.closest("[data-rename]");
     if (rn) { rn.disabled = true; return api?.apply_rename(rn.dataset.rename).then(r => { toast(r?.error || "Renamed.", r?.error ? "err" : "ok"); dealState.data && delete dealState.data.renames[rn.dataset.rename]; sync(true); }); }
-    const sp = e.target.closest(".nitem.spoiler"); if (sp) { setTimeout(() => sp.classList.remove("spoiler"), 0); }
+    const sp = e.target.closest(".nitem.spoiler"); if (sp) { setTimeout(() => sp.classList.remove("spoiler"), 0); return; }
+    const rd = e.target.closest("[data-read]"); if (rd && !e.target.closest("[data-url]")) return openLeak(rd.dataset.read);
   });
+  $("#subsDialog").addEventListener("click", subsClick);
+  $("#subsDialog").addEventListener("keydown", e => { if (e.target.id === "subAddQ" && e.key === "Enter") { e.preventDefault(); addSub(); } });
+  $("#leakDialog").addEventListener("click", e => { const sp = e.target.closest(".rspoil"); if (sp) sp.classList.add("shown"); });
   panel.addEventListener("scroll", () => { if (panel.scrollTop || panel.scrollLeft) panel.scrollTop = panel.scrollLeft = 0; });
   panel.addEventListener("click", e => {
     const rl = e.target.closest("[data-rel]"); if (rl) return showRelated(rl.dataset.rel, rl.dataset.qid, rl.dataset.label);
