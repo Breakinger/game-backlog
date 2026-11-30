@@ -1,5 +1,5 @@
 /**
- * Masterlog connection (version 6: updates itself). When Masterlog gets a newer connection script, the app
+ * Masterlog connection (version 9: updates itself). When Masterlog gets a newer connection script, the app
  * sends it here and this script replaces its own code and moves its web app link to the new version, so you
  * never paste it again. Only your connected Masterlog can do that (it must carry the secret key), and the code
  * comes from the app you already trust to update itself. Needs, once: the Apps Script API switched on
@@ -159,7 +159,7 @@ function read_() {
     plays: table_('plays'),
     books: table_('books'),
     ranking: ranking_(),
-    script: 8,
+    script: 9,
   };
 }
 
@@ -211,11 +211,13 @@ function locate_(sh, headerRow, row, name) {
   throw new Error('Couldn\'t find "' + name + '" in ' + sh.getName() + '. Sync and try again.');
 }
 
-function write_(sh, row, headerRow, changes) {
+function write_(sh, row, headerRow, changes, force) {
   const skipped = [];
+  const mayReplace = (force || []).map(String);
   Object.keys(changes || {}).forEach(header => {
     const cell = sh.getRange(row, columnOf_(sh, headerRow, header));
-    if (cell.getFormula()) { skipped.push(header); return; }  // filled in by the sheet
+    // filled in by the sheet, unless you set it yourself (a run you finished long ago gets the date you pick)
+    if (cell.getFormula() && mayReplace.indexOf(header) < 0) { skipped.push(header); return; }
     let v = changes[header];
     const rule = cell.getDataValidation();
     if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX) v = v === true || v === 'TRUE' || v === 'true';
@@ -230,7 +232,7 @@ function update_(p) {
   const sh = sheetFor_(p.tab);
   const h = headerRow_(sh);
   const row = locate_(sh, h, Number(p.row), p.name);
-  const skipped = write_(sh, row, h, p.changes);
+  const skipped = write_(sh, row, h, p.changes, p.force);
   return { ok: true, row: row, skipped: skipped };
 }
 
@@ -247,7 +249,7 @@ function add_(p) {
     if (!v && !row) row = h + 1 + i;
   }
   if (!row) { sh.insertRowAfter(sh.getMaxRows()); row = sh.getMaxRows(); }
-  const skipped = write_(sh, row, h, p.values);
+  const skipped = write_(sh, row, h, p.values, p.force);
   // a game you finished long ago (added from your Top 100, say): don't let the sheet stamp today as its finish date
   if (p.finished_unknown) {
     const headers = sh.getRange(h, 1, 1, sh.getLastColumn()).getDisplayValues()[0];

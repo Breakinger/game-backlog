@@ -327,6 +327,7 @@ function showPanelTab(tab) {
     Promise.resolve(api?.links(item)).then(links => { const box = $("#links"); if (box && still()) box.innerHTML = (links || []).map(l => `<button class="${l.primary ? "primary" : "ghost"}" data-url="${esc(l.url)}">${esc(l.label)}</button>`).join(""); }).catch(() => {});
     Promise.resolve(api?.media(item)).then(m => { if (still()) renderGallery(m || { shots: [], videos: [] }); }).catch(() => renderGallery({ shots: [], videos: [] }));
     Promise.resolve(api?.about(item)).then(a => { const box = $("#aboutLong"); if (box && still() && a?.long) { box.hidden = false; box.querySelector("div").textContent = a.long; } }).catch(() => {});
+    if (!item.family) Promise.resolve(api?.game_links?.({ name: item.name })).then(r => { const box = $("#ovFamily"), html = relatedHTML(r, item); if (box && still() && html) { box.innerHTML = html; box.hidden = false; } }).catch(() => {});
     Promise.resolve(api?.awards(item)).then(r => { const box = $("#ovAwards"), html = awardsHTML(r); if (box && still() && html) { box.innerHTML = `<h3>Awards</h3>${html}`; box.hidden = false; } }).catch(() => {});
     Promise.resolve(api?.release_info?.({ name: item.name, release: item.release || "" })).then(r => { const box = $("#ovRelease"); if (box && still() && r?.date) { box.innerHTML = releaseHTML(item, r); box.hidden = false; } }).catch(() => {});
     getRatings(item).then(r => { const box = $("#ovScores"); if (box && still()) box.innerHTML = r && (r.metacritic || r.steam || r.playstation) ? `${miniScoresHTML(r)}<button class="linkish" data-ptab="ratings">View more</button>` : `<span class="muted">No ratings found.</span>`; });
@@ -395,6 +396,7 @@ function gameOverviewHTML(g) {
     ${quick}
     <div class="kv">${kv.map(([k, v]) => `<div><small>${esc(k)}</small><span>${esc(v)}</span></div>`).join("")}</div>
     <div class="flags">${flags.map(([k, on]) => `<span class="flag ${on ? "on" : ""}">${on ? "✓ " : ""}${esc(k)}</span>`).join("")}</div>
+    <section class="ovfamily" id="ovFamily" hidden></section>
     <section class="ovrelease" id="ovRelease" hidden></section>
     <section class="ovawards" id="ovAwards" hidden></section>
     ${g.notes ? `<h3>Notes</h3><p class="notes">${esc(g.notes)}</p>` : ""}
@@ -800,4 +802,44 @@ function releaseHTML(g, r) {
     ${r.edition ? `<div class="relport"><span class="relarrow" aria-hidden="true">↳</span>${esc(r.edition.name)}${r.edition.date ? ` <b>${esc(fmtRelease(r.edition.date, r.edition.precision))}</b>` : ""}<small class="relnote"> · the same game, updated</small></div>` : ""}
     ${(r.ports || []).map(p => `<div class="relport"><span class="relarrow" aria-hidden="true">↳</span>${esc(p.platform)} port <b>${esc(fmtRelease(p.date, p.precision))}</b></div>`).join("")}
     ${newer ? `<div class="relnew"><span>Newer version${(r.newer || []).length > 1 ? "s" : ""}:</span>${newer}</div>` : ""}`;
+}
+
+/* ---------- franchise, studio, publisher, and the companies above them (Wikidata via related.py) ---------- */
+function relatedHTML(r, g) {
+  if (!r || r.error) return "";
+  const chip = (kind, it) => `<button type="button" class="relchip" data-rel="${kind}" data-qid="${esc(it.id)}" data-label="${esc(it.label)}">${esc(it.label)}</button>`;
+  const chain = c => (c.chain || []).length ? `<span class="relchain">${c.chain.map(o => `<span aria-hidden="true">›</span>${chip("owner", o)}`).join("")}</span>` : "";
+  const rows = [];
+  const fr = r.franchise?.[0] ? ["franchise", r.franchise[0]] : r.series?.[0] ? ["series", r.series[0]] : null;
+  if (fr) rows.push(`<div class="relrow"><small>Part of</small>${chip(fr[0], fr[1])}${r.franchise?.[0] && r.series?.[0] && r.series[0].id !== r.franchise[0].id ? `<small>series</small>${chip("series", r.series[0])}` : ""}</div>`);
+  const devs = (r.developers || []).slice(0, 2), devIds = new Set(devs.map(d => d.id));
+  const pubs = (r.publishers || []).filter(p => !devIds.has(p.id)).slice(0, 2);
+  devs.forEach((d, i) => rows.push(`<div class="relrow"><small>${i ? "and" : "Made by"}</small>${chip("developer", d)}${chain(d)}</div>`));
+  pubs.forEach((p, i) => rows.push(`<div class="relrow"><small>${i ? "and" : "Published by"}</small>${chip("publisher", p)}${chain(p)}</div>`));
+  if (!rows.length) return "";
+  return `${rows.join("")}<p class="fine relsrc">Click any of these to see your games from it. From Wikidata.</p>`;
+}
+const relKey = n => rankKey(String(n || "").replace(/[\s:\-–—(]+(?:the\s+)?(special|definitive|legendary|complete|ultimate|enhanced|anniversary|game of the year|goty|deluxe|gold|premium|extended|director'?s|final|collector'?s)(?:\s+(edition|cut))?\)?\s*$/i, ""));
+const compKey = n => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ")
+  .replace(/\b(inc|ltd|llc|co|corp|corporation|gmbh|sa|ab|plc|limited|kk|srl|bv|oy|as|pty|the)\b/g, " ").replace(/\s+/g, " ").trim();
+async function showRelated(kind, qid, label) {
+  toast(`Finding your games ${kind === "franchise" || kind === "series" ? "in" : kind === "developer" ? "made by" : kind === "publisher" ? "published by" : "under"} ${label}…`);
+  const r = await Promise.resolve(api?.related_games?.(kind, qid)).catch(e => ({ error: String(e) })) || {};
+  const comps = new Set((r.companies || []).map(compKey));
+  if (kind !== "franchise" && kind !== "series") comps.add(compKey(label));
+  const self = panelItem && findItem("game", panelItem.id);
+  state.filter = { q: "", status: new Set(), plats: new Set(), prio: new Set(), formats: new Set(), sort: "name", genre: null, studio: null,
+    related: { kind, label, keys: new Set((r.names || []).map(relKey)), comps, base: kind === "franchise" || kind === "series" ? rankKey(label) : "", self: self ? relKey(self.name) : "" } };
+  closePanel(); go("library");
+  const n = filtered().length;
+  if (r.error && n <= 1) toast(`Couldn't reach Wikidata just now, so only names were matched: ${r.error}`, "err");
+  else toast(`${n} of your game${n === 1 ? "" : "s"} ${kind === "franchise" || kind === "series" ? "in" : kind === "developer" ? "made by" : kind === "publisher" ? "published by" : "under"} ${label}.`, "ok");
+}
+function relMatch(g, R) {
+  const k = relKey(g.name);
+  if (k === R.self || R.keys.has(k)) return true;
+  if (R.base && (" " + k + " ").includes(" " + R.base + " ")) return true;   // "The Elder Scrolls Online" in The Elder Scrolls
+  if (!R.comps.size) return false;
+  const fields = R.kind === "developer" ? [g.developer] : R.kind === "publisher" ? [g.publisher] : [g.developer, g.publisher];
+  return fields.some(f => splitList(f).some(c => R.comps.has(compKey(c))));
 }

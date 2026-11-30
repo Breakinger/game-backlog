@@ -26,7 +26,7 @@ PLAY_FIELDS = {
     "game": "game", "platform": "platform", "play_on": "play on", "modded": "modded", "dlc": "with dlc",
     "platinum": "100% plat", "finished": "finished", "hours": "hours", "notes": "notes",
     # reruns: what kind of run (Vanilla, Modded, Expansion), where it stands, how soon, and what it's for
-    "kind": "run type", "state": "run status", "priority": "priority", "run_for": "run for",
+    "kind": "run type", "state": "run status", "priority": "priority", "run_for": "run for", "finished_on": "finished on",
 }
 RUN_KINDS = ("Vanilla", "Modded", "Expansion")
 RUN_STATES = ("Planned", "Playing", "Paused", "Finished", "Dropped")
@@ -316,12 +316,16 @@ class ScriptClient:
             out[header] = value
         return out
 
-    def update(self, tab, row, name, changes):
-        return self._call(body={"action": "update", "key": self.key, "tab": tab, "row": row, "name": name,
-                                "changes": self._to_headers(tab, changes)})
+    def update(self, tab, row, name, changes, force=None):
+        body = {"action": "update", "key": self.key, "tab": tab, "row": row, "name": name, "changes": self._to_headers(tab, changes)}
+        if force:   # script 9: these may replace what the sheet fills in by itself
+            body["force"] = list(self._to_headers(tab, {f: "" for f in force if f in changes}))
+        return self._call(body=body)
 
-    def add(self, tab, values, finished_unknown=False):
+    def add(self, tab, values, finished_unknown=False, force=None):
         body = {"action": "add", "key": self.key, "tab": tab, "values": self._to_headers(tab, values)}
+        if force:
+            body["force"] = list(self._to_headers(tab, {f: "" for f in force if f in values}))
         if finished_unknown:
             body["finished_unknown"] = True   # script 7: keep "unknown date" instead of today's date
         return self._call(body=body)

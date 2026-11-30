@@ -18,7 +18,7 @@ function bandLabel(platform, p) { return platform === "Switch" || platform === "
 function caseHTML(g, o = {}) {
   const p = plat(g.platform), st = statusOf(g);
   let badge = "";
-  if (g.rerun) badge = `<span class="badge rerun" style="color:${RUN_KIND[g.rerun.kind]?.c}">↻</span>`;
+  if (g.rerun) badge = `<span class="badge rerun">+${runNumber(g.rerun)}x</span>`;
   else if (g.status === "Completed") badge = `<span class="badge done">${g.runs > 1 ? `✓ ×${g.runs}` : "✓"}</span>`;
   else if (st === "Second chance") badge = `<span class="badge chance">↺</span>`;
   else if (g.status === "Dropped") badge = `<span class="badge drop">✗</span>`;

@@ -362,6 +362,7 @@ function filtered() {
     if (q && !`${g.name} ${g.genre} ${g.developer} ${g.publisher} ${g.platform}`.toLowerCase().includes(q)) return false;
     if (f.genre && !splitList(g.genre).some(x => f.genre.includes(x))) return false;
     if (f.studio && !splitList(`${g.developer},${g.publisher}`).some(x => f.studio.includes(x))) return false;
+    if (f.related && !relMatch(g, f.related)) return false;
     return true;
   });
   const order = Object.keys(PLAT);
@@ -455,9 +456,10 @@ function libraryHTML() {
   const f = state.filter;
   const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : ["Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
   const list = filtered();
-  const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio;
-  const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : ""].join("");
-  return `${state.view === "wishlist" ? wishTabs() : ""}<div class="toolbar">
+  const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio + !!f.related;
+  const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : "",
+    f.related ? `<button class="chip on" data-unpin="related">${{ franchise: "Franchise", series: "Series", developer: "Made by", publisher: "Published by", owner: "Under" }[f.related.kind]}: ${esc(f.related.label)} ✕</button>` : ""].join("");
+  return `${state.view === "wishlist" ? wishTabs() + wishFindHTML() : ""}<div class="toolbar">
       <div class="line">
         <input class="search" id="search" type="search" placeholder="Search games, genres, studios" value="${esc(f.q)}">
         ${scaleSlider()}
@@ -474,7 +476,14 @@ function libraryHTML() {
       ${pinned ? `<div class="line">${pinned}</div>` : ""}
     </div>
     ${!list.length ? `<p class="empty">No games match these filters. Clear the search or pick another platform.</p>`
-      : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
+      : state.view === "wishlist" ? wishLanesHTML(list) : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
+}
+/* the wishlist in priority rows, like the backlog */
+const WISH_SAY = { Extreme: "Buy these first", High: "Next to buy", Medium: "When it's on sale", Low: "Someday", None: "No priority yet" };
+function wishLanesHTML(list) {
+  const lane = (p, items) => `<section class="blane" style="--c:${p === "None" ? "#8B97B3" : PRIO_LANE[p].c}"><header><h2>${p === "None" ? "No priority" : esc(p)}</h2><span class="count">${items.length}</span><small>${WISH_SAY[p]}</small></header>
+    ${state.mode === "list" ? gameListHTML(items) : lazyCases(items, "grid", 24)}</section>`;
+  return [...Object.keys(PRIO_ORDER), "None"].map(p => [p, list.filter(g => (g.priority || "None") === p)]).filter(([, l]) => l.length).map(([p, l]) => lane(p, l)).join("");
 }
 
 /* ----- your years ----- */
@@ -558,4 +567,58 @@ function yearsHTML() {
         <div><small>Average score</small><span>${(() => { const s = state.games.filter(g => g.score != null); return s.length ? (s.reduce((a, g) => a + g.score, 0) / s.length).toFixed(1) : "–"; })()}</span></div>
       </div></section>
     </aside></div>`;
+}
+
+/* ---------- find a game in the stores and wishlist it (storesearch.py): Steam, and PlayStation, Switch and more through IGDB ---------- */
+const wishFind = { q: "", items: null, busy: false, igdb: true, errors: [], seq: 0 };
+function wishFindHTML() {
+  return `<section class="wfind"><div class="wfbar"><input id="wfindQ" type="search" autocomplete="off" placeholder="Find a game to wishlist: search Steam, PlayStation, Switch… even ones just announced" value="${esc(wishFind.q)}">
+    ${wishFind.q ? `<button type="button" class="ghost small" data-wfclear>Close</button>` : ""}</div><div id="wfindRes">${wishFindResults()}</div></section>`;
+}
+function wishFindResults() {
+  if (wishFind.busy) return `<p class="news-loading"><span class="spinner"></span> Searching the stores…</p>`;
+  if (!wishFind.items) return "";
+  const own = new Set(state.games.map(g => rankKey(g.name)));
+  const note = !wishFind.igdb ? `<p class="fine">Only Steam was searched. Add your free IGDB key (Settings → Keys &amp; services) to find PlayStation and Nintendo games too.</p>` : "";
+  if (!wishFind.items.length) return `<p class="muted">Nothing found for “${esc(wishFind.q)}”.${wishFind.errors.length ? ` (${esc(wishFind.errors.join("; "))})` : ""}</p>${note}`;
+  const plats = Object.keys(PLAT);
+  return `<div class="wfgrid">${wishFind.items.map((it, i) => {
+    const have = own.has(rankKey(it.name));
+    const rel = /^\d{4}-\d{2}-\d{2}$/.test(it.release || "") ? fmtRelease(Date.parse(it.release) / 1000, "day") : it.release;
+    const when = rel ? (it.coming ? `Coming ${rel}` : `Released ${rel}`) : it.coming ? "Announced" : "";
+    const pick = it.platforms.find(p => plats.includes(p)) || "Steam";
+    return `<div class="wfcard">
+      <div class="wfart ${it.source === "IGDB" && !it.sources.includes("Steam") ? "tall" : ""}">${it.image ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(it.image)}" onerror="this.remove()">` : ""}</div>
+      <div class="wfinfo"><b>${esc(it.name)}</b><small>${esc([when, it.platforms.map(p => plat(p).label).join(", ")].filter(Boolean).join(" · "))}</small><small class="wfsrc">${esc(it.sources.join(" + "))}</small></div>
+      ${have ? `<span class="wfhave">In Masterlog</span>` : `<div class="wfadd"><select data-wfplat="${i}" aria-label="Platform">${plats.map(p => `<option value="${esc(p)}" ${p === pick ? "selected" : ""}>${esc(plat(p).label)}</option>`).join("")}</select>
+        <button type="button" class="primary small" data-wfadd="${i}" ${state.canEdit ? "" : "disabled title=\"Needs the sheet connection\""}>Add to wishlist</button></div>`}
+    </div>`;
+  }).join("")}</div>${note}`;
+}
+let wishFindTimer = null;
+function wishFindInput(q) {
+  wishFind.q = q;
+  clearTimeout(wishFindTimer);
+  if (q.trim().length < 2) { wishFind.items = null; $("#wfindRes").innerHTML = ""; return; }
+  wishFindTimer = setTimeout(() => runWishFind(q), 450);
+}
+async function runWishFind(q) {
+  const seq = ++wishFind.seq;
+  wishFind.busy = true; $("#wfindRes").innerHTML = wishFindResults();
+  const r = await Promise.resolve(api?.store_search?.(q)).catch(e => ({ items: [], errors: [String(e)] })) || { items: [] };
+  if (seq !== wishFind.seq) return;   // a newer search took over
+  Object.assign(wishFind, { busy: false, items: r.items || [], igdb: r.igdb !== false, errors: r.errors || [] });
+  const box = $("#wfindRes"); if (box) box.innerHTML = wishFindResults();
+}
+async function wishFindAdd(i, btn) {
+  const it = wishFind.items?.[i];
+  if (!it) return;
+  const platSel = document.querySelector(`[data-wfplat="${i}"]`);
+  btn.disabled = true; btn.textContent = "Adding…";
+  const r = await Promise.resolve(api?.wishlist_add?.(it, platSel?.value || "Steam", "")).catch(e => ({ error: String(e) }));
+  if (!r || r.error) { btn.disabled = false; btn.textContent = "Add to wishlist"; return toast(`Couldn't add it: ${r?.error || "no connection"}`, "err"); }
+  try { FX.play.save(); } catch {}
+  toast(`${it.name} is on your wishlist.`, "party");
+  btn.outerHTML = `<span class="wfhave">Added</span>`;
+  sync(true);
 }

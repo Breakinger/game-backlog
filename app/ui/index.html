@@ -75,14 +75,19 @@
 <dialog id="settings" class="settings">
   <form method="dialog" id="settingsForm">
     <h2>Settings</h2>
-    <div class="stabs" role="tablist">
+    <div class="stabs" role="tablist" aria-orientation="vertical">
+      <span class="sgroup">Your library</span>
       <button type="button" data-stab="sheet" aria-selected="true">Sheet &amp; sources</button>
       <button type="button" data-stab="accounts">Accounts</button>
-      <button type="button" data-stab="deals">Deals &amp; regions</button>
+      <button type="button" data-stab="keys">Keys &amp; services</button>
+      <button type="button" data-stab="pcs">Your PCs</button>
+      <span class="sgroup">Look &amp; feel</span>
       <button type="button" data-stab="sound">Sound &amp; look</button>
       <button type="button" data-stab="logos">Platform logos</button>
       <button type="button" data-stab="pad">Controller</button>
-      <button type="button" data-stab="pcs">Your PCs</button>
+      <span class="sgroup">Shopping</span>
+      <button type="button" data-stab="deals">Deals &amp; regions</button>
+      <span class="sgroup">Help</span>
       <button type="button" data-stab="health">Source status</button>
       <button type="button" data-stab="about">About</button>
     </div>
@@ -104,6 +109,16 @@
           <li>Copy the <b>Web app</b> link and paste it above. The sheet stays private: the app pairs with the script and keeps a secret key on this PC.</li>
         </ol>
       </details>
+      <label>Check the sheet for changes every
+        <select name="refresh_minutes">
+          <option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option>
+          <option value="10">10 minutes</option><option value="30">30 minutes</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="spane" data-spane="keys" hidden>
+      <p class="intro">Optional keys that let Masterlog reach more sources. Each one is kept encrypted on this PC.</p>
       <label>SteamGridDB API key
         <input name="sgdb_key" type="password" autocomplete="off" placeholder="Leave empty to keep the saved key">
         <small id="keyState">Covers for every platform. Without a key, covers come from Steam only.</small>
@@ -126,12 +141,6 @@
         <p class="fine">Reddit stopped handing out new app IDs in November 2025, so you don't need one: Masterlog reads the subreddits through its own browser engine when Reddit blocks plain requests. If you already have an approved Reddit app, you can still paste its ID here.</p>
         <label>Reddit app ID (optional) <input name="reddit_id" type="text" autocomplete="off" placeholder="Leave empty to keep what's saved"><small id="redditState"></small></label></details>
       <label>YouTube API key (optional) <input name="youtube_key" type="password" autocomplete="off" placeholder="Leave empty to keep what's saved"><small id="ytState"></small></label>
-      <label>Check the sheet for changes every
-        <select name="refresh_minutes">
-          <option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option>
-          <option value="10">10 minutes</option><option value="30">30 minutes</option>
-        </select>
-      </label>
     </div>
 
     <div class="spane" data-spane="accounts" hidden>

@@ -68,6 +68,7 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "classic", "my_goty")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
+SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 # what stays with each PC when you copy Masterlog to another one
 MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll")
 # small things kept the same on all your PCs through your sheet's script (version 3)
@@ -197,10 +198,21 @@ class Api:
                 self._settings.update(json.load(f))
         except Exception:
             pass
+        # the sheet's secret key and the SteamGridDB key live in the encrypted vault, never in settings.json
+        self._vault = vault.Vault(self._dir)
+        legacy = {k: self._settings.get(k) for k in SECRET_SETTINGS if self._settings.get(k)}
+        stored = self._vault.get("settings_secrets") or {}
+        if legacy and any(stored.get(k) != v for k, v in legacy.items()):
+            self._vault.set("settings_secrets", {**stored, **legacy})
+            stored = self._vault.get("settings_secrets") or {}
+        for k in SECRET_SETTINGS:
+            if stored.get(k):
+                self._settings[k] = stored[k]
+        if legacy:
+            self._write_settings()   # takes them out of the plain file
         self._art = art.Art(self._dir)
         self._art.sgdb_key = self._settings.get("sgdb_key", "")
         self._serve_covers()
-        self._vault = vault.Vault(self._dir)
         self._igdb = igdb.IGDB(self._vault)
         self._art.igdb = self._igdb
         self._art.meta_lookup = self._meta
@@ -373,9 +385,14 @@ class Api:
         return s
 
     def _write_settings(self):
+        secrets_now = {k: self._settings.get(k) or "" for k in SECRET_SETTINGS}
+        v = getattr(self, "_vault", None)
+        if v is not None and (v.get("settings_secrets") or {}) != secrets_now:
+            v.set("settings_secrets", secrets_now)
+        plain = {k: val for k, val in self._settings.items() if k not in SECRET_SETTINGS}
         tmp = self._settings_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self._settings, f, indent=2)
+            json.dump(plain, f, indent=2)
         os.replace(tmp, self._settings_path)
 
     def save_settings(self, new):
@@ -540,14 +557,14 @@ class Api:
         self._write_settings()
         return {"ok": True, "where": "local"}
 
-    def edit(self, tab, row, name, changes):
+    def edit(self, tab, row, name, changes, force=None):
         client = self._script()
         if not client:
             return {"error": "Editing needs the sheet connection. Open Settings to set it up."}
         try:
             if not client.headers:
                 client.read()
-            out = client.update(tab, row, name, changes)
+            out = client.update(tab, row, name, changes, force=force if isinstance(force, list) else None)
             new = (changes.get("name") or "").strip()
             if tab == "games" and new and new != name:
                 for p in client.read().get("plays") or []:   # keep replays attached to the renamed game
@@ -647,14 +664,14 @@ class Api:
         except Exception:
             return False
 
-    def add(self, tab, values):
+    def add(self, tab, values, force=None):
         client = self._script()
         if not client:
             return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
         try:
             if not client.headers:
                 client.read()
-            return client.add(tab, values)
+            return client.add(tab, values, force=force if isinstance(force, list) else None)
         except Exception as e:
             return {"error": str(e)}
 
@@ -1248,6 +1265,71 @@ class Api:
         threading.Thread(target=watch, daemon=True).start()
         return {"ok": True, "done": False}
 
+    # ----- franchise, studio and publisher links (related.py, from Wikidata) -----
+    def _related(self):
+        if getattr(self, "_rel", None) is None:
+            import related
+            import lore
+
+            def title(name):
+                w = lore.wikipedia(name)
+                return (w or {}).get("title") or ""
+            self._rel = related.Related(self._info.cache, title)
+        return self._rel
+
+    def game_links(self, game):
+        """Part of which franchise, made by and published by whom, and the companies above them."""
+        name = (game or {}).get("name") or ""
+        if not name:
+            return {}
+        import releases
+        ed = releases.edition_of(name)
+        return self._related().links(ed[0] if ed else name)   # an edition is the same game
+
+    def related_games(self, kind, qid):
+        try:
+            return self._related().members(str(kind), str(qid))
+        except Exception as e:
+            return {"names": [], "companies": [], "error": str(e)[:160]}
+
+    # ----- find a game in the stores and wishlist it (storesearch.py) -----
+    def store_search(self, q):
+        import storesearch
+        try:
+            return storesearch.search(q, self._igdb)
+        except Exception as e:
+            return {"items": [], "errors": [str(e)[:160]]}
+
+    def wishlist_add(self, item, platform, priority=""):
+        """Adds a found game to your wishlist, with its store link and, when it's known to the day, its release date."""
+        import releases
+        item = item or {}
+        name = str(item.get("name") or "").strip()[:150]
+        if not name:
+            return {"error": "Which game?"}
+        values = {"name": name, "status": "Wishlist", "platform": platform or "Steam", "format": "Digital"}
+        if platform == "Steam":
+            values["play_on"] = "PC"
+        if priority:
+            values["priority"] = priority
+        link = str(item.get("link") or "")
+        if link.startswith("https://") and (platform == "Steam") == ("steampowered.com" in link):
+            values["store_link"] = link
+        rel = str(item.get("release") or "")
+        m = re.match(r"(\d{4})-(\d{2})-(\d{2})$", rel)
+        if not m:
+            d = releases.parse_dates(rel)
+            if d and d[0][1] == "day":
+                rel = time.strftime("%Y-%m-%d", time.gmtime(d[0][0]))
+                m = True
+        if m:
+            values["release"] = rel
+        out = self.add("games", values)
+        if out.get("error") and "release" in values and "column" in out["error"]:
+            values.pop("release")      # an older sheet without the Release date column
+            out = self.add("games", values)
+        return out
+
     # ----- your own platform logos for the cases' top strip (logos.py) -----
     def logos(self):
         import logos
@@ -1719,9 +1801,13 @@ class Api:
         self._chrome = chrome.Chrome(self._window)
         if self._settings.get("native_titlebar") or self._fullscreen:
             self._chrome.tint()
-            return
-        if not self._chrome.apply():
+        elif not self._chrome.apply():
             self._chrome.tint()
+        if not self._fullscreen:
+            try:
+                self._chrome.maximize()   # Masterlog always opens maximized (inside the taskbar)
+            except Exception:
+                pass
 
     # ----- which system Masterlog runs on, and controllers on Linux -----
     def platform_info(self):
@@ -2165,11 +2251,13 @@ def main():
     full = bool(api._settings.get("big_picture")) or platforms.game_mode()
     # zoomable: without it the window adds a wheel listener of its own, which takes every scroll off the
     # graphics card and onto the page's main thread, and scrolling stutters whenever the page is busy
-    api._window = webview.create_window(
-        "Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api,
-        width=1480, height=920, min_size=(1024, 640) if platforms.LINUX else (1100, 700), background_color="#0A1430",
-        fullscreen=full, zoomable=True,
-    )
+    kw = dict(width=1480, height=920, min_size=(1024, 640) if platforms.LINUX else (1100, 700), background_color="#0A1430",
+              fullscreen=full, zoomable=True)
+    try:
+        # always opens maximized (the Steam Deck's Gaming Mode and Big Picture fill the screen instead)
+        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, maximized=not full, **kw)
+    except TypeError:   # an older pywebview without 'maximized'
+        api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, **kw)
     api._fullscreen = full
     api._window.events.closed += lambda *a: api._cards.shutdown()
     if platforms.WINDOWS:

@@ -2306,3 +2306,62 @@ form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"],
 .logoprev .case { --case-w: 150px; pointer-events: none; position: absolute; top: -2px; left: 0; }
 .logoinfo { display: grid; gap: 2px; } .logoinfo small { color: var(--muted); }
 .logoacts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* New Game+ emblem (reruns): light purple, top right of the cover */
+.case .ngplus { position: absolute; z-index: 6; right: 4%; top: 13.5%; width: 30%; aspect-ratio: 64 / 56; display: grid; place-items: center; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .5)); }
+.ngplus svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ngplus .ngs { fill: #C9B6FF; } .ngplus .ngi { fill: #2A1E52; stroke: #E4D9FF; stroke-width: 1.2; }
+.ngplus b { position: relative; margin-top: -8%; color: #E8DEFF; font-weight: 900; font-size: max(10px, calc(var(--case-w) * .1)); letter-spacing: -.02em; line-height: 1; text-shadow: 0 0 8px rgba(201, 182, 255, .7); }
+.ngplus i { position: absolute; bottom: 20%; font-style: normal; font-weight: 800; color: #C9B6FF; font-size: max(5.5px, calc(var(--case-w) * .036)); letter-spacing: .08em; line-height: 1; }
+.badge.rerun { color: #C9B6FF !important; }
+
+/* Settings: a grouped list down the left instead of a row of tabs that wraps */
+#settings.settings { width: min(1040px, 95vw); }
+#settings form { grid-template-columns: 200px minmax(0, 1fr); column-gap: 26px; align-items: start; }
+#settings form > h2, #settings form > .row:last-child { grid-column: 1 / -1; }
+#settings .stabs { grid-column: 1; grid-row: 2 / span 20; flex-direction: column; flex-wrap: nowrap; gap: 1px; border-bottom: 0; border-right: 1px solid var(--line-strong);
+  margin: 0; padding-right: 14px; position: sticky; top: 0; align-self: start; }
+#settings .stabs .sgroup { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--muted); padding: 12px 10px 4px; }
+#settings .stabs .sgroup:first-child { padding-top: 0; }
+#settings .stabs button { text-align: left; border-radius: 8px; padding: 8px 10px; white-space: nowrap; }
+#settings .stabs button:hover { background: rgba(255, 255, 255, .05); color: var(--glass); }
+#settings .stabs button[aria-selected="true"] { background: rgba(127, 166, 255, .14); color: #fff; }
+#settings .stabs button[aria-selected="true"]::after { display: none; }
+#settings .spane { grid-column: 2; }
+@media (max-width: 760px) {
+  #settings form { grid-template-columns: 1fr; }
+  #settings .stabs { grid-row: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line-strong); padding: 0 0 6px; position: static; }
+  #settings .stabs .sgroup { display: none; } #settings .spane { grid-column: 1; }
+}
+
+/* franchise, studio and publisher links in the game panel */
+.ovfamily { margin: 14px 0 4px; display: grid; gap: 7px; }
+.relrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.relrow > small { color: var(--muted); font-size: 12.5px; min-width: 84px; }
+.relrow > small + small { min-width: 0; }
+.relchip { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: rgba(127, 166, 255, .1); color: #fff; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.relchip:hover, .relchip:focus-visible { background: rgba(127, 166, 255, .24); border-color: #7FA6FF; }
+.relchain { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; color: var(--muted); }
+.relchain .relchip { background: none; font-weight: 500; font-size: 12.5px; padding: 3px 9px; color: var(--silver); }
+.relsrc { margin: 0; }
+
+/* wishlist: find a game in the stores */
+.wfind { margin: 4px 0 14px; }
+.wfbar { display: flex; gap: 8px; align-items: center; }
+.wfbar input { flex: 1; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(6, 12, 31, .7); color: var(--glass); font: inherit; font-size: 15px; }
+.wfbar input:focus { outline: none; border-color: #B197FC; box-shadow: 0 0 0 3px rgba(177, 151, 252, .2); }
+#wfindRes:not(:empty) { margin-top: 10px; }
+.wfgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 8px; }
+.wfcard { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: center; padding: 8px 10px 8px 8px; border-radius: 12px; background: rgba(6, 12, 31, .5); border: 1px solid var(--line); }
+.wfart { width: 120px; aspect-ratio: 460 / 215; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.05); display: grid; place-items: center; }
+.wfart.tall img { width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.wfart img { width: 100%; height: 100%; object-fit: cover; }
+.wfinfo { display: grid; gap: 2px; min-width: 0; } .wfinfo b { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wfinfo small { color: var(--muted); font-size: 12px; } .wfinfo .wfsrc { font-size: 11px; opacity: .7; }
+.wfadd { display: grid; gap: 5px; justify-items: end; } .wfadd select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(6, 12, 31, .8); color: var(--glass); font: inherit; font-size: 12.5px; }
+.wfhave { font-size: 12px; font-weight: 700; color: #7CE3A4; white-space: nowrap; }
+.wfind { padding: 6px 48px 0; margin: 0; }
+.settings .wfadd select, .wfadd select { width: 128px; }
+.wfgrid { grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); }
+.wfcard { grid-template-columns: 120px minmax(0, 1fr) auto; }
+.wfinfo small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

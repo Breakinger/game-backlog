@@ -150,13 +150,17 @@ def test_diagnostics(page):
 def test_reruns(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('backlog'); 1")
     page.wait_for_timeout(900)
-    assert page.locator("#view .case .runtag").count() >= 1
-    page.evaluate("openPanel('game', document.querySelector('#view .case:has(.runtag)').dataset.id); 1")
+    assert page.locator("#view .case .ngplus").count() >= 1
+    page.evaluate("openPanel('game', document.querySelector('#view .case:has(.ngplus)').dataset.id); 1")
     page.wait_for_selector("#runSec")
     page.evaluate("document.querySelector('[data-runnew]').click()")
     page.wait_for_selector("#runFormEl")
     page.click("#runFormEl .rk:has(input[value=Expansion]) span")
     assert page.locator("#runFormEl .rfor:not([hidden])").count() == 1
+    page.evaluate("openRunForm('log'); 1")
+    page.wait_for_selector("#runFormEl input[name=finished_on]")
+    page.check("#runFormEl input[name=date_unknown]")
+    assert page.locator("#runFormEl input[name=finished_on]").is_disabled()
     page.evaluate("closePanel(); go('home'); 1")
     page.wait_for_timeout(600)
     ok(page)
@@ -171,4 +175,24 @@ def test_import_select_all(page):
     page.uncheck("[data-impall=all]")
     assert page.locator(".itile[aria-checked=true]").count() == 0
     page.evaluate("$('#importDialog').close(); 1")
+    ok(page)
+
+
+def test_wishlist_lanes_and_store_search(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('wishlist'); 1")
+    page.wait_for_timeout(800)
+    assert page.locator("#view .blane").count() >= 1
+    page.fill("#wfindQ", "Hollow Knight")
+    page.wait_for_selector("#wfindRes .wfcard")
+    page.evaluate("go('home'); 1")
+    ok(page)
+
+
+def test_franchise_links(page):
+    gid = page.evaluate("state.games.find(g => g.status !== 'Wishlist').id")
+    page.evaluate(f"go('library'); openPanel('game', {gid}); 1")
+    page.wait_for_selector("#ovFamily .relchip")
+    page.click("#ovFamily [data-rel=franchise]")
+    page.wait_for_selector("[data-unpin=related]")
+    page.evaluate("state.filter.related = null; go('home'); 1")
     ok(page)

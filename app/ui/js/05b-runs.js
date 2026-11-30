@@ -40,8 +40,12 @@ function rerunItems() {
   rerunCache = { k, items };
   return items;
 }
+/* the New Game+ emblem on a rerun's cover: light purple, "+3x" for a third run */
 function runTag(p) {
-  return `<span class="runtag" style="--rk:${RUN_KIND[p.kind]?.c || "#8FD3FF"}" title="Run ${runNumber(p)} · ${esc(p.kind)}${p.run_for ? `: ${esc(p.run_for)}` : ""}"><b>↻ Run ${runNumber(p)}</b><i>${esc(p.kind)}</i></span>`;
+  const n = runNumber(p);
+  return `<span class="ngplus" title="New Game+ · run ${n} · ${esc(p.kind)}${p.run_for ? `: ${esc(p.run_for)}` : ""}" aria-label="Run ${n}">
+    <svg viewBox="0 0 64 56" aria-hidden="true"><path class="ngs" d="M10 2h44l8 14v24l-8 14H10L2 40V16z"/><path class="ngi" d="M12.5 6h39l6 10.5v23L51.5 50h-39l-6-10.5v-23z"/></svg>
+    <b>+${n}x</b><i>NEW GAME</i></span>`;
 }
 function runSubline(p) {
   return [`${p.kind}${p.run_for ? `: ${p.run_for}` : ""}`, RUN_STATE_LABEL[p.state] || p.state].join("  ·  ");
@@ -65,7 +69,7 @@ function runsSectionHTML(g) {
       Finished: [["edit", "Edit"]], Dropped: [["Planned", "Line up again"], ["edit", "Edit"]],
     }[p.state] || []).map(([a, l]) => `<button type="button" class="ghost small" data-runact="${a}" data-runrow="${p.row}">${l}</button>`).join("");
     const where = [p.platform ? plat(p.platform).label : "", p.play_on && !CONSOLES.has(p.platform) ? `on ${p.play_on}` : ""].filter(Boolean).join(" ");
-    const when = p.finished_on ? `finished ${fmtDate(p.finished_on)}` : "";
+    const when = p.finished_on ? `finished ${fmtDate(p.finished_on)}` : p.state === "Finished" ? "finished, date unknown" : "";
     return `<li class="run" style="--rk:${k.c}" data-runrow="${p.row}">
       <span class="rnum">Run ${runNumber(p)}</span>
       <div class="rbody"><b><span class="rkind">${esc(p.kind)}</span>${p.run_for ? ` ${esc(p.run_for)}` : ""}</b>
@@ -86,7 +90,16 @@ function runFormHTML(g, mode, p = {}) {
   const kind = p.kind || "Vanilla";
   const plats = opts("games", "platform");
   const prio = opts("plays", "priority").length ? opts("plays", "priority") : ["Extreme", "High", "Medium", "Low"];
-  const title = mode === "edit" ? `Edit run ${runNumber(p)}` : mode === "log" ? "Log a run you've played" : "Line up a rerun";
+  const title = mode === "edit" ? `Edit run ${runNumber(p)}` : mode === "log" ? "Log a run you've played" : mode === "finish" ? `Finished run ${runNumber(p)}` : "Line up a rerun";
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  // when you finished it: today by default, any day you pick, or long ago without a date
+  const dated = mode === "log" || mode === "finish" || (mode === "edit" && p.state === "Finished");
+  const unknown = mode === "edit" && p.state === "Finished" && !p.finished_on;
+  const dateHTML = dated ? `<label>Finished on<input name="finished_on" type="date" max="${today}" value="${esc(p.finished_on || (unknown ? "" : today))}" ${unknown ? "disabled" : ""}></label>
+      <label class="check rlong"><input type="checkbox" name="date_unknown" ${unknown ? "checked" : ""}>Long ago, I don't know the date</label>` : "";
+  if (mode === "finish") return `<form class="editform runform" id="runFormEl" data-mode="finish" data-row="${p.row}">
+    <h4>${title}</h4><div class="fields">${dateHTML}<label>Hours<input name="hours" type="number" step="0.1" min="0" value="${p.hours ?? ""}"></label></div>
+    <div class="row"><span class="spacer"></span><button type="button" class="ghost" data-runcancel>Cancel</button><button class="primary" type="submit">Mark finished</button></div></form>`;
   return `<form class="editform runform" id="runFormEl" data-mode="${mode}" data-row="${p.row || ""}">
     <h4>${title}</h4>
     <div class="rkinds" role="radiogroup" aria-label="Kind of run">${RUN_KINDS.map(k => `<label class="rk" style="--rk:${RUN_KIND[k].c}"><input type="radio" name="kind" value="${k}" ${k === kind ? "checked" : ""}><span>${k}</span></label>`).join("")}</div>
@@ -96,6 +109,7 @@ function runFormHTML(g, mode, p = {}) {
       <label>Platform<select name="platform">${plats.map(o => `<option ${o === (p.platform || g.platform) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
       <label>Play on<select name="play_on"><option value=""></option>${["PC", "Steam Deck"].map(o => `<option ${o === (p.play_on || "") ? "selected" : ""}>${o}</option>`).join("")}</select></label>
       ${mode !== "plan" ? `<label>Hours<input name="hours" type="number" step="0.1" min="0" value="${p.hours ?? ""}"></label>` : ""}
+      ${dateHTML}
       <label class="wide">Notes<input name="notes" type="text" value="${esc(p.notes || "")}"></label>
     </div>
     <div class="checks"><label class="check"><input type="checkbox" name="dlc" ${p.dlc || kind === "Expansion" ? "checked" : ""}>With DLC</label><label class="check"><input type="checkbox" name="platinum" ${p.platinum ? "checked" : ""}>Going for 100%</label></div>
@@ -113,6 +127,9 @@ function panelGame() {
   const it = panelItem && findItem("game", panelItem.id);
   return it ? (it.virtual ? state.games.find(x => x.row === it.row) || it : it) : null;
 }
+function runDateToggle(form) {
+  if (form.finished_on) form.finished_on.disabled = !!form.date_unknown?.checked;
+}
 function runKindChanged(form) {
   const k = form.kind.value, box = form.querySelector(".rfor");
   box.hidden = k === "Vanilla";
@@ -120,27 +137,58 @@ function runKindChanged(form) {
   form.run_for.placeholder = RUN_KIND[k].hint;
   if (k === "Expansion") form.dlc.checked = true;
 }
+function runDate(form) {
+  if (!form.finished_on) return null;
+  if (form.date_unknown?.checked) return "unknown date";
+  return form.finished_on.value || null;
+}
+function runSaved(res, dated) {
+  if (dated && (res?.skipped || []).some(h => /finished on/i.test(h)))
+    toast("Saved, but the sheet kept its own date: the date you pick needs the newer sheet connection. Fix the connection script (Settings → Sheet & sources) and edit the run again.", "err");
+}
 async function submitRunForm(form) {
   const g = panelGame();
   if (!g) return;
-  const mode = form.dataset.mode, kind = form.kind.value;
+  const mode = form.dataset.mode;
+  if (mode === "finish") {
+    const p = state.plays.find(x => x.row === +form.dataset.row);
+    if (!p) return;
+    const changes = { state: "Finished", finished: true }, d = runDate(form);
+    if (d) changes.finished_on = d;
+    if (form.hours.value !== "") changes.hours = +form.hours.value;
+    const r = await Promise.resolve(api?.edit("plays", p.row, p.game, changes, d ? ["finished_on"] : null)).catch(e => ({ error: String(e) }));
+    if (!r || r.error) return toast(runError(r?.error), "err");
+    runSaved(r, !!d);
+    Object.assign(p, changes, { finished_on: d && d !== "unknown date" ? d : null });
+    try { FX.play.notify(); } catch {}
+    toast(`${p.game}: run ${runNumber(p)} finished.`, "party");
+    $("#runForm").innerHTML = ""; rerunCache.k = "";
+    const box = $("#runSec"); if (box) box.outerHTML = runsSectionHTML(g);
+    render(); sync(true);
+    return;
+  }
+  const kind = form.kind.value;
   const v = { kind, platform: form.platform.value, play_on: form.play_on.value || "", run_for: kind === "Vanilla" ? "" : form.run_for.value.trim(),
     modded: kind === "Modded", dlc: form.dlc.checked, platinum: form.platinum.checked, notes: form.notes.value.trim() };
   if (form.priority) v.priority = form.priority.value;
   if (form.hours && form.hours.value !== "") v.hours = +form.hours.value;
+  const d = runDate(form);
+  if (d) v.finished_on = d;
+  const force = d ? ["finished_on"] : null;
   let res;
   if (mode === "edit") {
     const p = state.plays.find(x => x.row === +form.dataset.row);
     if (!p) return;
-    res = await Promise.resolve(api?.edit("plays", p.row, p.game, v)).catch(e => ({ error: String(e) }));
+    res = await Promise.resolve(api?.edit("plays", p.row, p.game, v, force)).catch(e => ({ error: String(e) }));
     if (!res?.error) Object.assign(p, v);
   } else {
     Object.assign(v, { game: g.name, state: mode === "log" ? "Finished" : "Planned", finished: mode === "log" });
-    res = await Promise.resolve(api?.add("plays", v)).catch(e => ({ error: String(e) }));
+    res = await Promise.resolve(api?.add("plays", v, force)).catch(e => ({ error: String(e) }));
   }
   if (!res || res.error) return toast(runError(res?.error), "err");
+  runSaved(res, !!d);
   try { FX.play.save(); } catch {}
-  toast(mode === "plan" ? `${g.name}: ${kind} rerun lined up. It's in your backlog now.` : mode === "log" ? "Run added. The sheet stamps the date." : "Run saved.", "ok");
+  toast(mode === "plan" ? `${g.name}: ${kind} rerun lined up. It's in your backlog now.` : mode === "log" ? "Run added." : "Run saved.", "ok");
   $("#runForm").innerHTML = "";
   sync(true);
 }
@@ -154,6 +202,12 @@ async function runAction(row, act) {
   const p = state.plays.find(x => x.row === +row);
   if (!p) return;
   if (act === "edit") return openRunForm("edit", p);
+  if (act === "Finished") {
+    // pick the day you finished it (today unless you say otherwise)
+    const base = runBase(p);
+    if (!$("#runSec") || panelGame()?.name !== base?.name) { if (!base) return; openPanel("game", base.id); setTimeout(() => openRunForm("finish", p), 450); return; }
+    return openRunForm("finish", p);
+  }
   if (act === "remove") {
     const r = await Promise.resolve(api?.delete_item("plays", p.row, p.game)).catch(e => ({ error: String(e) }));
     if (!r || r.error) return toast(r?.error || "Couldn't remove it.", "err");

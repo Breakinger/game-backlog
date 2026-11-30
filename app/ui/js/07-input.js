@@ -133,6 +133,8 @@ function bindGlobal() {
       if (mb.dataset.v === "All") set.clear(); else set.has(mb.dataset.v) ? set.delete(mb.dataset.v) : set.add(mb.dataset.v);
       state.filter[key] = set; return render();
     }
+    const wa = e.target.closest("[data-wfadd]"); if (wa) return wishFindAdd(+wa.dataset.wfadd, wa);
+    if (e.target.closest("[data-wfclear]")) { Object.assign(wishFind, { q: "", items: null }); return render(); }
     if (e.target.closest("#clearFilters")) { state.filter = { q: "", status: new Set(), plats: new Set(), prio: new Set(), formats: new Set(), sort: state.filter.sort }; return render(); }
     const up = e.target.closest("[data-unpin]"); if (up) { state.filter[up.dataset.unpin] = null; return render(); }
     const segB = e.target.closest("[data-seg] button");
@@ -268,6 +270,8 @@ function bindGlobal() {
     if (e.key === "Enter" && e.target.closest?.(".ctx-rank")) { e.preventDefault(); ctxAction(m.querySelector('[data-act="rank"]')); }
   }, true);
   view.addEventListener("scroll", closeCtx, { passive: true });
+  view.addEventListener("input", e => { if (e.target.id === "wfindQ") wishFindInput(e.target.value); });
+  view.addEventListener("keydown", e => { if (e.target.id === "wfindQ" && e.key === "Enter") { e.preventDefault(); clearTimeout(wishFindTimer); if (e.target.value.trim().length >= 2) runWishFind(e.target.value.trim()); } });
   view.addEventListener("change", e => {
     if (e.target.id === "rankAdd" && e.target.value.trim()) { const n = e.target.value.trim(); if (!state.ranking.some(x => rankKey(x) === rankKey(n))) { state.ranking.push(n); saveRanking(`${n} added at #${state.ranking.length}. Drag it where it belongs.`); } return; }
     if (e.target.id === "scale") applyScale(+e.target.value, true);
@@ -334,6 +338,7 @@ function bindGlobal() {
     const sp = e.target.closest(".nitem.spoiler"); if (sp) { setTimeout(() => sp.classList.remove("spoiler"), 0); }
   });
   panel.addEventListener("click", e => {
+    const rl = e.target.closest("[data-rel]"); if (rl) return showRelated(rl.dataset.rel, rl.dataset.qid, rl.dataset.label);
     if (e.target.closest(".close")) return closePanel();
     const t = e.target.closest("[data-ptab]"); if (t) return showPanelTab(t.dataset.ptab);
     const q = e.target.closest("[data-quick]");
@@ -389,7 +394,11 @@ function bindGlobal() {
   };
   panel.addEventListener("input", modifyInput);
   panel.addEventListener("change", modifyInput);
-  panel.addEventListener("change", e => { if (e.target.name === "kind" && e.target.closest("#runFormEl")) runKindChanged(e.target.form); });
+  panel.addEventListener("change", e => {
+    if (!e.target.closest("#runFormEl")) return;
+    if (e.target.name === "kind") runKindChanged(e.target.form);
+    if (e.target.name === "date_unknown") runDateToggle(e.target.form);
+  });
   panel.addEventListener("click", e => {
     const form = e.target.closest?.("#editForm"); if (!form) return;
     const st = e.target.closest("[data-step]");

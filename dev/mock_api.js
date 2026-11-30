@@ -86,6 +86,16 @@
     logos: async () => ({ items: window.__logos || (window.__logos = { Steam: { mode: "mark", uri: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1NzYgOTYiPjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjM2IiBmaWxsPSIjNjZDMEY0Ii8+PHJlY3QgeD0iMTA0IiB5PSIyMiIgd2lkdGg9IjMwMCIgaGVpZ2h0PSI1MiIgcng9IjEwIiBmaWxsPSIjQzdENUUwIi8+PC9zdmc+", t: 1 }, "PS4": { mode: "band", uri: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjAwIDIwMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeDI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzJiNTg3NiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzRlNDM3NiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjIwMCIgZmlsbD0idXJsKCNnKSIvPjxyZWN0IHg9IjYwIiB5PSI2MCIgd2lkdGg9IjQyMCIgaGVpZ2h0PSI4MCIgcng9IjE2IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuODUiLz48L3N2Zz4=", t: 1 } }),
       spec: { mark: { size: [576, 96], formats: ["SVG", "PNG (transparent)"], note: "the logo fills the height, left-aligned; it takes the place of the platform's name on the strip" }, band: { size: [1200, 200], formats: ["PNG", "WebP", "JPEG"], note: "edge to edge; keep the right sixth plain, as upgrade and Steam Deck tags sit there" } } }),
     set_logo: async () => null, remove_logo: async p => { delete (window.__logos || {})[p]; return true; },
+    game_links: async g => wait({ id: "Q1", franchise: [{ id: "Q2", label: "The Elder Scrolls" }], series: [],
+      developers: [{ id: "Q3", label: "Bethesda Game Studios", chain: [{ id: "Q4", label: "ZeniMax Media" }, { id: "Q5", label: "Microsoft Gaming" }] }],
+      publishers: [{ id: "Q6", label: "Bethesda Softworks", chain: [{ id: "Q4", label: "ZeniMax Media" }, { id: "Q5", label: "Microsoft Gaming" }] }] }, 200),
+    related_games: async (kind, qid) => wait(kind === "franchise" ? { names: ["The Elder Scrolls V: Skyrim", "The Elder Scrolls IV: Oblivion", "The Elder Scrolls Online", "The Elder Scrolls: Blades"], companies: [] }
+      : { names: ["Fallout 4", "Starfield", "DOOM Eternal", "Halo Infinite"], companies: ["Bethesda Softworks", "id Software", "Bethesda Game Studios", "Xbox Game Studios"] }, 300),
+    store_search: async q => wait({ igdb: true, errors: [], items: [
+      { name: q + " (2027)", source: "IGDB", sources: ["IGDB"], platforms: ["PS5", "Switch 2"], image: "", link: "https://www.igdb.com/games/x", release: "2027-03-21", coming: true },
+      { name: "Hollow Knight: Silksong", source: "Steam", sources: ["Steam", "IGDB"], platforms: ["Steam", "Switch", "PS5"], image: "", link: "https://store.steampowered.com/app/1030300/", release: "Sep 4, 2025", coming: false },
+      { name: "Elden Ring", source: "Steam", sources: ["Steam"], platforms: ["Steam"], image: "", link: "https://store.steampowered.com/app/1245620/", release: "Feb 24, 2022", coming: false }] }, 400),
+    wishlist_add: async () => wait({ ok: true }, 200),
     diagnostics: async ui => wait(`Masterlog 1.0.48 · installed build · 2026-11-27 00:40\nSystem: Windows 10 · AMD64\nWindow: ${Object.entries(ui || {}).map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(", ")}\n\nSources:\n  OK  Steam store, worked 2m ago\n  BAD IGDB for 2d: HTTP 401\n\nRecent errors (1):\n  3m ago · window api.release_info · HTTP 401`, 200),
     clear_diagnostics: async () => true,
     ui_error: async () => true,
