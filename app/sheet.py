@@ -35,6 +35,7 @@ BOOK_FIELDS = {
     "priority": "priority", "format": "format", "score": "score", "notes": "notes", "store_link": "store link",
 }
 TABS = {"games": GAME_FIELDS, "plays": PLAY_FIELDS, "books": BOOK_FIELDS}
+GROW_FIELDS = ("platform",)   # dropdowns Masterlog may add a value to (its own platform list)
 
 
 def norm_header(h):
@@ -320,12 +321,20 @@ class ScriptClient:
         body = {"action": "update", "key": self.key, "tab": tab, "row": row, "name": name, "changes": self._to_headers(tab, changes)}
         if force:   # script 9: these may replace what the sheet fills in by itself
             body["force"] = list(self._to_headers(tab, {f: "" for f in force if f in changes}))
+        self._grow(tab, body, changes)
         return self._call(body=body)
+
+    def _grow(self, tab, body, values):
+        """script 10: a platform Masterlog knows (itch.io, say) is added to the sheet's dropdown list before it's written."""
+        grow = [f for f in GROW_FIELDS if values.get(f)]
+        if grow:
+            body["grow"] = list(self._to_headers(tab, {f: "" for f in grow}))
 
     def add(self, tab, values, finished_unknown=False, force=None):
         body = {"action": "add", "key": self.key, "tab": tab, "values": self._to_headers(tab, values)}
         if force:
             body["force"] = list(self._to_headers(tab, {f: "" for f in force if f in values}))
+        self._grow(tab, body, values)
         if finished_unknown:
             body["finished_unknown"] = True   # script 7: keep "unknown date" instead of today's date
         return self._call(body=body)

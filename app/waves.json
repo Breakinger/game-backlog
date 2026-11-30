@@ -247,6 +247,18 @@
      "A platform shows in the filters once you have a game on it (Xbox and Xbox PC still always show)",
      "Also brings the new silver-disc logo from 1.0.57.3 to Wave 13"
     ]
+   },
+   {
+    "v": "1.0.60.2",
+    "date": "2026-11-30",
+    "notes": [
+     "Saving a game no longer fails with \"violates the data validation rules\": the sheet's Release date and Upgrade owned columns had taken over the Type column's Live service / Modded list",
+     "Release dates you set now actually stick (on older rows they were quietly saved as FALSE)",
+     "Games added from itch.io fit the sheet's platform list, and any platform Masterlog knows is added to the list before it's saved",
+     "Replays work for games added below the old end of the Games tab",
+     "When the sheet refuses a value, the message names the column",
+     "Sheet connection script 10 (updates itself)"
+    ]
    }
   ]
  }

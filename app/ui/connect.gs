@@ -1,5 +1,5 @@
 /**
- * Masterlog connection (version 9: updates itself). When Masterlog gets a newer connection script, the app
+ * Masterlog connection (version 10: updates itself). When Masterlog gets a newer connection script, the app
  * sends it here and this script replaces its own code and moves its web app link to the new version, so you
  * never paste it again. Only your connected Masterlog can do that (it must carry the secret key), and the code
  * comes from the app you already trust to update itself. Needs, once: the Apps Script API switched on
@@ -148,18 +148,76 @@ function ensureReleaseColumn_() {
   const cell = sh.getRange(h, cols + 1);
   sh.getRange(h, cols).copyTo(cell, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
   cell.setValue('Release date');
-  sh.getRange(h + 1, cols + 1, Math.max(1, sh.getMaxRows() - h), 1).setNumberFormat('yyyy-mm-dd');
+  const below = sh.getRange(h + 1, cols + 1, Math.max(1, sh.getMaxRows() - h), 1);
+  below.clearDataValidations();   // a new column takes over its neighbour's dropdown or checkbox
+  below.setNumberFormat('yyyy-mm-dd');
+}
+
+/* script 10: columns added after the sheet was made took over the rules of the column next to them, so Release
+   date ended up with Type's "Live service, Modded" list (saving a date failed) or a checkbox (the date was saved
+   as FALSE), and Upgrade owned got Type's list too. Put the right rules back. Costs one look per column when
+   nothing needs fixing. */
+const COLUMN_RULES_ = { games: { 'release date': 'none', 'upgrade owned': 'checkbox' } };
+
+function repairColumns_() {
+  const CB = SpreadsheetApp.DataValidationCriteria.CHECKBOX;
+  Object.keys(COLUMN_RULES_).forEach(tab => {
+    const sh = SpreadsheetApp.getActive().getSheetByName(TABS[tab]);
+    if (!sh) return;
+    const h = headerRow_(sh), n = sh.getMaxRows() - h;
+    if (n < 1) return;
+    const headers = sh.getRange(h, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim().toLowerCase());
+    Object.keys(COLUMN_RULES_[tab]).forEach(name => {
+      const c = headers.indexOf(name);
+      if (c < 0) return;
+      const range = sh.getRange(h + 1, c + 1, n, 1);
+      const rules = range.getDataValidations().map(r => r[0]);
+      if (COLUMN_RULES_[tab][name] === 'checkbox') {
+        if (rules.some(r => !r || r.getCriteriaType() !== CB)) range.setDataValidation(SpreadsheetApp.newDataValidation().requireCheckbox().build());
+        return;
+      }
+      if (!rules.some(r => r)) return;
+      range.clearDataValidations();
+      // what an unwanted checkbox left behind (TRUE or FALSE) isn't a date: clear it, in as few steps as possible
+      const vals = range.getValues(), forms = range.getFormulas();
+      let start = -1;
+      for (let i = 0; i <= n; i++) {
+        const junk = i < n && typeof vals[i][0] === 'boolean' && !forms[i][0];
+        if (junk && start < 0) start = i;
+        if (!junk && start >= 0) { sh.getRange(h + 1 + start, c + 1, i - start, 1).clearContent(); start = -1; }
+      }
+    });
+  });
+  // a replay's Game dropdown listed the Games tab down to a fixed row, so a game added below it couldn't get a
+  // replay; once, open it up to the whole column
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('PLAYS_GAME_RULE') === '10') return;
+  const plays = SpreadsheetApp.getActive().getSheetByName(TABS.plays), games = SpreadsheetApp.getActive().getSheetByName(TABS.games);
+  if (!plays || !games) return;
+  const ph = headerRow_(plays), gh = headerRow_(games), pn = plays.getMaxRows() - ph;
+  if (pn >= 1 && String(plays.getRange(ph, 1).getDisplayValue()).trim() === 'Game') {
+    const col = plays.getRange(ph + 1, 1, pn, 1);
+    const fromGames = col.getDataValidations().some(r => {
+      const rule = r[0];
+      if (!rule || rule.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) return false;
+      const src = rule.getCriteriaValues()[0];
+      return src && src.getSheet().getName() === games.getName() && src.getColumn() === 1;
+    });
+    if (fromGames) col.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(games.getRange('A' + (gh + 1) + ':A'), true).build());
+  }
+  props.setProperty('PLAYS_GAME_RULE', '10');
 }
 
 function read_() {
   try { ensureReleaseColumn_(); } catch (e) {}
+  try { repairColumns_(); } catch (e) {}
   return {
     title: SpreadsheetApp.getActive().getName(),
     games: table_('games'),
     plays: table_('plays'),
     books: table_('books'),
     ranking: ranking_(),
-    script: 9,
+    script: 10,
   };
 }
 
@@ -211,28 +269,45 @@ function locate_(sh, headerRow, row, name) {
   throw new Error('Couldn\'t find "' + name + '" in ' + sh.getName() + '. Sync and try again.');
 }
 
-function write_(sh, row, headerRow, changes, force) {
+function write_(sh, row, headerRow, changes, force, grow) {
   const skipped = [];
-  const mayReplace = (force || []).map(String);
+  const mayReplace = (force || []).map(String), mayGrow = (grow || []).map(String);
+  const T = SpreadsheetApp.DataValidationCriteria;
   Object.keys(changes || {}).forEach(header => {
     const cell = sh.getRange(row, columnOf_(sh, headerRow, header));
     // filled in by the sheet, unless you set it yourself (a run you finished long ago gets the date you pick)
     if (cell.getFormula() && mayReplace.indexOf(header) < 0) { skipped.push(header); return; }
     let v = changes[header];
     const rule = cell.getDataValidation();
-    if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX) v = v === true || v === 'TRUE' || v === 'true';
+    if (rule && rule.getCriteriaType() === T.CHECKBOX) {
+      // never turn a date or a name into FALSE without saying so
+      if (v !== '' && v !== null && v !== undefined && typeof v !== 'boolean' && !/^(true|false)$/i.test(String(v))) throw new Error(header + ' has a checkbox in row ' + row + ', so it can\'t hold "' + v + '". Sync and try again.');
+      v = v === true || /^true$/i.test(String(v));
+    }
     else if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim())) v = Number(v);
     if (v === null || v === undefined) v = '';
-    cell.setValue(v);
+    // script 10: a platform Masterlog knows but your Lists tab doesn't yet goes into the list first
+    if (rule && v !== '' && mayGrow.indexOf(header) >= 0 && rule.getCriteriaType() === T.VALUE_IN_RANGE) growList_(rule.getCriteriaValues()[0], String(v));
+    try { cell.setValue(v); }
+    catch (err) { throw new Error(header + ': ' + String((err && err.message) || err)); }
   });
   return skipped;
+}
+
+function growList_(range, value) {
+  if (!range) return;
+  const vals = range.getDisplayValues();
+  if (vals.some(r => String(r[0]).trim() === value)) return;
+  const free = vals.findIndex(r => !String(r[0]).trim());
+  if (free < 0) throw new Error('The list "' + value + '" belongs in is full (' + range.getSheet().getName() + '!' + range.getA1Notation() + ').');
+  range.getCell(free + 1, 1).setValue(value);
 }
 
 function update_(p) {
   const sh = sheetFor_(p.tab);
   const h = headerRow_(sh);
   const row = locate_(sh, h, Number(p.row), p.name);
-  const skipped = write_(sh, row, h, p.changes, p.force);
+  const skipped = write_(sh, row, h, p.changes, p.force, p.grow);
   return { ok: true, row: row, skipped: skipped };
 }
 
@@ -249,7 +324,7 @@ function add_(p) {
     if (!v && !row) row = h + 1 + i;
   }
   if (!row) { sh.insertRowAfter(sh.getMaxRows()); row = sh.getMaxRows(); }
-  const skipped = write_(sh, row, h, p.values, p.force);
+  const skipped = write_(sh, row, h, p.values, p.force, p.grow);
   // a game you finished long ago (added from your Top 100, say): don't let the sheet stamp today as its finish date
   if (p.finished_unknown) {
     const headers = sh.getRange(h, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
