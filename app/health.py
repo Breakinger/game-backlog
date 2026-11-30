@@ -65,10 +65,13 @@ HOSTS = {
     "www.nexusmods.com": ("nexus", "Nexus Mods", "Mod pages"),
     "api.nexusmods.com": ("nexus", "Nexus Mods", "Mod pages"),
     "itch.io": ("itch", "itch.io", "Your itch.io library"),
-    "api.humble.com": ("bundles", "Bundles", "Humble and Fanatical bundles"),
-    "www.humblebundle.com": ("bundles", "Bundles", "Humble and Fanatical bundles"),
-    "www.fanatical.com": ("bundles", "Bundles", "Humble and Fanatical bundles"),
+    "api.humble.com": ("bundles", "Humble Bundle", "Bundles in Deals"),
+    "www.humblebundle.com": ("bundles", "Humble Bundle", "Bundles in Deals"),
+    "www.fanatical.com": ("fanatical", "Fanatical", "Bundles in Deals"),
 }
+# wiki farms whose game wikis are guessed from the game's name: a guess with no wiki behind it is a missing page,
+# not the site being down (Fextralife has no catch-all address, so a wrong guess doesn't resolve at all)
+WIKI_FARMS = {".wiki.fextralife.com": "wiki.fextralife.com"}
 DAY = 86400
 
 
@@ -85,6 +88,20 @@ def _source(host):
     if host.endswith("playstation.com") or host.endswith("playstation.net"):
         return ("psstore", "PlayStation Store", "PlayStation prices and ratings")
     return (host, host, "")
+
+
+def _no_such_wiki(host, e):
+    """A guessed wiki address that doesn't exist, while the wiki site itself is reachable."""
+    if not isinstance(getattr(e, "reason", e), socket.gaierror):
+        return False
+    farm = next((base for suffix, base in WIKI_FARMS.items() if (host or "").lower().endswith(suffix)), None)
+    if not farm:
+        return False
+    try:
+        socket.getaddrinfo(farm, 443)
+        return True
+    except OSError:
+        return False
 
 
 def _local(host):
@@ -216,10 +233,68 @@ def install(data_dir):
             record(url, answered, None if answered else _reason(e))
             raise
         except Exception as e:
-            record(url, False, _reason(e))
+            if _no_such_wiki(urllib.parse.urlsplit(url).hostname, e):
+                record(url, True)   # the site answered: this game just has no wiki there
+            else:
+                record(url, False, _reason(e))
             raise
         record(url, True)
         return r
     tracked._masterlog = True
     urllib.request.urlopen = tracked
     return H
+
+
+class Resting(IOError):
+    """A source turned the app away recently, so Masterlog waits instead of asking again (no request was made)."""
+
+
+class Gate:
+    """Keeps the app polite with one outside site: requests go out one at a time with a gap between them, and after
+    the site says 'too many requests' or turns the app away, the whole source rests (longer each time it happens
+    again) instead of every section asking again and making it worse."""
+
+    def __init__(self, name, gap=1.0, rest=15 * 60, longest=6 * 3600):
+        self.name, self.gap, self.rest, self.longest = name, gap, rest, longest
+        self.lock = threading.Lock()
+        self.last = 0.0
+        self.until = 0.0
+        self.strikes = 0
+
+    def resting(self):
+        return time.time() < self.until
+
+    def wait(self):
+        """Call before each request. Raises Resting while the site is resting."""
+        with self.lock:
+            now = time.time()
+            if now < self.until:
+                raise Resting(f"{self.name} is resting after turning Masterlog away; trying again at "
+                              + time.strftime("%H:%M", time.localtime(self.until)))
+            pause = self.last + self.gap - now
+            if pause > 0:
+                time.sleep(pause)
+            self.last = time.time()
+
+    def refused(self, retry_after=None):
+        """The site said no (403, 429 or 503): rest the whole source."""
+        with self.lock:
+            self.strikes += 1
+            wait = min(self.longest, self.rest * 2 ** (self.strikes - 1))
+            try:
+                wait = max(wait, min(self.longest, float(retry_after)))
+            except (TypeError, ValueError):
+                pass
+            self.until = time.time() + wait
+
+    def ok(self):
+        with self.lock:
+            self.strikes = 0
+
+    def check(self, e):
+        """Call with an error from a request: rests the source if the site turned the app away."""
+        code = getattr(e, "code", None)
+        if code in (403, 429, 503):
+            self.refused((getattr(e, "headers", None) or {}).get("Retry-After"))
+            return True
+        return False

@@ -28,6 +28,7 @@ PAGES = {
     "steam_schedule.html": "https://partner.steamgames.com/doc/marketing/upcoming_events",
     "psblog_feed.xml": "https://blog.playstation.com/feed/",
     "gematsu_feed.xml": "https://www.gematsu.com/feed",
+    "yt_tga.html": "https://www.youtube.com/@thegameawards",   # the Events banner's art for The Game Awards
 }
 
 
