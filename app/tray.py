@@ -90,6 +90,19 @@ class Instance:
         except Exception:
             return False
 
+    def wait_for_previous(self, seconds=8):
+        """After an update: give the old copy a moment to close (it lets go of the lock before starting this one)."""
+        import time
+        end = time.time() + seconds
+        while time.time() < end and os.path.exists(self.path):
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    port = int(json.load(f)["port"])
+                socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+            except Exception:
+                return          # nothing answers: the old copy is gone
+            time.sleep(0.25)
+
     def serve(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.bind(("127.0.0.1", 0))

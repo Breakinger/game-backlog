@@ -2290,6 +2290,17 @@ class Api:
 
     def _quit(self):
         saver.flush()   # os._exit skips the usual on-close writes
+        # whatever happens to the window, this process ends: a Masterlog that lingers keeps its .exe open, and the
+        # next update then can't move it
+        threading.Timer(3.0, lambda: os._exit(0)).start()
+        try:
+            self._cards.shutdown()
+        except Exception:
+            pass
+        self._tray_stop()
+        inst = getattr(self, "_instance", None)
+        if inst:
+            inst.release()
         try:
             if self._window:
                 self._window.destroy()
@@ -2364,9 +2375,13 @@ def main():
     api = Api()
     # one Masterlog at a time: opening it again brings the running one to the front
     inst = tray.Instance(api._dir)
-    if inst.ask_running_to_show():
+    if "--takeover" in sys.argv:
+        inst.wait_for_previous()             # after an update: the old copy is closing; don't hand back to it
+    elif inst.ask_running_to_show():
         sys.exit(0)
     inst.serve()
+    platforms.BEFORE_RELAUNCH[:] = [inst.release]
+    threading.Thread(target=lambda: (time.sleep(20), updater.clean_leftovers()), daemon=True).start()
     api._instance = inst
     inst.on_show = api._show_window
     # started with Windows: no window and no intro, just the tray icon until you open it

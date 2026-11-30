@@ -60,16 +60,25 @@ def clean_env():
     return env
 
 
+BEFORE_RELAUNCH = []   # set by main: let go of "one Masterlog at a time" before the new copy starts
+
+
 def relaunch():
-    """Start a fresh copy of the installed app (after an update or after copying from another PC)."""
+    """Start a fresh copy of the installed app (after an update or after copying from another PC). The new copy is
+    told it's taking over (--takeover), so it waits for this one to close instead of handing back to it."""
     target = installed()
     if not target:
         return False
+    for fn in BEFORE_RELAUNCH:
+        try:
+            fn()
+        except Exception:
+            pass
     if WINDOWS:
-        subprocess.Popen([target], cwd=os.path.dirname(target), env=clean_env(),
+        subprocess.Popen([target, "--takeover"], cwd=os.path.dirname(target), env=clean_env(),
                          creationflags=0x00000008 | 0x00000200, close_fds=True)   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     else:
-        subprocess.Popen([target], cwd=os.path.dirname(target), env=clean_env(), start_new_session=True, close_fds=True,
+        subprocess.Popen([target, "--takeover"], cwd=os.path.dirname(target), env=clean_env(), start_new_session=True, close_fds=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
 

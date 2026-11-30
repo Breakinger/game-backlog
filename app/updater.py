@@ -101,9 +101,13 @@ class Updater:
                 raise ValueError("The download was cut off. Try again.")
             self.progress["state"] = "installing"
             if platforms.WINDOWS:
-                # Windows won't overwrite a running .exe, but it will rename it
+                # Windows won't overwrite or delete a running .exe, but it will rename it. A copy from the last update
+                # that's still open (a Masterlog that hadn't fully closed) is moved aside and deleted on a later start.
                 if os.path.exists(old):
-                    os.remove(old)
+                    try:
+                        os.remove(old)
+                    except PermissionError:
+                        os.replace(old, os.path.splitext(exe)[0] + f".old-{int(time.time())}" + ext)
                 os.replace(exe, old)
                 os.replace(new, exe)
             else:
@@ -131,3 +135,18 @@ class Updater:
                 os.remove(new)
         except OSError:
             pass
+
+
+def clean_leftovers():
+    """Deletes copies left behind by earlier updates (Masterlog.old.exe and friends) once nothing has them open."""
+    exe = platforms.installed() if frozen() else None
+    if not exe or not platforms.WINDOWS:
+        return
+    folder, stem = os.path.dirname(exe), os.path.splitext(os.path.basename(exe))[0]
+    for f in os.listdir(folder):
+        low = f.lower()
+        if low.startswith(stem.lower() + ".old") and low.endswith(".exe") or low == "masterlog.new.exe":
+            try:
+                os.remove(os.path.join(folder, f))
+            except OSError:
+                pass

@@ -163,6 +163,15 @@
      "Opening a game right after closing one no longer leaves the panel hidden",
      "The same fix for the switches and chips in Modify"
     ]
+   },
+   {
+    "v": "1.0.54.2",
+    "date": "2026-11-30",
+    "notes": [
+     "Updating no longer stops at \"The app's folder doesn't allow replacing it\" when a leftover copy from the last update is still open",
+     "After an update, the new version opens instead of handing back to the old one and closing",
+     "Quitting always ends Masterlog completely, so nothing lingers and holds its files"
+    ]
    }
   ]
  }

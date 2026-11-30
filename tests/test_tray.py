@@ -37,3 +37,43 @@ def test_startup_only_from_the_built_app():
     assert tray.startup_command() is None     # running from source
     if sys.platform != "win32":
         assert tray.set_startup(True) and not tray.available()
+
+
+def test_takeover_waits_for_the_old_copy_to_let_go(tmp_path):
+    old = tray.Instance(str(tmp_path))
+    old.serve()
+    t0 = time.time()
+    import threading
+    threading.Timer(0.6, old.release).start()       # the old copy closes a moment later
+    tray.Instance(str(tmp_path)).wait_for_previous(seconds=5)
+    assert 0.4 < time.time() - t0 < 3
+
+
+def test_update_moves_an_old_copy_that_is_still_open(tmp_path, monkeypatch):
+    """Windows won't delete an .exe that's running but will rename it; the updater used to give up instead."""
+    import updater, platforms, os
+    exe = tmp_path / "Masterlog.exe"; exe.write_bytes(b"MZ old")
+    (tmp_path / "Masterlog.old.exe").write_bytes(b"MZ older, still open")
+    real_remove = os.remove
+    def locked(p):
+        if str(p).endswith("Masterlog.old.exe"):
+            raise PermissionError("in use")
+        return real_remove(p)
+    monkeypatch.setattr(os, "remove", locked)
+    monkeypatch.setattr(platforms, "WINDOWS", True)
+    monkeypatch.setattr(platforms, "installed", lambda: str(exe))
+    monkeypatch.setattr(platforms, "relaunch", lambda: True)
+    monkeypatch.setattr(updater, "frozen", lambda: True)
+    class R:
+        headers = {"Content-Length": "6"}
+        def __init__(self): self.d = [b"MZ new", b""]
+        def read(self, n): return self.d.pop(0)
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **k: R())
+    u = updater.Updater()
+    u.latest = {"version": "1.0.54.2", "url": "https://x/Masterlog.exe", "size": 6}
+    assert u.apply() is None, u.progress
+    assert exe.read_bytes() == b"MZ new"
+    assert (tmp_path / "Masterlog.old.exe").read_bytes() == b"MZ old"
+    assert any(p.name.startswith("Masterlog.old-") for p in tmp_path.iterdir())
