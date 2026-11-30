@@ -266,3 +266,46 @@ def test_xbox(page):
     page.wait_for_function("!document.querySelector('[data-linkform=xbox] .xbcode') || document.querySelector('[data-linkform=xbox] .xbcode').hidden", timeout=9000)
     page.evaluate("$('#settings').close(); 1")
     ok(page)
+
+
+def test_leaks_and_rumors(page):
+    """Your subreddits: posts only, discussion hidden, flair chips filter, the reader opens inside Masterlog."""
+    page.evaluate("switchCatalog('news'); go('leaks'); 1")
+    page.wait_for_selector("#newsBody .nitem", timeout=5000)
+    assert page.locator(".news-head h1").inner_text() == "Leaks and rumors"
+    titles = page.locator("#newsBody .nitem h3").all_inner_texts()
+    assert titles and not any("What do you all think" in t for t in titles)   # Discussion flair starts off
+    assert "hidden" in page.locator(".nhid").inner_text()
+    assert not page.locator("#newsBody .nmeta").filter(has_text="comments").count()
+    page.click("[data-nkind=rumor]")
+    kinds = page.evaluate("[...document.querySelectorAll('#newsBody .nflair:not(.sp)')].map(e => e.className)")
+    assert kinds and all("f-rumor" in k for k in kinds)
+    page.click("[data-nkind=all]")
+    # open a post (not a spoiler one): the reader shows its text, no comments, and links out
+    page.locator("#newsBody .nitem:not(.spoiler)").filter(has_text="feudal Japan").first.click()
+    page.wait_for_selector("#leakDialog[open]")
+    body = page.locator("#leakBody")
+    assert body.locator("b").filter(has_text="spring showcase").count() and body.locator("blockquote").count() and body.locator("li").count() == 2
+    assert body.locator(".rspoil").count()
+    assert page.locator("#leakActs [data-url]").filter(has_text="View on Reddit").count()
+    page.click("#leakDialog button[value=cancel]")
+    # a spoiler post: the first click only reveals it
+    sp = page.locator("#newsBody .nitem.spoiler").first
+    sp.click()
+    page.wait_for_timeout(100)
+    assert not page.evaluate("document.querySelector('#leakDialog').open")
+    # Subreddits: turn Discussion on, follow one, unfollow one
+    page.click("#subsOpen")
+    page.wait_for_selector("#subsDialog[open]")
+    assert page.locator(".sublist > li").count() == 4
+    page.locator(".sublist > li").first.locator("[data-f=Discussion]").click()
+    assert page.locator("#newsBody .nitem h3").filter(has_text="What do you all think").count()
+    page.fill("#subAddQ", "r/GamesLeaks")
+    page.click("#subAdd")
+    page.wait_for_function("document.querySelectorAll('.sublist > li').length === 5")
+    assert "Following r/GamesLeaks" in page.locator("#subNote").inner_text()
+    page.locator(".sublist > li").filter(has_text="r/GamesLeaks").locator("[data-unsub]").click()
+    page.wait_for_function("document.querySelectorAll('.sublist > li').length === 4")
+    page.click("#subsDialog button[value=cancel]")
+    page.evaluate("switchCatalog('games'); 1")
+    ok(page)
