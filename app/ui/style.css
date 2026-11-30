@@ -2250,3 +2250,59 @@ form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"],
 .pausemark svg rect { stroke: rgba(255, 255, 255, .55); stroke-width: .8; }
 .grid .case.fx-low, .shelf-row .case.fx-low { content-visibility: visible; }
 .relnote { color: var(--muted); font-size: 12px; }
+
+/* import from your accounts: select all */
+.ihead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ihead h3 { margin: 0; }
+.settings label.iall { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--silver); cursor: pointer; }
+.settings label.iall input { width: 16px; height: 16px; padding: 0; accent-color: #2F9E44; }
+
+/* reruns: a tag on the cover (top right, where a game's type sits), the Runs section in the panel, and its form */
+.case .runtag { position: absolute; z-index: 6; right: 5%; top: 14%; display: inline-flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  padding: 3px 7px 3px 8px; border-radius: 4px; background: rgba(6, 12, 31, .86); box-shadow: inset 3px 0 0 var(--rk), 0 2px 8px rgba(0,0,0,.45);
+  font-size: max(8.5px, calc(var(--case-w) * .062)); line-height: 1.1; }
+.case .runtag b { color: #fff; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
+.case .runtag i { font-style: normal; color: var(--rk); font-weight: 700; font-size: .86em; letter-spacing: .05em; text-transform: uppercase; }
+.badge.rerun { font-weight: 800; }
+.runsec { margin-top: 18px; }
+.runhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.runhead h3 { margin: 0; } .runhead .spacer { flex: 1; }
+.runhead .count { color: var(--muted); font-size: 13px; }
+.runnudge { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; padding: 9px 12px; border-radius: 10px;
+  background: rgba(255, 201, 77, .09); border: 1px solid rgba(255, 201, 77, .4); font-size: 13.5px; color: var(--silver); }
+.runlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.run { display: grid; grid-template-columns: 62px 1fr auto; gap: 12px; align-items: start; padding: 10px 12px; border-radius: 10px;
+  background: rgba(6, 12, 31, .45); border: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--rk, #5BD38A); transition: background .4s; }
+.run.first { --rk: #5BD38A; opacity: .85; }
+.run.flash { background: rgba(255, 255, 255, .1); }
+.rnum { font-weight: 800; color: #fff; font-size: 14px; padding-top: 1px; }
+.rbody { display: grid; gap: 3px; min-width: 0; }
+.rbody b { font-weight: 600; color: #fff; } .rkind { color: var(--rk); font-weight: 800; letter-spacing: .03em; }
+.rbody small { color: var(--muted); font-size: 12.5px; } .rbody .rnote { color: var(--silver); font-style: italic; }
+.racts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.rstate { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.07); color: var(--silver); white-space: nowrap; }
+.rstate.st-Planned { background: rgba(127, 166, 255, .16); color: #A9C4FF; } .rstate.st-Playing { background: rgba(77, 171, 247, .2); color: #8CC8FF; }
+.rstate.st-Paused { background: rgba(255, 181, 71, .16); color: #FFC97A; } .rstate.st-Finished { background: rgba(91, 211, 138, .16); color: #7CE3A4; }
+.rstate.st-Dropped { background: rgba(255, 107, 107, .14); color: #FF9C9C; }
+.runform { margin-top: 12px; padding: 14px; border-radius: 12px; background: rgba(6, 12, 31, .5); border: 1px solid var(--line-strong); }
+.runform h4 { margin: 0 0 10px; font-weight: 600; }
+.rkinds { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.rk { cursor: pointer; } .rk input { position: absolute; opacity: 0; pointer-events: none; }
+.rk span { display: inline-block; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--silver); font-weight: 600; font-size: 13.5px; transition: background .15s, border-color .15s; }
+.rk input:checked + span { background: color-mix(in srgb, var(--rk) 22%, transparent); border-color: var(--rk); color: #fff; }
+.rk input:focus-visible + span { outline: 2px solid var(--rk); outline-offset: 2px; }
+.runform .rfor[hidden] { display: none !important; }
+.ctx li.ctx-rerun { color: #8FD3FF; }
+.runform .rkinds label.rk { display: inline-block; padding: 0; background: none; border: 0; box-shadow: none; }
+.runform .rkinds { display: flex; }
+
+/* Settings → Platform logos */
+.logospec { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.logospec > div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; background: rgba(6, 12, 31, .45); border: 1px solid var(--line); }
+.logospec span { color: #fff; font-weight: 600; font-size: 14px; } .logospec small { color: var(--muted); }
+.logolist { display: grid; gap: 6px; max-height: 44vh; overflow: auto; padding-right: 4px; }
+.logorow { display: grid; grid-template-columns: 150px 1fr auto; gap: 12px; align-items: center; padding: 6px 10px; border-radius: 10px; background: rgba(6, 12, 31, .35); border: 1px solid var(--line); }
+.logoprev { height: 40px; overflow: hidden; position: relative; }
+.logoprev .case { --case-w: 150px; pointer-events: none; position: absolute; top: -2px; left: 0; }
+.logoinfo { display: grid; gap: 2px; } .logoinfo small { color: var(--muted); }
+.logoacts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

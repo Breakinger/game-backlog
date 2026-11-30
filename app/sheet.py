@@ -25,7 +25,11 @@ GAME_FIELDS = {
 PLAY_FIELDS = {
     "game": "game", "platform": "platform", "play_on": "play on", "modded": "modded", "dlc": "with dlc",
     "platinum": "100% plat", "finished": "finished", "hours": "hours", "notes": "notes",
+    # reruns: what kind of run (Vanilla, Modded, Expansion), where it stands, how soon, and what it's for
+    "kind": "run type", "state": "run status", "priority": "priority", "run_for": "run for",
 }
+RUN_KINDS = ("Vanilla", "Modded", "Expansion")
+RUN_STATES = ("Planned", "Playing", "Paused", "Finished", "Dropped")
 BOOK_FIELDS = {
     "name": "book", "author": "author", "series": "series", "number": "number", "status": "status",
     "priority": "priority", "format": "format", "score": "score", "notes": "notes", "store_link": "store link",
@@ -174,6 +178,15 @@ def parse_playthroughs(header, rows):
             "hours": _num(get(r, "hours")),
             "notes": get(r, "notes"),
         })
+        p = out[-1]
+        kind, st = get(r, "run type"), get(r, "run status")
+        p["kind"] = kind if kind in RUN_KINDS else ("Modded" if p["modded"] else "Vanilla")
+        # rows from before run statuses: a ticked Finished box means finished, otherwise it's being played
+        p["state"] = st if st in RUN_STATES else ("Finished" if p["finished"] else "Playing")
+        if p["finished"] and p["state"] != "Finished":
+            p["state"] = "Finished"
+        p["priority"] = get(r, "priority")
+        p["run_for"] = get(r, "run for")
     return out
 
 

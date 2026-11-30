@@ -42,7 +42,12 @@ for g in games:
     if g["name"] == "Starfield": g["status"] = "Dropped"; g["second_chance"] = False
     if g["status"] == "Library" and g["name"][:1] in "AB": g["status"] = "Paused"
 
-plays_csv = "Game,Run #,Platform,Play on,Modded,With DLC,100% / Plat,✓ Finished,Finished on,Hours,Notes\nThe Witcher 3: Wild Hunt,Run 2,PS4,,FALSE,FALSE,FALSE,TRUE,unknown date,,First run\nElden Ring,Run 2,,,FALSE,FALSE,FALSE,TRUE,✓  2024-03-02,,Replay\n"
+plays_csv = ("Game,Run #,Platform,Play on,Modded,With DLC,100% / Plat,✓ Finished,Finished on,Hours,Notes,Run type,Run status,Priority,Run for\n"
+             "The Witcher 3: Wild Hunt,Run 2,PS4,,FALSE,FALSE,FALSE,TRUE,unknown date,,First run,Vanilla,Finished,,\n"
+             "Elden Ring,Run 2,,,FALSE,FALSE,FALSE,TRUE,✓  2024-03-02,,Replay,Vanilla,Finished,,\n"
+             "Elden Ring,Run 3,Steam,PC,FALSE,TRUE,FALSE,FALSE,,,,Expansion,Planned,High,Shadow of the Erdtree\n"
+             "The Elder Scrolls V: Skyrim Special Edition,Run 2,Steam,PC,TRUE,TRUE,FALSE,FALSE,,40,,Modded,Playing,,Lorerim\n"
+             "The Witcher 3: Wild Hunt,Run 3,Steam,Steam Deck,FALSE,TRUE,FALSE,FALSE,,,,Vanilla,Planned,Medium,\n")
 ph, pr = sheet._table(list(csv.reader(io.StringIO(plays_csv))))
 plays = sheet.parse_playthroughs(ph, pr)
 print(len(games), sum(g["status"] == "Completed" for g in games), plays[1])

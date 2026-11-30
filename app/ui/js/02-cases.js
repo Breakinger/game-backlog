@@ -18,7 +18,8 @@ function bandLabel(platform, p) { return platform === "Switch" || platform === "
 function caseHTML(g, o = {}) {
   const p = plat(g.platform), st = statusOf(g);
   let badge = "";
-  if (g.status === "Completed") badge = `<span class="badge done">${g.runs > 1 ? `✓ ×${g.runs}` : "✓"}</span>`;
+  if (g.rerun) badge = `<span class="badge rerun" style="color:${RUN_KIND[g.rerun.kind]?.c}">↻</span>`;
+  else if (g.status === "Completed") badge = `<span class="badge done">${g.runs > 1 ? `✓ ×${g.runs}` : "✓"}</span>`;
   else if (st === "Second chance") badge = `<span class="badge chance">↺</span>`;
   else if (g.status === "Dropped") badge = `<span class="badge drop">✗</span>`;
   else if (g.priority === "Extreme" || g.priority === "High") badge = `<span class="badge" style="color:${PRIO_COLOR[g.priority]}">${g.priority}</span>`;
@@ -44,7 +45,7 @@ function caseHTML(g, o = {}) {
       <div class="box"><div class="shell"></div>
         <div class="band">${emblem(g.platform)}<span class="wm">${esc(bandLabel(g.platform, p))}</span>${deck}${up}</div>
         <div class="art" data-kind="game" data-id="${g.id}">${art}</div>
-        <div class="hinge"></div><div class="sheen"></div>${typeTag}${quick}
+        <div class="hinge"></div><div class="sheen"></div>${g.rerun ? runTag(g.rerun) : typeTag}${quick}
       </div>
     </div>
     ${o.noLabel ? "" : `<div class="label"><div class="ltop"><div class="name">${esc(g.name)}</div>${medals}</div><div class="sub">${badge}${esc(o.sub ?? subline(g))}</div>${g.status === "Wishlist" ? priceTag(g) : ""}</div>`}
@@ -122,6 +123,7 @@ function quickBtn(item) {
 }
 function hoursFromAccounts(g) { const m = factsOf(g).minutes; return m ? Math.round(m / 6) / 10 : null; }
 function subline(g) {
+  if (g.rerun) return runSubline(g.rerun);
   if (g.family) return `Shared by ${(g.owners || []).join(", ") || "your family"}`;
   if (g.status === "Completed") return g.completed ? `Finished ${daysAgoLabel(g.completed)}` : "Finished";
   if (g.status === "Wishlist") return [g.platform, g.priority].filter(Boolean).join("  ·  ");
@@ -163,10 +165,11 @@ function bookHTML(b, o = {}) {
 const byPrio = (a, b) => (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9) || a.name.localeCompare(b.name);
 const byDone = (a, b) => (b.completed || "").localeCompare(a.completed || "");
 function shelves() {
-  const G = collapse(withCopies(state.games)), year = new Date().getFullYear();
+  const G = collapse(withCopies(state.games)), year = new Date().getFullYear(), RUNS = rerunItems();
   const fresh = G.filter(g => state.updated[g.name] && owned(g) && g.status !== "Completed");
   return [
-    { title: "Continue playing", items: G.filter(g => g.status === "Playing" && g.type !== "Live service").concat(G.filter(g => g.status === "Paused").sort(byPrio)), view: "library", preset: { status: "Playing" } },
+    { title: "Continue playing", items: G.filter(g => g.status === "Playing" && g.type !== "Live service").concat(RUNS.filter(r => r.rerun.state === "Playing"), G.filter(g => g.status === "Paused").sort(byPrio), RUNS.filter(r => r.rerun.state === "Paused")), view: "library", preset: { status: "Playing" } },
+    { title: "Reruns lined up", items: RUNS.filter(r => r.rerun.state === "Planned").sort(byPrio), view: "backlog" },
     { title: "Your live games", items: G.filter(g => g.type === "Live service" && g.status !== "Dropped"), view: "library", preset: { status: "Live service" } },
     { title: "Modpacks", items: G.filter(g => g.type === "Modded"), view: "library", preset: { status: "Modpacks" } },
     { title: "Replays", items: G.filter(g => (g.runs || 0) > 1 && g.status !== "Wishlist").sort(byDone), view: "library", preset: { status: "Replays" } },
@@ -469,6 +472,7 @@ function collapse(list) {
   const groups = new Map(), years = new Map();
   for (const g of list) {
     if (g.type === "Modded") { groups.set("mod:" + g.id, [g]); continue; }   // a modpack is its own thing
+    if (g.rerun) { groups.set("run:" + g.id, [g]); continue; }                // and so is a rerun
     const { base, year } = baseTitle(g.name);
     if (!base) { groups.set("id:" + g.id, [g]); continue; }
     if (year) { if (!years.has(base)) years.set(base, new Set()); years.get(base).add(year); }

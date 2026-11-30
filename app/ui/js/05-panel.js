@@ -258,8 +258,10 @@ function manualHTML(g, about, dlcs) {
   return `<div class="mhead">${esc(g.name)}</div>${text}${dl}${facts.length ? `<p class="mfoot">${esc(facts.join(" · "))}</p>` : ""}${about?.source ? `<p class="msrc">Text from ${esc(about.source)}</p>` : ""}`;
 }
 function openPanel(kind, id, tab = "overview") {
-  const item = findItem(kind, id);
+  let item = findItem(kind, id);
   if (!item) return;
+  // a rerun's card opens its game, at the run
+  if (item.rerun) { const row = item.rerun.row, base = runBase(item.rerun); if (!base) return; openPanel(kind, base.id, "overview"); setTimeout(() => { const el = document.querySelector(`#runSec [data-runrow="${row}"]`); if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash"); } }, 500); return; }
   const same = panelItem && panelItem.kind === kind && panelItem.id === item.id;
   panelItem = { kind, id: item.id };
   hidePeek();
@@ -361,7 +363,6 @@ function playWatch(kind, i) {
   try { FX.duck(true); } catch {}
 }
 function gameOverviewHTML(g) {
-  const runs = state.plays.filter(p => p.game === g.name);
   const kv = [];
   if (g.completed || g.status === "Completed") kv.push(["Finished", g.completed ? `${fmtDate(g.completed)} · ${daysAgoLabel(g.completed)}` : "Date unknown"]);
   if (g.dropped) kv.push(["Dropped", `${fmtDate(g.dropped)} · ${daysAgoLabel(g.dropped)}`]);
@@ -398,9 +399,7 @@ function gameOverviewHTML(g) {
     <section class="ovawards" id="ovAwards" hidden></section>
     ${g.notes ? `<h3>Notes</h3><p class="notes">${esc(g.notes)}</p>` : ""}
     <details class="more about-long" id="aboutLong" hidden><summary>About this game</summary><div></div></details>
-    <h3>Runs</h3>
-    ${runs.length ? `<ul class="runs">${runs.map(r => `<li><span>Run ${r.run || "?"}${r.platform ? ` on ${esc(r.platform)}` : ""}${r.modded ? " · modded" : ""}${r.dlc ? " · with DLC" : ""}${r.platinum ? " · 100%" : ""}</span><span>${r.finished_on ? fmtDate(r.finished_on) : r.finished ? "Finished" : "In progress"}</span></li>`).join("")}</ul>` : `<p class="muted">${g.status === "Completed" ? "One run so far." : "No runs yet."}</p>`}
-    ${state.canEdit && g.status === "Completed" ? `<button class="ghost small" id="logRun">Log a replay</button><div id="runForm"></div>` : ""}`;
+    ${runsSectionHTML(g)}`;
 }
 let galleryItems = [];
 function renderGallery(m) {
@@ -768,7 +767,9 @@ function openAdd(cat) {
     : BOOK_FORM.slice(0, 7);
   const defaults = cat === "games" ? { status: state.view === "wishlist" ? "Wishlist" : "Library", platform: "Steam", play_on: "PC", format: "Digital" } : { status: "To read", format: "Physical" };
   f.dataset.cat = cat;
-  f.innerHTML = `<h2>${cat === "games" ? "Add a game" : "Add a book"}</h2>
+  const fromAccounts = cat === "games" && (state.candidates?.length || state.steamWish?.length)
+    ? `<button type="button" class="ghost small addfromacc" data-addacc>Add from your accounts (${(state.candidates?.length || 0) + (state.steamWish?.length || 0)} not in Masterlog yet)…</button>` : "";
+  f.innerHTML = `<h2>${cat === "games" ? "Add a game" : "Add a book"}</h2>${fromAccounts}
     <div class="fields">${fields.map(x => fieldHTML(cat, x, defaults)).join("")}</div>
     <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="add" class="primary">Add to the sheet</button></div>`;
   $("#addDialog").showModal();

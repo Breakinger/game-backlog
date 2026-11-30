@@ -164,7 +164,7 @@ function drainLazy(root) {
   };
   if (jobs.length) later(step);
 }
-function findItem(kind, id) { return kind === "book" ? state.books.find(x => x.id === +id) : (state.games.find(x => x.id === +id) || accountCopies().find(x => x.id === +id) || familyItems().find(x => x.id === +id)); }
+function findItem(kind, id) { return kind === "book" ? state.books.find(x => x.id === +id) : (state.games.find(x => x.id === +id) || accountCopies().find(x => x.id === +id) || familyItems().find(x => x.id === +id) || (+id >= 700000 ? rerunItems().find(x => x.id === +id) : null)); }
 /* ----- Steam Family: games other members share with you (not in your sheet; read-only) ----- */
 const familyState = { data: null, key: "", items: [] };
 function familyItems() {

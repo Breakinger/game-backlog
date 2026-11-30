@@ -20,7 +20,18 @@ from art import similar, same_title, _norm
 import saver
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
-JUNK = re.compile(r"dedicated server|soundtrack|\bost\b|\bsdk\b|benchmark|playtest|\bdemo\b|test server|editor|mod tools|artbook|wallpaper", re.I)
+# things in a library that aren't games: soundtracks, tools, servers, demos, add-ons, bonus extras
+JUNK = re.compile(r"dedicated server|\bserver\s*$|soundtrack|\bost\b|original score|\bscore\b.*\bedition\b|\bsdk\b|benchmark|playtest|"
+                  r"\bdemo\b|test server|public test|\bpts\b|level editor|map editor|\beditor\s*$|authoring tools|mod tools|modding tools|dev(?:eloper)? tools|creation kit|toolkit|"
+                  r"artbook|art ?book|digital art|wallpaper|season pass|\bdlc\b|upgrade pack|bonus content|making of|documentary|"
+                  r"\bcomic\b|graphic novel|steamworks|redistributable|steam linux runtime|\bproton\b|source filmmaker|"
+                  r"\bpublic beta\b|\bbeta branch\b|launcher\b(?!.*\bgame)|\bvr helper\b", re.I)
+# Steam store types (IStoreBrowseService): 0 game, 2 mod; everything else (software, music, video, tool, demo, DLC…) isn't a game
+STEAM_GAME_TYPES = {0, 2}
+
+
+def is_game_name(name):
+    return bool(name and name.strip()) and not JUNK.search(name)
 MATCH = 0.86
 
 
@@ -86,6 +97,21 @@ class Steam:
         return [{"id": f"steamwish:{a}", "appid": a, "name": names.get(a, {}).get("name", ""), "platform": "Steam",
                  "dlc": names.get(a, {}).get("type") == 4, "added": next((i.get("date_added") for i in items if int(i.get("appid", 0)) == a), None)}
                 for a in ids]
+
+    @staticmethod
+    def types(appids):
+        """{appid: store type} for apps the Steam store knows (no key needed). Delisted apps aren't in it."""
+        out = {}
+        for i in range(0, len(appids), 100):
+            req = json.dumps({"ids": [{"appid": a} for a in appids[i:i + 100]], "context": {"language": "english", "country_code": "US"},
+                              "data_request": {"include_basic_info": False}})
+            r = _http(f"{Steam.API}/IStoreBrowseService/GetItems/v1/?input_json=" + urllib.parse.quote(req))
+            for it in (r.get("response") or {}).get("store_items") or []:
+                a = int(it.get("appid") or it.get("id") or 0)
+                if a and it.get("success", 1) == 1 and isinstance(it.get("type"), int):
+                    out[a] = it["type"]
+            time.sleep(0.3)
+        return out
 
     @staticmethod
     def achievements(key, sid, appid):
@@ -371,8 +397,19 @@ class Accounts:
         if src == "steam":
             c = self.vault.get("steam")
             out = []
-            for g in Steam.owned(c["key"], c["sid"]):
-                if JUNK.search(g.get("name", "")):
+            owned = [g for g in Steam.owned(c["key"], c["sid"]) if is_game_name(g.get("name", ""))]
+            types = self.state.setdefault("types", {})
+            unknown = [g["appid"] for g in owned if str(g["appid"]) not in types]
+            if unknown:
+                try:
+                    found = Steam.types(unknown)
+                    for a in unknown:
+                        types[str(a)] = found.get(a, -1)   # -1: not on the store (delisted); kept
+                except Exception:
+                    pass   # the store didn't answer: the name filter alone decides this time
+            for g in owned:
+                t = types.get(str(g["appid"]), -1)
+                if t != -1 and t not in STEAM_GAME_TYPES:
                     continue
                 appid = g["appid"]
                 ach = self.state["ach"].get(str(appid))
@@ -395,6 +432,9 @@ class Accounts:
             played = {}
             try:
                 for t in PSN.played(access):
+                    cat = (t.get("category") or "").lower()
+                    if cat and ("nongame" in cat or "game" not in cat):
+                        continue   # streaming and media apps (Netflix, YouTube…), not games
                     played[_norm(_clean_ps_name(t.get("name")))] = t
             except Exception:
                 pass
@@ -433,7 +473,7 @@ class Accounts:
                     continue
                 entry = self.state["sources"].setdefault(src, {})
                 try:
-                    entry["games"] = self._fetch(src)
+                    entry["games"] = [g for g in self._fetch(src) if is_game_name(g.get("name") or "")]
                     entry["synced"] = time.time()
                     entry["error"] = None
                 except Exception as e:

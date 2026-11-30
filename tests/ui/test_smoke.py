@@ -145,3 +145,30 @@ def test_diagnostics(page):
     page.wait_for_function("document.querySelector('#diagText').value.length > 20")
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
     ok(page)
+
+
+def test_reruns(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('backlog'); 1")
+    page.wait_for_timeout(900)
+    assert page.locator("#view .case .runtag").count() >= 1
+    page.evaluate("openPanel('game', document.querySelector('#view .case:has(.runtag)').dataset.id); 1")
+    page.wait_for_selector("#runSec")
+    page.evaluate("document.querySelector('[data-runnew]').click()")
+    page.wait_for_selector("#runFormEl")
+    page.click("#runFormEl .rk:has(input[value=Expansion]) span")
+    assert page.locator("#runFormEl .rfor:not([hidden])").count() == 1
+    page.evaluate("closePanel(); go('home'); 1")
+    page.wait_for_timeout(600)
+    ok(page)
+
+
+def test_import_select_all(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); state.candidates = [{id:'steam:1',name:'Hollow Knight',platform:'Steam',source:'steam'},{id:'steam:2',name:'Celeste',platform:'Steam',source:'steam'}]; openImport(null); 1")
+    page.wait_for_selector("#importDialog[open] .itile")
+    page.check("[data-impall=all]")
+    assert page.locator(".itile[aria-checked=true]").count() == page.locator(".itile").count()
+    assert not page.locator("#impAdd").is_disabled()
+    page.uncheck("[data-impall=all]")
+    assert page.locator(".itile[aria-checked=true]").count() == 0
+    page.evaluate("$('#importDialog').close(); 1")
+    ok(page)

@@ -35,7 +35,9 @@ books = [{"id": i, "row": i + 2, "name": t, "author": a, "series": "", "number":
          for i, (t, a, s) in enumerate([("Neuromancer", "William Gibson", "Reading"), ("Fahrenheit 451", "Ray Bradbury", "Read"), ("Dune", "Frank Herbert", "To read")])]
 data = {"ranking": [{"rank": i + 1, "game": n} for i, n in enumerate(names[:100])], "games": games,
         "playthroughs": [{"row": 2, "game": "Elden Ring", "run": 2, "platform": "", "play_on": "", "modded": False, "dlc": False, "platinum": False,
-                          "finished": True, "finished_on": "2024-03-02", "hours": None, "notes": "Replay"}],
+                          "finished": True, "finished_on": "2024-03-02", "hours": None, "notes": "Replay", "kind": "Vanilla", "state": "Finished", "priority": "", "run_for": ""},
+                         {"row": 3, "game": "Elden Ring", "run": 3, "platform": "Steam", "play_on": "PC", "modded": False, "dlc": True, "platinum": False,
+                          "finished": False, "finished_on": None, "hours": None, "notes": "", "kind": "Expansion", "state": "Planned", "priority": "High", "run_for": "Shadow of the Erdtree"}],
         "books": books, "can_edit": True, "synced_at": 1764078000,
         "games_options": {"status": ["Library", "Playing", "Paused", "Wishlist", "Completed", "Dropped"], "priority": ["Extreme", "High", "Medium", "Low"],
                           "platform": ["Steam", "PS5", "Switch 2", "GOG", "Epic Games", "Ubisoft Connect", "EA App", "Emulation", "PS4", "PS2", "PC (Other)", "Switch"],

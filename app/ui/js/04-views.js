@@ -338,6 +338,7 @@ const SPECIAL = {
   "Live service": g => g.type === "Live service",
   "Modpacks": g => g.type === "Modded",
   "Replays": g => (g.runs || 0) > 1,
+  "Reruns": g => !!g.rerun,
   "Plan to migrate": g => migrating(g) || (groupOf(g.platform) === "Exiled" && owned(g)) || (g.platform === "Epic Games" && owned(g)),
   "Steam Family": g => !!g.family,
 };
@@ -346,7 +347,9 @@ function filtered() {
   const f = state.filter, q = f.q.trim().toLowerCase();
   f.status = asSet(f.status); f.prio = asSet(f.prio); f.formats = asSet(f.formats);
   const fam = state.view === "library" && f.status.has("Steam Family") ? familyItems() : [];
-  const list = withCopies(state.games).concat(fam).filter(g => {
+  // reruns lined up or being played: in your backlog, and in the library under the Reruns filter
+  const runs = state.view === "backlog" || (state.view === "library" && f.status.has("Reruns")) ? rerunItems() : [];
+  const list = withCopies(state.games).concat(fam, runs).filter(g => {
     if (state.view === "wishlist" && g.status !== "Wishlist") return false;
     if (state.view === "backlog" && !inBacklog(g)) return false;
     if (state.view === "played" && !["Completed", "Dropped"].includes(g.status)) return false;
@@ -417,12 +420,12 @@ function platPicker(f) {
   }).join("")}</div>`;
 }
 /* ----- your backlog: every game you own that has a priority, by priority ----- */
-const inBacklog = g => !!g.priority && g.status !== "Completed" && g.status !== "Wishlist" && !g.virtual;
+const inBacklog = g => g.rerun ? true : !!g.priority && g.status !== "Completed" && g.status !== "Wishlist" && !g.virtual;
 const PRIO_LANE = { Extreme: { c: "#FF3D6E", say: "Play these first" }, High: { c: "#FF922B", say: "Next up" }, Medium: { c: "#FFD43B", say: "When there's time" }, Low: { c: "#4DABF7", say: "Someday" } };
 function backlogHTML() {
   const f = state.filter;
   const list = filtered();
-  const all = state.games.filter(inBacklog);
+  const all = state.games.filter(inBacklog).concat(rerunItems());
   const counts = Object.keys(PRIO_ORDER).map(p => [p, all.filter(g => g.priority === p).length]);
   const total = all.length || 1;
   const playing = list.filter(g => g.status === "Playing");
@@ -442,7 +445,7 @@ function backlogHTML() {
       <div class="btotal"><b>${all.length}</b><span>games in your backlog</span></div>
       <div class="bbar" role="img" aria-label="${counts.map(([p, n]) => `${n} ${p}`).join(", ")}">${counts.filter(([, n]) => n).map(([p, n]) => `<i style="--c:${PRIO_LANE[p].c};flex:${n}" title="${n} ${p}"></i>`).join("")}</div>
       <div class="bcounts">${counts.map(([p, n]) => `<span style="--c:${PRIO_LANE[p].c}"><i></i>${p} <b>${n}</b></span>`).join("")}</div>
-      <p class="fine">Give any game a priority (right-click → Priority) and it lands here. Finishing it takes it off.</p>
+      <p class="fine">Give any game a priority (right-click → Priority) and it lands here. Finishing it takes it off. Reruns you line up (right-click → Line up a rerun) land here too, marked ↻.</p>
     </section>
     ${!list.length ? `<p class="empty">${all.length ? "Nothing matches these filters." : "No games with a priority yet. Right-click a game in your Library and set its Priority."}</p>` : ""}
     ${playing.length ? lane("Playing now", playing, "#5BD38A", "On the go") : ""}
@@ -450,7 +453,7 @@ function backlogHTML() {
 }
 function libraryHTML() {
   const f = state.filter;
-  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : ["Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
+  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : ["Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
   const list = filtered();
   const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio;
   const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : ""].join("");

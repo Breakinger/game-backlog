@@ -10,6 +10,7 @@ function bindGlobal() {
   $("#syncBtn").addEventListener("click", () => sync(true));
   $("#settingsBtn").addEventListener("click", () => openSettings(false));
   $("#addBtn").addEventListener("click", () => openAdd(isBooks() ? "books" : "games"));
+  $("#addForm").addEventListener("click", e => { if (e.target.closest("[data-addacc]")) { e.preventDefault(); $("#addDialog").close(); openImport(null); } });
   $("#updateBtn").addEventListener("click", installUpdate);
   $("#checkUpdates").addEventListener("click", () => checkForUpdate(true));
   $("#ambChoose").addEventListener("click", () => chooseAmbience(false));
@@ -46,6 +47,7 @@ function bindGlobal() {
   $("#copyScript").addEventListener("click", copyScript);
   $("#copyManifest").addEventListener("click", copyManifest);
   document.querySelectorAll("[data-stab]").forEach(b => b.addEventListener("click", () => showSettingsTab(b.dataset.stab)));
+  $("#logoList")?.addEventListener("click", e => { const b = e.target.closest("[data-logo]"); if (b) logoAction(b); });
   document.querySelectorAll("[data-diag]").forEach(b => b.addEventListener("click", () => {
     if (b.dataset.diag === "clear") Promise.resolve(api?.clear_diagnostics?.()).then(() => { if (!$("#diagText").hidden) copyDiagnostics(true); toast("Cleared the saved errors."); }).catch(() => {});
     else copyDiagnostics(b.dataset.diag === "show");
@@ -65,6 +67,7 @@ function bindGlobal() {
     if (e.target.closest("#reviewImports")) { $("#settings").close(); return openImport(null); }
   });
   $("#importForm").addEventListener("submit", e => submitImport(e.target, e.submitter?.value));
+  $("#importForm").addEventListener("change", e => { const b = e.target.closest?.("[data-impall]"); if (b) importAll(e.currentTarget, b.dataset.impall, b.checked); });
   $("#importForm").addEventListener("keydown", e => { const t = e.target.closest?.(".itile"); if (t && (e.key === " " || e.key === "Enter")) { e.preventDefault(); importPick(e.currentTarget, +t.dataset.i); } });
   $("#importForm").addEventListener("click", e => {
     const form = e.currentTarget;
@@ -336,7 +339,10 @@ function bindGlobal() {
     const q = e.target.closest("[data-quick]");
     if (q) { const item = findItem(panelItem.kind, panelItem.id); if (item && item.status !== q.dataset.quick) saveEdit(panelItem.kind === "book" ? "books" : "games", item, { status: q.dataset.quick }); return; }
     const o = e.target.closest("[data-open]"); if (o) return openPanel(o.dataset.kind || "game", o.dataset.open);
-    if (e.target.closest("#logRun")) return runForm();
+    const rn = e.target.closest("[data-runnew]"); if (rn) return openRunForm("plan", { kind: rn.dataset.runnew, run_for: rn.dataset.runfor || "" });
+    if (e.target.closest("[data-runlog]")) return openRunForm("log");
+    if (e.target.closest("[data-runcancel]")) { $("#runForm").innerHTML = ""; return; }
+    const ra = e.target.closest("[data-runact]"); if (ra) return runAction(ra.dataset.runrow, ra.dataset.runact);
     const gt = e.target.closest("[data-g]"); if (gt) return showGallery(+gt.dataset.g, galleryItems[+gt.dataset.g]?.video);
     const gp = e.target.closest("[data-gplay]"); if (gp) return showGallery(+gp.dataset.gplay, true);
     if (e.target.closest("[data-coverpick]")) { e.stopPropagation(); return openCoverPicker(); }
@@ -370,7 +376,7 @@ function bindGlobal() {
       else if (!ranked) toast("Nothing changed.");
       else modifyDirty(form);
     }
-    if (e.target.id === "runFormEl") submitRun(e.target, item);
+    if (e.target.id === "runFormEl") submitRunForm(e.target);
   });
   // Modify: live score, steppers, and a save bar that counts what you changed
   const modifyInput = e => {
@@ -383,6 +389,7 @@ function bindGlobal() {
   };
   panel.addEventListener("input", modifyInput);
   panel.addEventListener("change", modifyInput);
+  panel.addEventListener("change", e => { if (e.target.name === "kind" && e.target.closest("#runFormEl")) runKindChanged(e.target.form); });
   panel.addEventListener("click", e => {
     const form = e.target.closest?.("#editForm"); if (!form) return;
     const st = e.target.closest("[data-step]");
@@ -560,6 +567,18 @@ function ctxMenu(g, x, y, kind = "game") {
       <li role="menuitem" tabindex="-1" data-act="famplay">Play on Steam</li></ul>`;
     return placeCtx(m, x, y);
   }
+  if (g.rerun) {
+    // a rerun's own menu: move it along, or change it
+    const p = g.rerun, acts = { Planned: [["Playing", "Start this run"]], Playing: [["Paused", "Pause"], ["Finished", "Finished it"], ["Dropped", "Drop it"]], Paused: [["Playing", "Resume"], ["Finished", "Finished it"], ["Dropped", "Drop it"]] }[p.state] || [];
+    const m = document.createElement("div");
+    m.id = "ctx"; m.className = "ctx"; m.setAttribute("role", "menu"); m.dataset.id = g.id; m.dataset.kind = "game";
+    m.innerHTML = `<div class="ctx-head">${esc(g.name)}<small>Run ${runNumber(p)} · ${esc(runSubline(p))}</small></div><ul>
+      <li role="menuitem" tabindex="-1" data-act="open">Open</li>
+      ${state.canEdit ? acts.map(([a, l]) => `<li role="menuitem" tabindex="-1" data-act="run:${a}">${l}</li>`).join("") : ""}
+      ${state.canEdit ? `<li class="has-sub" role="menuitem" tabindex="-1"><span>Priority</span><i>›</i><ul class="sub" role="menu">${["Extreme", "High", "Medium", "Low"].map(v => `<li role="menuitemradio" tabindex="-1" aria-checked="${p.priority === v}" data-act="runprio:${v}">${v}</li>`).join("")}</ul></li>
+      <li role="menuitem" tabindex="-1" data-act="run:edit">Edit run…</li><li class="sep" role="separator"></li><li role="menuitem" tabindex="-1" data-act="run:remove" class="ctx-danger">Remove this run</li>` : ""}</ul>`;
+    return placeCtx(m, x, y);
+  }
   const edit = state.canEdit ? "" : " disabled";
   const sub = (label, key, values, current, fmt = v => v) => `<li class="has-sub" role="menuitem" tabindex="-1"><span>${label}</span><i>›</i><ul class="sub" role="menu">${values.map(v =>
     `<li role="menuitemradio" tabindex="-1" aria-checked="${(current ?? "") === v}" data-set="${key}" data-val="${esc(v)}"${edit}>${esc(fmt(v))}</li>`).join("")}</ul></li>`;
@@ -576,6 +595,7 @@ function ctxMenu(g, x, y, kind = "game") {
     ${sub("Format", "format", ["Physical", "Digital"], g.format)}
     ${sub("Type", "type", ["", "Live service", "Modded"], g.type || "", v => v || "Normal game")}
     ${state.canEdit ? `<li role="menuitem" tabindex="-1" data-act="classic" class="ctx-classic">${isClassic(g) ? "Remove All Time Classic" : "Crown as All Time Classic"}</li>` : ""}
+    ${state.canEdit && !g.family && g.status !== "Wishlist" ? `<li role="menuitem" tabindex="-1" data-act="rerun" class="ctx-rerun">↻ Line up a rerun…</li>` : ""}
     <li role="menuitem" tabindex="-1" data-act="mygoty" class="ctx-goty">${gotyOf(g)?.mine?.length ? `Your Game of ${gotyOf(g).mine.join(", ")} (change in History)` : "Crown as my Game of the Year"}</li>
     <li role="menuitem" tabindex="-1" class="ctx-rank"><span>Top 100</span><input type="number" min="1" max="${(state.ranking || []).length + 1}" value="${rk || ""}" placeholder="place" aria-label="Top 100 place"><button type="button" data-act="rank">Set</button></li>
     <li class="sep" role="separator"></li>
@@ -638,6 +658,20 @@ async function ctxAction(li) {
     toast(`${g.name}: ${k.replace("_", " ")} set to ${v || "none"}.`, "ok");
     return;
   }
+  if (act?.startsWith("run:") && g.rerun) {
+    closeCtx();
+    const a = act.slice(4);
+    if (a === "edit") { const p = g.rerun; openPanel("game", runBase(p).id); setTimeout(() => openRunForm("edit", p), 450); return; }
+    return runAction(g.rerun.row, a);
+  }
+  if (act?.startsWith("runprio:") && g.rerun) {
+    closeCtx();
+    const p = g.rerun, v = act.slice(8);
+    const r = await Promise.resolve(api?.edit("plays", p.row, p.game, { priority: v })).catch(e => ({ error: String(e) }));
+    if (!r || r.error) return toast(runError(r?.error), "err");
+    p.priority = v; rerunCache.k = ""; render();
+    return toast(`${g.name} rerun: ${v} priority.`, "ok");
+  }
   if (act === "delete") { if (!armDelete(li, g)) return; closeCtx(); return deleteItem("games", g); }
   if (act === "rank") { const v = m.querySelector(".ctx-rank input").value; closeCtx(); placeInRanking(g, v === "" ? 0 : Math.max(1, Math.round(+v))); return render(); }
   closeCtx();
@@ -645,6 +679,7 @@ async function ctxAction(li) {
   if (act === "famplay") return api?.open(`steam://run/${g.appid}`);
   if (act === "open") return openPanel("game", g.id);
   if (act === "mygoty") { if (gotyOf(g)?.mine?.length) { state.gotyHistYear = gotyOf(g).mine[0]; return go("stats"); } return crownMine(g.virtual ? state.games.find(x => x.row === g.row) || g : g); }
+  if (act === "rerun") { const base = g.rerun ? runBase(g.rerun) : g.virtual ? state.games.find(x => x.row === g.row) || g : g; openPanel("game", base.id); setTimeout(() => { openRunForm("plan"); document.querySelector("#runSec")?.scrollIntoView({ block: "start", behavior: "smooth" }); }, 450); return; }
   if (act === "classic") return setClassic(isClassic(g) ? null : (g.virtual ? state.games.find(x => x.row === g.row) || g : g));
   if (act === "cover") { panelItem = { kind: "game", id: g.id }; coverFor = null; return openCoverPicker(); }
   if (act === "refresh") { openPanel("game", g.id); return refreshGame(); }
@@ -783,27 +818,6 @@ function coverChanged(g, uri, msg) {
   try { FX.play.save(); } catch {}
   render();
   toast(msg, "ok");
-}
-function runForm() {
-  const box = $("#runForm"), g = findItem("game", panelItem.id);
-  box.innerHTML = `<form class="editform" id="runFormEl"><div class="fields">
-    <label>Platform<select name="platform">${opts("games", "platform").map(o => `<option ${o === g.platform ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
-    <label>Play on<select name="play_on"><option value=""></option>${["PC", "Steam Deck"].map(o => `<option>${o}</option>`).join("")}</select></label>
-    <label>Hours<input name="hours" type="number" step="0.1" min="0"></label>
-    <label class="wide">Notes<input name="notes" type="text"></label></div>
-    <div class="checks"><label class="check"><input type="checkbox" name="finished" checked>Finished</label><label class="check"><input type="checkbox" name="modded">Modded</label><label class="check"><input type="checkbox" name="dlc">With DLC</label><label class="check"><input type="checkbox" name="platinum">100% / Platinum</label></div>
-    <div class="row"><span class="spacer"></span><button class="primary" type="submit">Add run</button></div></form>`;
-  $("#logRun").hidden = true;
-}
-async function submitRun(form, g) {
-  const v = { game: g.name, platform: form.platform.value, finished: form.finished.checked, modded: form.modded.checked, dlc: form.dlc.checked, platinum: form.platinum.checked };
-  if (form.play_on.value) v.play_on = form.play_on.value;
-  if (form.hours.value) v.hours = +form.hours.value;
-  if (form.notes.value.trim()) v.notes = form.notes.value.trim();
-  const res = await Promise.resolve(api?.add("plays", v)).catch(e => ({ error: String(e) }));
-  if (!res || res.error) return toast(`Couldn't add the run: ${res?.error || "no connection"}`, "err");
-  toast("Run added. The sheet stamps the date.", "ok");
-  sync(true);
 }
 async function toggleBigPicture() {
   const on = await Promise.resolve(api?.toggle_big_picture()).catch(() => null);

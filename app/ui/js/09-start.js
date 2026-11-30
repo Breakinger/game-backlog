@@ -52,6 +52,7 @@ async function start() {
   if (!api) { $("#intro")?.remove(); towers(); render(); return; }
   state.settings = await api.get_settings();
   applySound(); applyScale(state.settings.scale || 1);
+  loadLogos();
   Object.assign(newsState.seen, uiGet("news_seen", {}));
   state.dlcMarks = await Promise.resolve(api.dlc_marks()).catch(() => ({})) || {};
   document.body.classList.toggle("bigpic", !!state.settings.big_picture);

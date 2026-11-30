@@ -217,6 +217,8 @@ class Api:
         feeds.REDDIT_APP["id"] = (self._vault.get("reddit") or {}).get("id")
         self._family = family.Family(self._dir, self._vault)
         self._browser = BrowserFetch()
+        import logos
+        self._logos = logos.Logos(self._dir)
         import cards
         self._cards = cards.Cards(self._dir, self._browser.get)
         accounts.IDLE = self._cards.idle_minutes   # idled time comes off the Steam hours Masterlog shows
@@ -1246,6 +1248,24 @@ class Api:
         threading.Thread(target=watch, daemon=True).start()
         return {"ok": True, "done": False}
 
+    # ----- your own platform logos for the cases' top strip (logos.py) -----
+    def logos(self):
+        import logos
+        return {"items": self._logos.all(), "spec": logos.SPEC}
+
+    def set_logo(self, platform, mode):
+        import webview
+        paths = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Images (*.svg;*.png;*.webp;*.jpg;*.jpeg)",))
+        if not paths:
+            return None
+        try:
+            return {"ok": True, "logo": self._logos.set_file(platform, mode, paths[0])}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def remove_logo(self, platform):
+        return self._logos.remove(str(platform or ""))
+
     # ----- Steam trading card idling (cards.py) -----
     def cards_view(self, looking=False):
         c = self._cards
@@ -1957,6 +1977,7 @@ class Api:
                 path = os.path.join(self._art.dir, e["file"])
                 if os.path.exists(path) and os.path.getsize(path) <= 20 * 1024 * 1024:
                     out["cover-" + hashlib.sha1(k.encode()).hexdigest()[:16] + os.path.splitext(e["file"])[1]] = {"t": int(e.get("t") or 0), "size": os.path.getsize(path), "key": k}
+        out.update(self._logos.local_files())
         return out
 
     def _files_push(self, client, local, remote):
@@ -1964,11 +1985,12 @@ class Api:
             r = remote.get(name)
             if r and r.get("t", 0) >= f["t"]:
                 continue
-            path = self._ambience_file() if name.startswith("ambience") else os.path.join(self._art.dir, self._art.index[f["key"]]["file"])
+            path = (self._ambience_file() if name.startswith("ambience") else self._logos.path_of(name) if name.startswith("logo-")
+                    else os.path.join(self._art.dir, self._art.index[f["key"]]["file"]))
             with open(path, "rb") as fh:
                 data = base64.b64encode(fh.read()).decode()
             ext = os.path.splitext(name)[1]
-            mime = AUDIO_TYPES.get(ext) or {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+            mime = AUDIO_TYPES.get(ext) or {".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}.get(ext, "image/jpeg")
             client.file_put(name, data, mime)
 
     def _files_pull(self, client, remote):
@@ -1998,6 +2020,8 @@ class Api:
                 os.utime(dest, (f["t"], f["t"]))
                 self._settings["ambience_path"] = dest
                 self._write_settings()
+            elif name.startswith("logo-") and f.get("plat"):
+                self._logos.adopt(name, f, data)
             elif f.get("key"):
                 self._art.adopt(f["key"], {"src": "custom", "data": data, "t": f.get("t")})
 

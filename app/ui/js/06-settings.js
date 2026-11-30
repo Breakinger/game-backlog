@@ -102,6 +102,7 @@ function showSettingsTab(t) {
   if (t === "accounts") renderAccounts();
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
+  if (t === "logos") paintLogos();
 }
 /* which kind of controller, so hints show the letters printed on it */
 function padFamily(id = "") {
@@ -389,9 +390,10 @@ function openImport(sources, opts = {}) {
   const wStart = owned_.length;
   $("#importForm").innerHTML = `<h2>${opts.fresh?.length ? `New on your accounts` : `Games on your accounts`}</h2>
     <p class="fine">Pick only the ones you're interested in; nothing is added until you say so. "Never" hides a game for good (you can bring it back in Settings → Accounts).</p>
-    ${owned_.length ? `<h3>You own these (${owned_.length})</h3><div class="igrid">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
-    ${wish.length ? `<h3>On your Steam wishlist (${wish.length})</h3><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
-    <div class="row sticky"><span id="impCount" class="muted">Nothing picked</span><span class="spacer"></span><button value="later" class="ghost">Not now</button><button value="add" class="primary" id="impAdd" disabled>Add picked</button></div>`;
+    <p class="fine">Only games are listed: soundtracks, artbooks, demos, servers, editors and other tools from your libraries are left out.</p>
+    ${owned_.length ? `<div class="ihead"><h3>You own these (${owned_.length})</h3><label class="iall"><input type="checkbox" data-impall="own"> Select all</label></div><div class="igrid" data-sec="own">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
+    ${wish.length ? `<div class="ihead"><h3>On your Steam wishlist (${wish.length})</h3><label class="iall"><input type="checkbox" data-impall="wish"> Select all</label></div><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid" data-sec="wish">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
+    <div class="row sticky"><label class="iall"><input type="checkbox" data-impall="all"> Select everything</label><span id="impCount" class="muted">Nothing picked</span><span class="spacer"></span><button value="later" class="ghost">Not now</button><button value="add" class="primary" id="impAdd" disabled>Add picked</button></div>`;
   const form = $("#importForm");
   form._list = all; form._picked = new Set();
   $("#importDialog").showModal();
@@ -403,13 +405,30 @@ function openImport(sources, opts = {}) {
   }), { root: form, rootMargin: "200px" });
   form.querySelectorAll(".iart").forEach(el => io.observe(el));
 }
-function importPick(form, i) {
+function importPick(form, i, on) {
   const t = form.querySelector(`.itile[data-i="${i}"]`);
-  form._picked.has(i) ? form._picked.delete(i) : form._picked.add(i);
-  t.setAttribute("aria-checked", String(form._picked.has(i)));
+  if (!t) return;
+  const want = on === undefined ? !form._picked.has(i) : on;
+  want ? form._picked.add(i) : form._picked.delete(i);
+  t.setAttribute("aria-checked", String(want));
+  if (on === undefined) { importCount(form); try { FX.play.tab(); } catch {} }
+}
+function importCount(form) {
   const n = form._picked.size;
   $("#impCount").textContent = n ? `${n} picked` : "Nothing picked";
   $("#impAdd").disabled = !n;
+  // the select-all boxes follow what's picked: ticked when all, half when some
+  form.querySelectorAll("[data-impall]").forEach(b => {
+    const tiles = [...form.querySelectorAll(b.dataset.impall === "all" ? ".itile" : `.igrid[data-sec="${b.dataset.impall}"] .itile`)];
+    const on = tiles.filter(t => t.getAttribute("aria-checked") === "true").length;
+    b.checked = !!tiles.length && on === tiles.length; b.indeterminate = on > 0 && on < tiles.length;
+  });
+}
+/* Select all / Deselect all, for one section or everything */
+function importAll(form, sec, on) {
+  const tiles = form.querySelectorAll(sec === "all" ? ".itile" : `.igrid[data-sec="${sec}"] .itile`);
+  tiles.forEach(t => importPick(form, +t.dataset.i, on));
+  importCount(form);
   try { FX.play.tab(); } catch {}
 }
 async function importHide(form, i) {
@@ -417,6 +436,7 @@ async function importHide(form, i) {
   await Promise.resolve(api?.hide_games([c.id])).catch(() => null);
   form._picked.delete(i);
   form.querySelector(`.itile[data-i="${i}"]`)?.remove();
+  importCount(form);
   state.candidates = state.candidates.filter(x => x.id !== c.id);
   state.steamWish = (state.steamWish || []).filter(x => x.id !== c.id);
   toast(`${c.name} won't be suggested again.`, "", { label: "Undo", run: () => api?.hide_games([c.id], true).then(() => pollAccounts(true)) });
@@ -463,4 +483,50 @@ function towers() {
     const half = rnd(10, 26);
     return `<i style="left:${((i / n) * 100 + rnd(0, 3.3)).toFixed(2)}%;width:${(rnd(8, 30) * depth).toFixed(1)}px;height:${(top * 100).toFixed(1)}%;--lo:${(low / top).toFixed(3)};--d:${depth.toFixed(2)};animation-duration:${half.toFixed(1)}s;animation-delay:-${rnd(0, half * 2).toFixed(1)}s"></i>`;
   }).join("");
+}
+
+/* ---------- your own platform logos on the cases' top strip (the Python side is logos.py) ---------- */
+const logoState = { items: {}, spec: null };
+async function loadLogos() {
+  const r = await Promise.resolve(api?.logos?.()).catch(() => null);
+  if (!r) return;
+  logoState.items = r.items || {}; logoState.spec = r.spec;
+  applyLogos();
+}
+// one style rule per platform, so a logo is drawn by every case without being copied into each one
+function applyLogos() {
+  let el = $("#logoStyles");
+  if (!el) { el = document.createElement("style"); el.id = "logoStyles"; document.head.appendChild(el); }
+  el.textContent = Object.entries(logoState.items).map(([p, l]) => {
+    const c = `.case.p-${p.replace(/\W+/g, "")} .band`, url = `url("${l.uri}")`;
+    return l.mode === "band"
+      ? `${c}{background:${url} center/cover no-repeat!important}${c} .wm,${c} .emblem.sw{display:none}`
+      : `${c} .wm,${c} .emblem.sw{display:none}${c}::before{content:"";flex:1 1 auto;min-width:0;height:64%;align-self:center;background:${url} left center/contain no-repeat}`;
+  }).join("\n");
+}
+function paintLogos() {
+  const sp = logoState.spec;
+  $("#logoSpec").innerHTML = sp ? `<div><b>Logo on the strip</b><span>${sp.mark.size[0]} × ${sp.mark.size[1]} px (6:1) · ${sp.mark.formats.join(" or ")}</span><small>${esc(sp.mark.note)}. Any 6:1 size works; SVG stays sharp at every size.</small></div>
+    <div><b>Whole strip</b><span>${sp.band.size[0]} × ${sp.band.size[1]} px (6:1) · ${sp.band.formats.join(", ")}</span><small>${esc(sp.band.note)}.</small></div>` : "";
+  const sample = p => caseHTML({ id: -1, name: "Sample", platform: p, status: "Library" }, { noLabel: true });
+  $("#logoList").innerHTML = Object.keys(PLAT).map(p => {
+    const l = logoState.items[p];
+    return `<div class="logorow"><div class="logoprev">${sample(p)}</div><div class="logoinfo"><b>${esc(plat(p).label)}</b><small>${esc(p)} · ${l ? (l.mode === "band" ? "your whole strip" : "your logo") : "the platform's name"}</small></div>
+      <div class="logoacts"><button type="button" class="ghost small" data-logo="mark" data-plat="${esc(p)}">Logo…</button><button type="button" class="ghost small" data-logo="band" data-plat="${esc(p)}">Whole strip…</button>${l ? `<button type="button" class="ghost small" data-logo="remove" data-plat="${esc(p)}">Remove</button>` : ""}</div></div>`;
+  }).join("");
+  // the previews show covers' strips only: no art to fetch
+  $("#logoList").querySelectorAll(".art").forEach(a => { a.innerHTML = ""; });
+}
+async function logoAction(btn) {
+  const p = btn.dataset.plat, a = btn.dataset.logo;
+  if (a === "remove") await Promise.resolve(api?.remove_logo?.(p)).catch(() => null);
+  else {
+    const r = await Promise.resolve(api?.set_logo?.(p, a)).catch(e => ({ error: String(e) }));
+    if (!r) return;   // the file dialog was closed
+    if (r.error) return toast(r.error, "err");
+    toast(`${plat(p).label}: ${a === "band" ? "your strip" : "your logo"} is on every ${p} case now.`, "ok");
+  }
+  await loadLogos();
+  paintLogos();
+  render();
 }
