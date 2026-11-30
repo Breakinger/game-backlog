@@ -144,7 +144,7 @@
   "n": 11,
   "title": "Lightweight",
   "from": 54,
-  "to": null,
+  "to": 54,
   "date": "2026-11-30",
   "highlights": [
    "Background refreshes no longer wipe what you're doing (forms, dropdowns, trailers, scroll)",
@@ -173,6 +173,21 @@
      "Quitting always ends Masterlog completely, so nothing lingers and holds its files"
     ]
    }
+  ]
+ },
+ {
+  "n": 12,
+  "title": "Achievement Unlocked",
+  "from": 57,
+  "to": null,
+  "date": "2026-11-30",
+  "highlights": [
+   "Xbox platforms: Xbox Series X|S, Xbox One, Xbox 360 and Xbox PC (the Xbox app on Windows)",
+   "Link your Xbox account: games, hours, achievements and Gamerscore, with a code at microsoft.com/link",
+   "Microsoft Store covers, prices, sale end dates and player ratings",
+   "Game Pass: wishlist games you can play with it, and games leaving it soon",
+   "Store search finds Xbox games too, with no key",
+   "Xbox Store sales on the Events banner"
   ]
  }
 ]

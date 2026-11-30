@@ -240,3 +240,29 @@ def test_reopening_right_after_closing_keeps_the_panel(page):
     assert "open" in page.evaluate("document.querySelector('#panel').className").split()
     page.evaluate("closePanel(); go('home'); 1")
     ok(page)
+
+
+def test_xbox(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(800)
+    assert "XBOX SERIES X|S" in page.locator("#view").inner_text().upper()
+    assert page.evaluate("PLAT_LEAVES.filter(l => state.games.some(l.match)).map(l => l.key)").count("xbox") == 1
+    gid = page.evaluate("state.games.find(g => g.platform === 'Xbox Series').id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_timeout(900)
+    page.evaluate("showPanelTab('ratings'); 1")
+    page.wait_for_timeout(400)
+    assert page.locator("#panel .bigdisc.disc-xbox").count()
+    page.evaluate("closePanel(); go('deals'); 1")
+    page.wait_for_selector("#view .gptag")
+    assert "On Game Pass" in page.locator("#view").inner_text()
+    # linking: a code to type at microsoft.com/link, then Masterlog picks the sign-in up on its own
+    page.evaluate("go('home'); openSettings(false, 'accounts'); 1")
+    page.wait_for_selector("[data-linkopen=xbox]")
+    page.click("[data-linkopen=xbox]")
+    page.click("[data-link=xbox]")
+    page.wait_for_selector("[data-linkform=xbox] .xbcode .code")
+    assert page.locator("[data-linkform=xbox] .xbcode .code").inner_text() == "ABCD1234"
+    page.wait_for_function("!document.querySelector('[data-linkform=xbox] .xbcode') || document.querySelector('[data-linkform=xbox] .xbcode').hidden", timeout=9000)
+    page.evaluate("$('#settings').close(); 1")
+    ok(page)

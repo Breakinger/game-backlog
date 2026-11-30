@@ -176,7 +176,8 @@ function shelves() {
     { title: "Newly updated", items: fresh, view: "library" },
     { title: "Up next", items: G.filter(g => g.status === "Library").sort(byPrio).slice(0, 24), view: "library", preset: { status: "Library" } },
     { title: "On the Steam Deck", items: G.filter(g => g.play_on === "Steam Deck" && ["Library", "Playing", "Paused"].includes(g.status)).sort(byPrio), view: "library", preset: { plats: ["deck"] } },
-    { title: "Upgrade these to PS5 or Switch 2", items: G.filter(g => g.upgrade && g.upgrade !== "No upgrade" && UPGRADE_TO[g.platform] && g.status !== "Completed" && !g.upgrade_owned && !factsOf(g).ps5_version), view: "library" },
+    (ups => ({ title: `Upgrade these to ${[...new Set(ups.map(g => UPGRADE_TO[g.platform]))].join(" or ") || "PS5 or Switch 2"}`, items: ups, view: "library" }))(G.filter(g => g.upgrade && g.upgrade !== "No upgrade" && UPGRADE_TO[g.platform] && g.status !== "Completed" && !g.upgrade_owned && !factsOf(g).ps5_version)),
+    { title: "Leaving Game Pass soon", items: G.filter(g => g.status !== "Completed" && g.status !== "Dropped" && dealState?.data?.gamepass?.[g.name]?.leaving), view: "deals" },
     { title: "Wishlist, top priority", items: G.filter(g => g.status === "Wishlist").sort(byPrio).slice(0, 24), view: "wishlist" },
     { title: "Plan to migrate", items: G.filter(migrating), view: "library", preset: { status: "Plan to migrate" } },
     { title: `Finished in ${year}`, items: G.filter(g => g.status === "Completed" && (g.completed || "").startsWith(String(year))).sort(byDone), view: "stats" },
@@ -433,7 +434,8 @@ function loadVirtualArt(root) {
 }
 
 /* ----- the same game more than once: one cover, the other copies stacked behind it ----- */
-const PLAT_RANK = ["PS5", "Switch 2", "Switch", "Steam", "PS4", "GOG", "Epic Games", "EA", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation", "PS2"];
+// physical first (see copyRank), then PS5 / Switch / Steam over the rest; Xbox consoles after PS4, the Xbox app with the PC launchers
+const PLAT_RANK = ["PS5", "Switch 2", "Switch", "Steam", "PS4", "Xbox Series", "Xbox One", "GOG", "Epic Games", "Xbox PC", "EA", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation", "PS2", "Xbox 360"];
 const VERSION_WORDS = [[/\banniversary( edition)?\b/, 3], [/\bspecial edition\b/, 3], [/\benhanced( edition)?\b/, 3], [/\bdefinitive( edition)?\b/, 2],
   [/\bremaster(ed)?\b/, 2], [/\bdirector'?s cut\b/, 2], [/\b(complete|ultimate|goty|game of the year)( edition)?\b/, 1], [/\blegacy( edition)?\b/, -3],
   [/\b(classic|original)( edition)?\b/, -2]];

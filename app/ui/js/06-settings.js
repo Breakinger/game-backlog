@@ -163,6 +163,7 @@ function openSettings(showHowTo, tab = "sheet") {
   f.money_gel.checked = st.money === "GEL";
   f.auto_names.checked = st.auto_names !== false;
   f.eshop_country.value = st.eshop_country || "DE";
+  if (f.xbox_market) f.xbox_market.value = st.xbox_market || "US";
   f.ebay_id.value = ""; f.ebay_secret.value = "";
   $("#ebayState").textContent = st.has_ebay ? "eBay is connected. Paste new keys to replace them, or type a space in both to remove." : "Optional.";
   $("#ebayState").className = st.has_ebay ? "ok" : "";
@@ -205,7 +206,7 @@ function soundSettings() {
   return { sound_on: f.sound_on.checked, ambient_volume: +f.ambient_volume.value, fx_volume: +f.fx_volume.value, intro: f.intro.checked, big_picture: f.big_picture.checked,
     smooth_scroll: f.smooth_scroll.checked, native_titlebar: f.native_titlebar.checked, pad_scroll: +f.pad_scroll.value,
     steam_cc: f.steam_cc.value, ps_locale: f.ps_locale.value, money: f.money_gel.checked ? "GEL" : "native", auto_names: f.auto_names.checked,
-    eshop_country: f.eshop_country.value, fx_level: f.fx_level.value,
+    eshop_country: f.eshop_country.value, xbox_market: f.xbox_market?.value || "US", fx_level: f.fx_level.value,
     ...(state.settings.tray_available ? { close_to_tray: f.close_to_tray.value === "1", start_with_windows: f.start_with_windows.checked } : {}) };
 }
 /* Effects: Full, Light (moving only under the pointer) or Off */
@@ -288,6 +289,9 @@ const ACCOUNTS = {
     help: `<ol><li>Get a free key at <button type="button" class="linkish" data-url="https://steamcommunity.com/dev/apikey">steamcommunity.com/dev/apikey</button> (any domain name works, e.g. <i>localhost</i>).</li><li>In Steam, set <b>Profile → Edit Profile → Privacy → Game details</b> to <b>Public</b>.</li><li>Paste the key and your profile link.</li></ol>` },
   psn: { name: "PlayStation", color: "#2E7BFF", fields: [["a", "NPSSO code", "password"]],
     help: `<ol><li>Sign in at <button type="button" class="linkish" data-url="https://www.playstation.com/">playstation.com</button> in your browser.</li><li>In the same browser, open <button type="button" class="linkish" data-url="https://ca.account.sony.com/api/v1/ssocookie">ca.account.sony.com/api/v1/ssocookie</button>.</li><li>Copy the 64-character code after <b>"npsso"</b> and paste it here. It's like a password: don't share it.</li></ol><p class="fine">This uses Sony's unofficial mobile-app access. It can stop working if Sony changes it; your account is only read.</p>` },
+  xbox: { name: "Xbox", color: "#107C10", fields: [],
+    help: `<ol><li>Press <b>Sign in with Microsoft</b>. Masterlog shows a short code.</li><li>Open <button type="button" class="linkish" data-url="https://www.microsoft.com/link">microsoft.com/link</button>, type the code and sign in with the account your Xbox profile uses.</li><li>Come back here. Masterlog links on its own once you're done.</li></ol><p class="fine">Masterlog never sees your password. It keeps a read-only token on this PC and reads your Xbox games, hours, achievements and Gamerscore. Free, no key needed. In your Xbox privacy settings, game history needs to be visible to you (it is by default).</p>
+      <div class="xbcode" hidden></div>` },
   heroic: { name: "Heroic (Epic + GOG)", color: "#9F7AEA", fields: [],
     help: `<p class="fine">Reads Heroic's library files on this PC. No password, nothing leaves your computer. Open Heroic at least once first.</p>` },
   itch: { name: "itch.io", color: "#FA5C5C", fields: [["a", "itch.io API key", "password"]],
@@ -304,7 +308,7 @@ async function renderAccounts() {
     return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${state_}<span class="spacer"></span>
       ${s.linked ? `<button type="button" class="ghost small" data-unlink="${k}">Unlink</button>` : `<button type="button" class="primary small" data-linkopen="${k}">Link</button>`}</div>
       <div class="form" data-linkform="${k}" hidden>${a.help}${a.fields.map(([n, l, t]) => `<label>${l}<input name="acct_${k}_${n}" type="${t}" autocomplete="off"></label>`).join("")}
-        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : `Link ${a.name}`}</button></div></div></div>`;
+        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
   }).join("") + familyRowHTML() + `<div class="row"><button type="button" class="ghost small" id="syncAccounts">Check accounts now</button><button type="button" class="ghost small" id="reviewImports">Review games not in Masterlog</button><button type="button" class="ghost small" id="showHidden">Hidden games</button></div>`;
 }
 function familyRowHTML() {
@@ -329,10 +333,29 @@ async function linkAccount(k) {
   const res = await Promise.resolve(api?.link_account(k, v("a"), v("b"))).catch(e => ({ error: String(e) }));
   btn.disabled = false;
   if (!res || res.error) { toast(res?.error || "Couldn't link.", "err"); btn.textContent = "Try again"; return; }
+  if (res.pending) return waitForXbox(res, btn);
   try { FX.play.notify(); } catch {}
   toast(`${ACCOUNTS[k].name} linked${res.who ? ` as ${res.who}` : ""}${res.games ? `. Found ${res.games} games` : ""}. Matching them to your list…`, "ok");
   renderAccounts();
   pollAccounts(true);
+}
+/* Xbox: you sign in on Microsoft's own page with a short code; Masterlog checks every few seconds until you're done */
+function waitForXbox(res, btn) {
+  const box = $('[data-linkform="xbox"] .xbcode');
+  if (box) { box.hidden = false; box.innerHTML = `<p>Your code</p><b class="code">${esc(res.code)}</b><button type="button" class="ghost small" data-url="${esc(res.url)}">Open microsoft.com/link</button><p class="fine">Waiting for you to sign in…</p>`; }
+  btn.textContent = "Get a new code";
+  clearTimeout(waitForXbox.t);
+  const tick = async () => {
+    const r = await Promise.resolve(api?.xbox_link_poll()).catch(e => ({ error: String(e) }));
+    if (r?.pending) { waitForXbox.t = setTimeout(tick, 5000); return; }
+    if (box) box.hidden = true;
+    if (!r || r.error) { toast(r?.error || "Couldn't link Xbox.", "err"); btn.textContent = "Try again"; return; }
+    try { FX.play.notify(); } catch {}
+    toast(`Xbox linked as ${r.who}. Matching your games to your list…`, "ok");
+    renderAccounts();
+    pollAccounts(true);
+  };
+  waitForXbox.t = setTimeout(tick, 5000);
 }
 let accountsPoll = null, importOffered = false, platSynced = new Set();
 function pollAccounts(fast) {
@@ -364,7 +387,7 @@ function offerNew(items) {
 async function autoAdd(items) {
   const res = await Promise.resolve(api?.import_games(items.map(c => ({ name: c.name, platform: c.platform, store_link: c.url })))).catch(() => null);
   if (!res?.added?.length) return;
-  const srcs = [...new Set(items.map(c => ({ steam: "Steam", psn: "PlayStation", heroic: "Heroic", itch: "itch.io" }[c.source])))];
+  const srcs = [...new Set(items.map(c => SRC_LABEL[c.source] || c.source))];
   const n = res.added.length;
   try { FX.play.notify(); } catch {}
   toast(n === 1 ? `New arrival! ${res.added[0]} just landed in your library from ${srcs.join(" and ")}.`
@@ -388,7 +411,7 @@ async function syncTrophies() {
   if (todo.length) { render(); toast(todo.length === 1 ? `${todo[0].name}: every achievement unlocked. Badge earned!` : `${todo.length} games just earned their 100% badge.`, "party"); }
 }
 /* ---------- games on your accounts: pick the ones you care about, by cover ---------- */
-const SRC_LABEL = { steam: "Steam", psn: "PlayStation", heroic: "Heroic", itch: "itch.io" };
+const SRC_LABEL = { steam: "Steam", psn: "PlayStation", xbox: "Xbox", heroic: "Heroic", itch: "itch.io" };
 function openImport(sources, opts = {}) {
   const fresh = new Set((opts.fresh || []).map(c => c.id));
   const owned_ = state.candidates.filter(c => !sources || sources.includes(c.source));

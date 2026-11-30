@@ -601,7 +601,7 @@ function ctxMenu(g, x, y, kind = "game") {
     <li role="menuitem" tabindex="-1" data-act="open">Open</li>
     ${sub("Status", "status", opts("status", ["Library", "Playing", "Paused", "Wishlist", "Completed", "Dropped"]), g.status)}
     ${sub("Priority", "priority", [...opts("priority", ["Extreme", "High", "Medium", "Low"]), ""], g.priority, v => v || "No priority")}
-    ${sub("Platform", "platform", opts("platform", Object.keys(PLAT)), g.platform, v => plat(v).label)}
+    ${sub("Platform", "platform", [...new Set([...opts("platform", Object.keys(PLAT)), ...XBOX_PLATS])], g.platform, v => plat(v).label)}
     ${sub("Format", "format", ["Physical", "Digital"], g.format)}
     ${sub("Type", "type", ["", "Live service", "Modded"], g.type || "", v => v || "Normal game")}
     ${state.canEdit ? `<li role="menuitem" tabindex="-1" data-act="classic" class="ctx-classic">${isClassic(g) ? "Remove All Time Classic" : "Crown as All Time Classic"}</li>` : ""}

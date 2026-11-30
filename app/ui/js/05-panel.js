@@ -221,13 +221,14 @@ async function batchAction(li) {
 
 /* the disc or game card inside the case, after the real thing on each system (no logos, just the look) */
 function discKind(platform) {
-  return { PS2: "ps2", PS4: "ps4", PS5: "ps5" }[platform] || "pc";
+  return { PS2: "ps2", PS4: "ps4", PS5: "ps5", "Xbox Series": "xbox", "Xbox One": "xbox", "Xbox 360": "x360" }[platform] || "pc";
 }
 function discHTML(item, cached) {
   const k = discKind(item.platform);
   const img = cached ? `<img alt="" decoding="async" src="${cached}">` : `<div class="dfall">${esc(item.name)}</div>`;
-  const band = k === "ps4" ? `<div class="dband"><b>PS4</b></div>` : k === "ps5" ? `<div class="dband"><b>PS5</b></div>` : "";
-  const arc = { ps2: "PlayStation 2 · DVD-ROM", ps4: "", ps5: "", pc: "PC DVD-ROM · " + (item.developer || "Windows") }[k];
+  const band = k === "ps4" ? `<div class="dband"><b>PS4</b></div>` : k === "ps5" ? `<div class="dband"><b>PS5</b></div>`
+    : k === "xbox" ? `<div class="dband"><b>${item.platform === "Xbox One" ? "XBOX ONE" : "XBOX SERIES X"}</b></div>` : k === "x360" ? `<div class="dband"><b>XBOX 360</b></div>` : "";
+  const arc = { ps2: "PlayStation 2 · DVD-ROM", ps4: "", ps5: "", xbox: "", x360: "", pc: "PC DVD-ROM · " + (item.developer || "Windows") }[k];
   const id = "arc" + item.id;
   return `<div class="bigdisc disc-${k}">
     <div class="dlabel">${img}${band}</div>
@@ -332,7 +333,7 @@ function showPanelTab(tab) {
     if (!item.family) Promise.resolve(api?.game_links?.({ name: item.name })).then(r => { const box = $("#ovFamily"), html = relatedHTML(r, item); if (box && still()) { box.innerHTML = html; box.hidden = !html; } }).catch(() => { const box = $("#ovFamily"); if (box) box.hidden = true; });
     Promise.resolve(api?.awards(item)).then(r => { const box = $("#ovAwards"), html = awardsHTML(r); if (box && still() && html) { box.innerHTML = `<h3>Awards</h3>${html}`; box.hidden = false; } }).catch(() => {});
     Promise.resolve(api?.release_info?.({ name: item.name, release: item.release || "" })).then(r => { const box = $("#ovRelease"); if (box && still() && r?.date) { box.innerHTML = releaseHTML(item, r); box.hidden = false; } }).catch(() => {});
-    getRatings(item).then(r => { const box = $("#ovScores"); if (box && still()) box.innerHTML = r && (r.metacritic || r.steam || r.playstation) ? `${miniScoresHTML(r)}<button class="linkish" data-ptab="ratings">View more</button>` : `<span class="muted">No ratings found.</span>`; });
+    getRatings(item).then(r => { const box = $("#ovScores"); if (box && still()) box.innerHTML = r && (r.metacritic || r.steam || r.playstation || r.xbox) ? `${miniScoresHTML(r)}<button class="linkish" data-ptab="ratings">View more</button>` : `<span class="muted">No ratings found.</span>`; });
   }
   if (tab === "ratings") { body.innerHTML = loading("Fetching scores…"); getRatings(item).then(r => { if (still()) body.innerHTML = ratingsHTML(item, r); }); }
   if (tab === "dlc") { body.innerHTML = loading("Looking for DLC…"); Promise.resolve(api?.dlcs(item)).then(d => { if (still()) body.innerHTML = dlcHTML(item, d || []); }); }
@@ -378,9 +379,9 @@ function gameOverviewHTML(g) {
   if (g.publisher) kv.push(["Publisher", g.publisher]);
   if (upgradeLabel(g)) kv.push(["Upgrade", upgradeLabel(g)]);
   const fa = factsOf(g);
-  if (fa.minutes) kv.push([`Played (${(fa.sources || []).map(s => ({ steam: "Steam", psn: "PlayStation", heroic: "Heroic", itch: "itch.io" }[s])).join(", ")})`, `${Math.round(fa.minutes / 6) / 10} h${fa.last_played ? ` · last ${typeof fa.last_played === "number" ? ago(fa.last_played) : ago(String(fa.last_played).slice(0, 10))}` : ""}`]);
+  if (fa.minutes) kv.push([`Played (${(fa.sources || []).map(s => SRC_LABEL[s] || s).join(", ")})`, `${Math.round(fa.minutes / 6) / 10} h${fa.last_played ? ` · last ${typeof fa.last_played === "number" ? ago(fa.last_played) : ago(String(fa.last_played).slice(0, 10))}` : ""}`]);
   if (fa.idle_minutes) kv.push(["Idled for cards", `${Math.round(fa.idle_minutes / 6) / 10} h, not counted as played`]);
-  if (fa.achievements) kv.push(["Achievements", `${fa.achievements.done} / ${fa.achievements.total}`]);
+  if (fa.achievements) kv.push(["Achievements", `${fa.achievements.done} / ${fa.achievements.total}${fa.achievements.gamerscore_total ? ` · ${fa.achievements.gamerscore} / ${fa.achievements.gamerscore_total} Gamerscore` : ""}`]);
   if (fa.trophies) kv.push(["Trophies", `${fa.trophies.progress}%${fa.trophies.platinum ? " · Platinum earned" : ""}`]);
   if (g.migrate_to) kv.push(["Migrate to", g.migrate_to]);
   const flags = [["DLC owned", g.dlc_owned], ["DLC done", g.dlc_done], ["100% / Platinum", g.platinum], ["Modded", g.modded]];
@@ -440,7 +441,7 @@ function showGallery(i, play) {
     : `<img alt="" decoding="async" src="${esc(it.full || it.thumb)}">`;
 }
 function ratingsHTML(g, r) {
-  if (!r || (!r.metacritic && !r.steam && !r.playstation)) return `<p class="muted">No ratings found for this game. Metacritic and the stores may list it under a different name.</p>`;
+  if (!r || (!r.metacritic && !r.steam && !r.playstation && !r.xbox)) return `<p class="muted">No ratings found for this game. Metacritic and the stores may list it under a different name.</p>`;
   const mc = r.metacritic || {};
   const big = (label, val, cls, sub, url) => `<a class="scorebox ${cls}" ${url ? `data-url="${esc(url)}"` : ""}><b>${val ?? "–"}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</a>`;
   const top = [];
@@ -451,11 +452,12 @@ function ratingsHTML(g, r) {
   if (mc.user != null) more.push(big("Metacritic users", (+mc.user).toFixed(1), `mc user ${userClass(mc.user)}`, mc.user_count ? `${mc.user_count.toLocaleString()} ratings` : "", mc.url ? mc.url + "user-reviews/" : null));
   if (r.steam) more.push(big("Steam reviews", `${r.steam.percent}%`, "steamr", `${esc(r.steam.label)} · ${r.steam.count.toLocaleString()}`, r.steam.url));
   if (r.playstation) more.push(big("PlayStation Store", `${r.playstation.stars.toFixed(2)}★`, "psr", r.playstation.count ? `${r.playstation.count.toLocaleString()} ratings` : "", r.playstation.url));
+  if (r.xbox) more.push(big("Microsoft Store", `${r.xbox.stars.toFixed(1)}★`, "xbr", r.xbox.count ? `${r.xbox.count.toLocaleString()} ratings` : "", r.xbox.url));
   const others = r.other_platforms || [];
   return `<div class="scorerow">${top.join("")}</div>
     ${more.length ? `<details class="more" open><summary>View more</summary><div class="scorerow">${more.join("")}</div></details>` : ""}
     ${others.length ? `<details class="more"><summary>Other platform scores</summary><ul class="plist">${others.map(p => `<li><span>${esc(p.name)}</span><b class="mc ${mcClass(p.score)}">${p.score}</b></li>`).join("")}</ul></details>` : ""}
-    <p class="fine">Scores from ${[mc.url && "Metacritic", r.steam && "Steam", r.playstation && "the PlayStation Store"].filter(Boolean).join(", ")}. Nintendo's eShop doesn't publish player ratings, so Switch games show Metacritic's Switch score instead.</p>`;
+    <p class="fine">Scores from ${[mc.url && "Metacritic", r.steam && "Steam", r.playstation && "the PlayStation Store", r.xbox && "the Microsoft Store"].filter(Boolean).join(", ")}. Nintendo's eShop doesn't publish player ratings, so Switch games show Metacritic's Switch score instead.</p>`;
 }
 function dlcAppid(d) { const m = /\/app\/(\d+)/.exec(d.url || ""); return m ? +m[1] : null; }
 function dlcHTML(g, list) {
@@ -710,7 +712,9 @@ function walkSections() {
   const item = g => ({ g, p: plat(g.platform), tier: isClassic(g) ? "classic" : rankTier(rankOf(g)) });
   const own = G.filter(g => g.status !== "Wishlist"), taken = new Set(), shelves = [];
   // PS5 and PS4 games share a shelf: they run on the same console
-  const order = [["PlayStation", ["PS5", "PS4"], "PS5"], ["Switch 2", ["Switch 2"], "Switch 2"], ["Switch", ["Switch"], "Switch"], ["Steam", ["Steam"], "Steam"], ["PS2", ["PS2"], "PS2"]];
+  // so do Xbox Series and Xbox One games
+  const order = [["PlayStation", ["PS5", "PS4"], "PS5"], ["Switch 2", ["Switch 2"], "Switch 2"], ["Switch", ["Switch"], "Switch"], ["Steam", ["Steam"], "Steam"],
+    ["Xbox", ["Xbox Series", "Xbox One"], "Xbox Series"], ["Xbox PC", ["Xbox PC"], "Xbox PC"], ["PS2", ["PS2"], "PS2"], ["Xbox 360", ["Xbox 360"], "Xbox 360"]];
   for (const [title, keys, look] of order) {
     const items = own.filter(g => keys.includes(ALIAS[g.platform] || g.platform)).sort(byName);
     items.forEach(g => taken.add(g));

@@ -196,6 +196,18 @@ main::-webkit-scrollbar-thumb, .shelf-row::-webkit-scrollbar-thumb { background:
     radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .9) 7.5% 13%, rgba(60, 70, 110, .9) 13.5% 14.5%, transparent 15%),
     conic-gradient(from 40deg, #1B2160, #3B2C8F, #182A7A, #4B3BA8, #14205A, #2E3FA0, #1B2160);
 }
+.case .media.xbox .disc-face {   /* Xbox discs: a green label ring around the hub */
+  background:
+    radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .95) 7.5% 13%, rgba(120, 130, 150, .9) 13.5% 14.5%, transparent 15%),
+    radial-gradient(circle, transparent 0 30%, #107C10 30.5% 47%, transparent 47.5%),
+    conic-gradient(from 20deg, #D9DED9, #A9C9A9, #E6EFE0, #B9DDB9, #D9DED9, #EDF2D8, #A9C9A9, #D9DED9);
+}
+.case .media.x360 .disc-face {
+  background:
+    radial-gradient(circle, transparent 0 7%, rgba(235, 240, 246, .95) 7.5% 13%, rgba(120, 130, 150, .9) 13.5% 14.5%, transparent 15%),
+    radial-gradient(circle, transparent 0 30%, #7CBF2E 30.5% 47%, transparent 47.5%),
+    conic-gradient(from 20deg, #E4E7E4, #C4D8A8, #EEF3E6, #CFE3B4, #E4E7E4);
+}
 .case .media.card { top: 9%; right: 8%; width: 46%; aspect-ratio: 21 / 31; }
 .case .card-face { width: 100%; height: 100%; border-radius: 6px 6px 4px 4px; background: linear-gradient(180deg, #F4F4F4 0 18%, var(--accent) 18% 100%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 8px 18px rgba(0,0,0,.5); display: grid; place-items: end center; padding-bottom: 12%; }
 .case .card-face span { color: #fff; font-size: calc(var(--case-w) * .06); font-weight: 700; letter-spacing: .04em; }
@@ -450,9 +462,9 @@ select.pick { padding: 8px 12px; border-radius: 999px; background: rgba(6, 12, 3
 .scorebox b { font-size: 30px; font-weight: 700; line-height: 1; }
 .scorebox span { font-size: 13px; color: var(--silver); }
 .scorebox small { font-size: 12px; color: var(--muted); }
-.scorebox.mc, .scorebox.steamr, .scorebox.psr, .scorebox.mc.user { display: grid; place-items: start; height: auto; min-width: 128px; padding: 14px 16px; border-radius: 10px; background: rgba(255,255,255,.05); color: inherit; font-size: inherit; font-weight: inherit; }
+.scorebox.mc, .scorebox.steamr, .scorebox.psr, .scorebox.xbr, .scorebox.mc.user { display: grid; place-items: start; height: auto; min-width: 128px; padding: 14px 16px; border-radius: 10px; background: rgba(255,255,255,.05); color: inherit; font-size: inherit; font-weight: inherit; }
 .scorebox.mc.good b { color: #69DB7C; } .scorebox.mc.mixed b { color: #FFD43B; } .scorebox.mc.bad b { color: #FF8787; }
-.scorebox.steamr b { color: #66C0F4; } .scorebox.psr b { color: #74B3FF; }
+.scorebox.steamr b { color: #66C0F4; } .scorebox.psr b { color: #74B3FF; } .scorebox.xbr b { color: #7CE27C; }
 details.more { margin: 6px 0 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 details.more summary { cursor: pointer; color: #7FB2FF; margin-bottom: 10px; }
 .plist { list-style: none; margin: 0; padding: 0; }
@@ -1733,6 +1745,10 @@ button.wbadge { cursor: pointer; }
 .disc-ps4 .dband b { color: #fff; font-style: italic; }
 .disc-ps5 .dband { background: #F6F7F9; box-shadow: 0 1px 0 rgba(0,0,0,.15); }
 .disc-ps5 .dband b { color: #0B0B0B; }
+.disc-xbox .dband { background: linear-gradient(180deg, #1E9A1E, #0E6B0E); box-shadow: 0 1px 0 rgba(255,255,255,.3); }
+.disc-xbox .dband b { color: #fff; }
+.disc-x360 .dband { background: linear-gradient(180deg, #A8D65A, #5E9C1E); }
+.disc-x360 .dband b { color: #0E2A04; }
 .disc-ps2 { background: conic-gradient(from 40deg, #1B2160, #3B2C8F, #182A7A, #4B3BA8, #14205A, #2E3FA0, #1B2160); }
 .disc-ps2 .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 80%, rgba(0,0,0,.88) 81% 100%); }
 .disc-pc .dlabel::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 0 82%, rgba(235,238,244,.86) 83% 100%); }
@@ -2411,3 +2427,11 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .wave .hotfix.now { background: rgba(201, 182, 255, .1); border-left-color: #C9B6FF; }
 .wave .hotfix b { color: #FFD46B; font-size: 13px; margin-right: 8px; } .wave .hotfix small { color: var(--muted); }
 .wave .hotfix ul { margin: 6px 0 0; }
+
+/* Xbox sign-in code (Settings → Linked accounts) */
+.xbcode { margin: 10px 0; padding: 12px 14px; border-radius: 10px; background: rgba(16, 124, 16, .14); border: 1px solid rgba(82, 176, 67, .4); display: grid; gap: 6px; justify-items: start; }
+.xbcode p { margin: 0; }
+.xbcode .code { font-size: 1.6em; letter-spacing: .18em; font-variant-numeric: tabular-nums; color: #9BE15D; user-select: all; }
+/* Game Pass on a deal card */
+.gptag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 999px; background: rgba(16, 124, 16, .22); color: #9BE15D; font-size: .82em; }
+.gptag.leaving { background: rgba(255, 181, 71, .18); color: #FFC97A; }

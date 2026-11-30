@@ -388,18 +388,21 @@ function applyScale(v, save) {
   if (save) { clearTimeout(applyScale.t); applyScale.t = setTimeout(() => api?.set_pref("scale", v), 400); }
 }
 const modeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${state.mode === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${state.mode === "list"}" data-v="list" title="List">☰ List</button></div>`;
-/* where you play: PC (Steam, Heroic, Exiled, itch.io), Consoles, Handhelds; pick as many as you like */
+/* where you play: PC (Steam, Heroic, Exiled, itch.io, Xbox PC), Consoles, Handhelds; pick as many as you like */
 const PLAT_TREE = [
   { group: "PC", items: [
     { key: "steam", label: "Steam", c: "#66C0F4", match: g => g.platform === "Steam" },
     { sub: "Heroic", c: "#9F7AEA", items: [{ key: "epic", label: "Epic", match: g => g.platform === "Epic Games" }, { key: "gog", label: "GOG", match: g => g.platform === "GOG" }] },
     { sub: "Exiled", c: "#FF6B6B", items: [{ key: "ea", label: "EA", match: g => g.platform === "EA" || g.platform === "EA App" }, { key: "ubisoft", label: "Ubisoft", match: g => g.platform === "Ubisoft Connect" }] },
     { key: "itch", label: "itch.io", c: "#FA5C5C", match: g => g.platform === "itch.io" },
+    { key: "xboxpc", label: "Xbox PC", c: "#52B043", match: g => g.platform === "Xbox PC" },
     { key: "pcother", label: "Other PC", c: "#ADB5BD", match: g => g.platform === "PC (Other)" || g.platform === "Emulation" },
   ] },
   { group: "Consoles", items: [
     { key: "ps5", label: "PlayStation 5", c: "#3D8BFF", match: g => g.platform === "PS5" || g.platform === "PS4" },
     { key: "ps2", label: "PlayStation 2", c: "#C9D1DC", match: g => g.platform === "PS2" },
+    { key: "xbox", label: "Xbox Series X|S", c: "#52B043", match: g => g.platform === "Xbox Series" || g.platform === "Xbox One" },
+    { key: "x360", label: "Xbox 360", c: "#9BD14A", match: g => g.platform === "Xbox 360" },
   ] },
   { group: "Handhelds", items: [
     { key: "switch", label: "Nintendo Switch 2", c: "#FF3B4A", match: g => g.platform === "Switch 2" || g.platform === "Switch" },
@@ -546,6 +549,8 @@ function yearsHTML() {
     ["PlayStation 5", "#2E7BFF", g => g.platform === "PS5" || g.platform === "PS4"],
     ["Nintendo Switch 2", "#E60012", g => g.platform === "Switch 2" || g.platform === "Switch"],
     ["PlayStation 2", "#B8B8B8", g => g.platform === "PS2"],
+    ["Xbox Series X|S", "#107C10", g => g.platform === "Xbox Series" || g.platform === "Xbox One"],
+    ["Xbox 360", "#7CBF2E", g => g.platform === "Xbox 360"],
   ].map(([d, c, fn]) => [d, c, rest.filter(fn).length]);
   const dmax = Math.max(1, ...dev.map(x => x[2]));
   return `<div class="years">

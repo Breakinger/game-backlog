@@ -1,6 +1,7 @@
 """Find a game in the stores and put it on your wishlist without typing its details.
 
-Steam's public store search (no key) finds PC games, including ones only announced ("Coming soon"). IGDB, when
+Steam's public store search (no key) finds PC games, including ones only announced ("Coming soon"). The Microsoft
+Store's search (no key either) finds Xbox games and the Xbox app's PC games, with their systems. IGDB, when
 you've added its free key, covers PlayStation, Nintendo and every other platform, announced games included.
 Nothing here is stored except what you choose to add to your sheet."""
 import json
@@ -12,7 +13,9 @@ import urllib.request
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
 # IGDB platform names and abbreviations → the platforms Masterlog knows (the rest still show, for information)
 PLATFORM_MAP = [(r"playstation 5|\bps5\b", "PS5"), (r"playstation 4|\bps4\b", "PS4"), (r"playstation 2|\bps2\b", "PS2"),
-                (r"switch 2", "Switch 2"), (r"nintendo switch|\bswitch\b", "Switch"), (r"\bpc\b|windows|\bwin\b", "Steam")]
+                (r"switch 2", "Switch 2"), (r"nintendo switch|\bswitch\b", "Switch"),
+                (r"xbox series", "Xbox Series"), (r"xbox one|\bxone\b", "Xbox One"), (r"xbox 360|\bx360\b", "Xbox 360"),
+                (r"\bpc\b|windows|\bwin\b", "Steam")]
 # IGDB kinds that aren't a game you'd buy on its own: DLC, expansion, bundle, mod, episode, season, fork, pack, update
 IGDB_SKIP = {1, 2, 3, 5, 6, 7, 12, 13, 14}
 
@@ -96,6 +99,8 @@ def merge(steam_rows, igdb_rows):
                 e["release"], e["coming"] = r["release"], r.get("coming")
             if r["source"] not in e["sources"]:
                 e["sources"].append(r["source"])
+            if r.get("xbox_id") and not e.get("xbox_id"):
+                e["xbox_id"] = r["xbox_id"]
             continue
         e = dict(r, sources=[r["source"]])
         index[k] = e
@@ -103,7 +108,12 @@ def merge(steam_rows, igdb_rows):
     return out[:16]
 
 
-def search(q, igdb_client=None):
+def msstore(q, market="US"):
+    import xbox
+    return xbox.store_search(q, market)
+
+
+def search(q, igdb_client=None, xbox_market="US"):
     q = (q or "").strip()[:80]
     if len(q) < 2:
         return {"items": []}
@@ -116,4 +126,9 @@ def search(q, igdb_client=None):
         i_rows = igdb(igdb_client, q)
     except Exception as e:
         errors.append(f"IGDB: {str(e)[:80]}")
-    return {"items": merge(s_rows, i_rows), "igdb": bool(igdb_client and igdb_client.configured()), "errors": errors}
+    x_rows = []
+    try:
+        x_rows = msstore(q, xbox_market)
+    except Exception as e:
+        errors.append(f"Microsoft Store: {str(e)[:80]}")
+    return {"items": merge(s_rows + x_rows, i_rows), "igdb": bool(igdb_client and igdb_client.configured()), "errors": errors}

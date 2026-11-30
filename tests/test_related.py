@@ -35,7 +35,8 @@ def test_bad_ids_never_reach_a_query():
 
 def test_store_platforms_and_merge():
     assert storesearch.map_platform("PlayStation 5") == "PS5" and storesearch.map_platform("Nintendo Switch 2") == "Switch 2"
-    assert storesearch.map_platform("PC (Microsoft Windows)") == "Steam" and storesearch.map_platform("Xbox Series X|S") == ""
+    assert storesearch.map_platform("PC (Microsoft Windows)") == "Steam" and storesearch.map_platform("Xbox Series X|S") == "Xbox Series"
+    assert storesearch.map_platform("Xbox One") == "Xbox One" and storesearch.map_platform("Xbox 360") == "Xbox 360"
     m = storesearch.merge([{"name": "Hades II", "source": "Steam", "platforms": ["Steam"], "release": "", "coming": True}],
                           [{"name": "Hades II", "source": "IGDB", "platforms": ["Switch", "Steam"], "release": "2025-09-25", "coming": False}])
     assert len(m) == 1 and m[0]["platforms"] == ["Steam", "Switch"] and m[0]["sources"] == ["Steam", "IGDB"] and m[0]["release"] == "2025-09-25"

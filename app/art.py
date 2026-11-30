@@ -82,12 +82,13 @@ APPID_VERSION = 2  # raising this re-downloads every cover you didn't pick yours
 PC_PLATFORMS = {"Steam", "GOG", "Epic Games", "EA", "EA App", "Ubisoft Connect", "PC (Other)", "itch.io", "Emulation", ""}
 PS_PLATFORMS = {"PS5", "PS4", "PS2"}
 NINTENDO = {"Switch 2", "Switch"}
+XBOX = {"Xbox Series", "Xbox One", "Xbox 360", "Xbox PC"}   # same values as xbox.PLATFORMS
 USER_CHOSEN = ("custom", "picked")
 
 
 def plat_group(p):
     """Covers differ between PlayStation, Nintendo and PC boxes, not between PC launchers."""
-    return "ps" if p in PS_PLATFORMS else "nin" if p in NINTENDO else "pc"
+    return "ps" if p in PS_PLATFORMS else "nin" if p in NINTENDO else "xbox" if p in XBOX else "pc"
 STEAM_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/"
 
 
@@ -399,6 +400,18 @@ class Art:
                 break
         return out
 
+    def xbox_cover_urls(self, name, product_id=None):
+        """The Microsoft Store's own portrait poster (2:3) for the game, then its square box art."""
+        import xbox
+        p = None
+        if product_id:
+            got = xbox.products([product_id])
+            p = got[0] if got else None
+        p = p or xbox.find(name)
+        if not p:
+            return []
+        return [u + "?w=720" for u in (p.get("poster"), p.get("boxart")) if u]
+
     def _official(self, name, platform, hints):
         """The first source with a proper portrait cover wins. Box scans (console banner on top, 3:4) and wide art
         are kept only as a last resort, closest shape first."""
@@ -427,7 +440,7 @@ class Art:
 
     def _official_all(self, name, platform, hints):
         """Official art for the platform you own it on. Returns (image bytes, source) or (None, None)."""
-        appid = hints.get("appid") or (self.steam_appid(name) if platform in PC_PLATFORMS or platform in PS_PLATFORMS | NINTENDO else None)
+        appid = hints.get("appid") or (self.steam_appid(name) if platform in PC_PLATFORMS or platform in PS_PLATFORMS | NINTENDO | XBOX else None)
         order = []
         if platform in PS_PLATFORMS:
             if hints.get("ps_art"):
@@ -436,6 +449,11 @@ class Art:
                 order.append(("psstore", lambda: self.ps_cover_urls(name, platform)))
             order.append(("igdb", lambda: [self.igdb_cover_url(name)]))
         elif platform in NINTENDO:
+            order.append(("igdb", lambda: [self.igdb_cover_url(name)]))
+        elif platform in XBOX:
+            order.append(("msstore", lambda: self.xbox_cover_urls(name, hints.get("xbox_id"))))
+            if hints.get("xbox_art"):
+                order.append(("xbox", lambda: [hints["xbox_art"]]))
             order.append(("igdb", lambda: [self.igdb_cover_url(name)]))
         else:
             if appid:
@@ -489,6 +507,14 @@ class Art:
                     add(u, "PlayStation Store", "official")
             except Exception:
                 pass
+        if platform in XBOX or not platform:
+            try:
+                for u in self.xbox_cover_urls(q, None if query else hints.get("xbox_id"))[:2]:
+                    add(u, "Microsoft Store", "official")
+            except Exception:
+                pass
+            if hints.get("xbox_art") and not query:
+                add(hints["xbox_art"], "Xbox", "your library")
         try:
             add(self.igdb_cover_url(q), "IGDB", "box art")
         except Exception:
@@ -863,7 +889,7 @@ class Art:
 OWNED = {"Library", "Playing", "Paused", "Completed", "Dropped"}
 
 
-def links_for(game, appid=None, heroic=None):
+def links_for(game, appid=None, heroic=None, xbox_id=None, gamepass=None):
     """Buttons for the detail panel: the platform's library first if you own it, otherwise its store."""
     name = game.get("name", "")
     q = urllib.parse.quote(name)
@@ -911,6 +937,15 @@ def links_for(game, appid=None, heroic=None):
         add("EA store page", f"https://www.ea.com/search?q={q}", not owned)
     elif plat == "itch.io":
         add("Open on itch.io", game.get("store_link") or f"https://itch.io/search?q={q}", True)
+    elif plat in XBOX:
+        store = f"https://www.xbox.com/en-US/games/store/x/{xbox_id}" if xbox_id else f"https://www.xbox.com/en-US/search/results/games?q={q}"
+        if owned and plat == "Xbox PC":
+            add("Play in the Xbox app", f"msxbox://game/?productId={xbox_id}" if xbox_id else "msxbox://", True)
+        add("Xbox store page", store, not (owned and plat == "Xbox PC"))
+    if gamepass:
+        where = " and ".join(x for x, k in (("console", "console"), ("PC", "pc")) if gamepass.get(k))
+        add(f"On Game Pass{f' ({where})' if where else ''}{', leaving soon' if gamepass.get('leaving') else ''}",
+            f"https://www.xbox.com/en-US/games/store/x/{gamepass['id']}" if gamepass.get("id") else "https://www.xbox.com/en-US/xbox-game-pass/games")
     if game.get("store_link"):
         for o in out:
             o["primary"] = False
