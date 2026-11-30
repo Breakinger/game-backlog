@@ -277,6 +277,7 @@ function openPanel(kind, id, tab = "overview") {
         <div class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button data-ptab="${k}" aria-selected="${k === tab}">${l}</button>`).join("")}</div>
         <div class="pbody" id="pbody"></div></div>`;
     activateArt(panel);
+    clearTimeout(closePanel.t);
     panel.classList.remove("opened");
     panel.classList.add("open"); panel.setAttribute("aria-hidden", "false");
     setTimeout(() => panel.classList.add("opened"), 90);
@@ -770,7 +771,9 @@ function closePanel() {
   try { FX.duck(false); } catch {}
   try { FX.play.back(); } catch {}
   panel.classList.remove("opened");
-  setTimeout(() => { panel.classList.remove("open"); panel.setAttribute("aria-hidden", "true"); }, 260);
+  // hidden once the slide-out ends, unless a game was opened again meanwhile (openPanel cancels this)
+  clearTimeout(closePanel.t);
+  closePanel.t = setTimeout(() => { panel.classList.remove("open"); panel.setAttribute("aria-hidden", "true"); }, 260);
   $("#scrim").hidden = true;
   panelItem = null;
   if (Walk.active) setTimeout(() => Walk.resume(), 120);

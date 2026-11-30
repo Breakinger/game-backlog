@@ -73,7 +73,7 @@ async function checkForUpdate(manual) {
   updateInfo = r;
   const btn = $("#updateBtn");
   // "Masterlog 1.0.54 · Wave 11: Lightweight" → the wave's name on the button
-  const wave = (r?.title || "").split("·")[1]?.trim() || "";
+  const wave = (r?.title || "").split("·").slice(1).join("·").trim();   // "Wave 11: Lightweight · Hotfix 1"
   if (r?.available) { btn.hidden = false; btn.textContent = `Update to ${r.latest}${wave ? ` · ${wave.replace(/^Wave \d+: /, "")}` : ""}`; btn.title = r.title || ""; }
   else btn.hidden = true;
   $("#versionText").textContent = `Version ${state.settings.version || "dev"}${r?.latest && !r.available ? " · you're up to date" : r?.available ? ` · ${r.latest} is available` : ""}`;
@@ -554,5 +554,7 @@ async function paintWaves() {
   box.dataset.done = "1";
   box.innerHTML = r.waves.map((w, i) => `<details class="wave ${w.current ? "now" : ""}" ${i === 0 ? "open" : ""}>
     <summary><span class="wn">Wave ${w.n}</span><b>${esc(w.title)}</b><small>${esc(w.versions)} · ${esc(fmtDate(w.date))}</small>${w.current ? `<i>You're here</i>` : ""}</summary>
-    <ul>${(w.highlights || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul></details>`).join("");
+    <ul>${(w.highlights || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul>
+    ${(w.hotfixes || []).slice().reverse().map(h => `<div class="hotfix ${h.current ? "now" : ""}"><b>Hotfix ${h.n}</b><small>${esc(h.v)} · ${esc(fmtDate(h.date))}${h.current ? " · you're here" : ""}</small>
+      <ul>${(h.notes || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</details>`).join("");
 }

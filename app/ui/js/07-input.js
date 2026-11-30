@@ -337,6 +337,7 @@ function bindGlobal() {
     if (rn) { rn.disabled = true; return api?.apply_rename(rn.dataset.rename).then(r => { toast(r?.error || "Renamed.", r?.error ? "err" : "ok"); dealState.data && delete dealState.data.renames[rn.dataset.rename]; sync(true); }); }
     const sp = e.target.closest(".nitem.spoiler"); if (sp) { setTimeout(() => sp.classList.remove("spoiler"), 0); }
   });
+  panel.addEventListener("scroll", () => { if (panel.scrollTop || panel.scrollLeft) panel.scrollTop = panel.scrollLeft = 0; });
   panel.addEventListener("click", e => {
     const rl = e.target.closest("[data-rel]"); if (rl) return showRelated(rl.dataset.rel, rl.dataset.qid, rl.dataset.label);
     if (e.target.closest(".close")) return closePanel();

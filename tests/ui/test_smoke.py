@@ -212,3 +212,31 @@ def test_background_refresh_keeps_an_open_form(page):
     assert page.locator("#runFormEl").count() == 1                 # still there, nothing redrew under it
     page.evaluate("setBackground(true); setBackground(false); closePanel(); go('home'); 1")
     ok(page)
+
+
+def test_picking_a_run_type_keeps_the_panel_in_place(page):
+    """Clicking Vanilla / Modded / Expansion used to scroll the panel's frame and slide everything out of view."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    gid = page.evaluate("state.games.find(g => g.status === 'Completed').id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_selector("[data-runnew]", state="visible")
+    page.wait_for_timeout(900)          # the panel slides in
+    page.click("[data-runnew]")
+    page.wait_for_selector("#runFormEl")
+    for kind in ("Modded", "Expansion", "Vanilla"):
+        page.click(f"#runFormEl .rk:has(input[value={kind}]) span")
+        assert page.evaluate("[document.querySelector('#panel').scrollTop, document.querySelector('.cv-info').scrollTop]") == [0, 0]
+        assert page.evaluate("document.querySelector('#runFormEl').getBoundingClientRect().top") > 0
+    page.evaluate("closePanel(); go('home'); 1")
+    ok(page)
+
+
+def test_reopening_right_after_closing_keeps_the_panel(page):
+    """Closing and opening a game within a quarter of a second used to leave the panel hidden."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); go('library'); 1")
+    gid = page.evaluate("state.games[0].id")
+    page.evaluate(f"openPanel('game', {gid}); closePanel(); openPanel('game', {gid}); 1")
+    page.wait_for_timeout(500)
+    assert "open" in page.evaluate("document.querySelector('#panel').className").split()
+    page.evaluate("closePanel(); go('home'); 1")
+    ok(page)
