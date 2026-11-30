@@ -243,7 +243,7 @@ def reddit(sub, label):
                 try:
                     items = parse_feed(_get(f"https://{host}/r/{sub}/new/.rss", ua, accept="application/atom+xml,application/xml"), label)
                     for i in items:
-                        i.update(summary="", kind="other", flair="")
+                        i["summary"] = ""
                     return items
                 except Exception as e:
                     errors.append(f"{host} rss: {e}")
