@@ -319,7 +319,9 @@ function showPanelTab(tab) {
   $("#panel").querySelectorAll("video").forEach(v => v.pause()); $("#panel").querySelectorAll("#wPlayer, #gMain iframe").forEach(x => x.remove()); try { FX.duck(false); } catch {}
   const body = $("#pbody");
   body.dataset.tab = tab;
-  const still = () => body.isConnected && body.dataset.tab === tab && panelItem && findItem(panelItem.kind, panelItem.id) === item;
+  // a slow answer for a tab you already left (even if you came back to it since) never lands on top of the newer one
+  const seq = showPanelTab.seq = (showPanelTab.seq || 0) + 1;
+  const still = () => body.isConnected && body.dataset.tab === tab && showPanelTab.seq === seq && panelItem && findItem(panelItem.kind, panelItem.id) === item;
   const loading = text => `<p class="loading"><span class="spinner"></span>${text}</p>`;
   if (panelItem.kind === "book") {
     if (tab === "overview") body.innerHTML = bookOverviewHTML(item);

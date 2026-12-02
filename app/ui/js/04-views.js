@@ -23,8 +23,9 @@ function focusKey(el) {
   return null;
 }
 function render() {
-  const fk = focusKey(document.activeElement);
+  const fk = focusKey(document.activeElement), t0 = performance.now();
   renderView();
+  try { noteSlow("draw", performance.now() - t0); } catch {}
   if (selection.size) paintSelection();
   if (fk && (!document.activeElement || document.activeElement === document.body)) {
     const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero"));

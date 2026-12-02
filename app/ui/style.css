@@ -2516,3 +2516,12 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .flairs .chip.fl:not(.on) { text-decoration: line-through; opacity: .6; }
 .subadd input { flex: 1; min-width: 200px; }
 #scriptState { display: block; margin-bottom: 8px; }
+
+/* ---------- Wave 14: fewer GPU layers ----------
+   Every game case set up a 3D stage (perspective) and every effect kept its own layer even while paused off screen,
+   so a big Library ran 1,200+ layers and scrolling stuttered. Only book cases tilt in 3D, so only they get a stage;
+   effects off screen stop entirely (not just pause), and nothing asks for a layer ahead of time. */
+.case .stage { perspective: none; }
+.case.book .stage { perspective: 900px; }
+.fxglow, .flames i, .classic-cover::after, .goty-flames i { will-change: auto; }
+:is(.grid, .shelf-row) .case:not(.live) :is(.flames i, .fxglow, .sparks i, .freshline i, .typetag.live i, .glint) { animation: none; will-change: auto; }

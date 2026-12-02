@@ -82,7 +82,9 @@ const plat = p => PLAT[p] || PLAT[ALIAS[p]] || PLAT_FALLBACK;
 const statusOf = g => (g.status === "Dropped" && g.second_chance ? "Second chance" : g.status);
 const owned = g => ["Library", "Playing", "Paused", "Completed", "Dropped"].includes(g.status);
 const parseDate = s => (s ? new Date(s + "T12:00:00") : null);
-const fmtDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; };
+// one formatter for every date on screen: making a new one per date (toLocaleDateString) was most of History's drawing time
+const DATE_FMT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const fmtDate = s => { const d = parseDate(s); return d && !isNaN(d) ? DATE_FMT.format(d) : ""; };
 const scoreText = v => (v == null ? "" : `${(+v).toFixed(v % 1 ? 1 : 0)}/10`);
 const opts = (cat, field) => {
   const o = state.options[cat]?.[field], list = Array.isArray(o) && o.length ? o : FALLBACK_OPTIONS[cat]?.[field] || [];
