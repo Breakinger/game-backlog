@@ -1067,6 +1067,45 @@ class Api:
                             extra=extra, eshop_country=self._settings.get("eshop_country") or "DE", xbox_market=self._settings.get("xbox_market") or "US",
                             news_lookup=lambda name: info.google_news(name, 20))
         self._apply_renames()
+        self._check_alerts(notify=True)
+
+    # ----- price alerts (alerts.py): a wishlist game at or under the price you set -----
+    PS_CUR = {"en-gb": "GBP", "en-tr": "TRY", "tr-tr": "TRY", "en-ua": "UAH", "uk-ua": "UAH", "en-pl": "PLN", "pl-pl": "PLN", "de-de": "EUR", "en-ie": "EUR",
+              "en-cy": "EUR", "en-gr": "EUR", "en-in": "INR", "en-ca": "CAD", "en-au": "AUD", "ru-ru": "RUB"}
+
+    def _check_alerts(self, notify=False):
+        import alerts
+        mine = self._settings.get("price_alerts") or {}
+        if not mine:
+            return []
+        wish = {g["name"] for g in self._sheet_games() if g.get("status") == "Wishlist"}
+        mine = {k: v for k, v in mine.items() if k in wish}       # bought it, or took it off the wishlist: the alert rests
+        st = self._deals.state
+        hits, updated = alerts.check(mine, st.get("games") or {}, (st.get("rates") or {}).get("rates") or {},
+                                     self.PS_CUR.get(self._settings.get("ps_locale") or "en-us", "USD"))
+        fresh = [h for h in hits if h["new"]]
+        if fresh:
+            self._settings["price_alerts"] = {**(self._settings.get("price_alerts") or {}), **updated}
+            self._write_settings()
+            hidden = getattr(self, "_hidden", False) or getattr(self, "_start_hidden", False)
+            if notify and hidden and getattr(self, "_tray", None):
+                text = "; ".join(f"{h['name']}: {h['price']:.2f} {h['cur']} at {h['store']}" for h in fresh[:3])
+                self._tray.notify(f"Price alert: {text}", "Masterlog price alert")
+        return hits
+
+    def price_alerts(self):
+        """The alerts that are hit right now (Deals shows them; new ones get a toast)."""
+        return _safe(self._check_alerts) or []
+
+    def set_price_alert(self, name, price, cur="USD"):
+        al = dict(self._settings.get("price_alerts") or {})
+        if price in (None, "", 0):
+            al.pop(name, None)
+        else:
+            al[name] = {"price": float(price), "cur": cur or "USD"}
+        self._settings["price_alerts"] = al
+        self._write_settings()
+        return {"ok": True, "hits": self.price_alerts()}
 
     def _deals_loop(self):
         time.sleep(25)
@@ -2033,6 +2072,7 @@ class Api:
             self._window.hide()
         except Exception:
             pass
+        self._hidden = True
         self._page_background(True)
         self._tray.tell_once()
 
@@ -2045,7 +2085,7 @@ class Api:
             w.restore()
         except Exception:
             pass
-        self._start_hidden = False
+        self._start_hidden = self._hidden = False
         self._page_background(False)
         c = getattr(self, "_chrome", None)
         try:

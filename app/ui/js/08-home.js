@@ -64,7 +64,8 @@ function priceTag(g) {
   const rel = e?.release;
   if (rel?.coming && rel.ts && rel.ts > Date.now() / 1000) return `<span class="pricetag soon" title="Releases ${esc(rel.text || "")}">${countdown(rel.ts)}</span>`;
   if (!o.length) return "";
-  const best = o[0];
+  const best = o[0], al = alertOf(g.name) ? (alertHit(g.name) ? `<i class="pbell hit" title="At your alert price">${BELL}</i>` : `<i class="pbell" title="Price alert set">${BELL}</i>`) : "";
+  if (al) return (best.off > 0 ? `<span class="pricetag sale" title="${esc(best.store)}">${al}<b>-${best.off}%</b>${esc(money(best.price, best.cur))}</span>` : `<span class="pricetag" title="${esc(best.store)}">${al}${esc(money(best.price, best.cur))}</span>`);
   return best.off > 0 ? `<span class="pricetag sale" title="${esc(best.store)}"><b>-${best.off}%</b>${esc(money(best.price, best.cur))}</span>`
     : `<span class="pricetag" title="${esc(best.store)}">${esc(money(best.price, best.cur))}</span>`;
 }
@@ -80,6 +81,7 @@ async function loadDeals(force) {
   const before = dealSig();
   try { dealState.data = await api.deals(!!force); dealState.t = Date.now(); } catch {}
   dealState.loading = false;
+  checkAlerts();
   maybeSaleEvent();
   // redraw only when prices or dates actually changed, and never Home (its prices catch up on the next visit)
   if (dealSig() !== before && state.catalog === "games" && (state.view === "deals" || state.view === "wishlist")) {
@@ -95,6 +97,57 @@ function saleBanner() {
     ? `<div class="salebanner live"><div><b>${esc(s.name)} is on</b><span>Ends in ${countdown(s.end)} · ${new Date(s.end * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div><button class="ghost small" id="replaySale">Replay the intro</button></div>`
     : `<div class="salebanner"><div><b>Next big sale: ${esc(s.name)}</b><span>Starts in ${countdown(s.start)} · ${new Date(s.start * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" })}, until ${new Date(s.end * 1000).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span></div></div>`;
 }
+/* ---------- price alerts: tell me when it drops to my price (alerts.py checks after every price check) ---------- */
+const BELL = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22m7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></svg>`;
+const alertOf = name => (state.settings.price_alerts || {})[name] || null;
+const alertHit = name => (dealState.alerts || []).find(h => h.name === name) || null;
+function alertHTML(g) {
+  const a = alertOf(g.name), hit = alertHit(g.name);
+  if (!a) return `<button class="linkish palert-set" data-palert="${esc(g.name)}">${BELL} Alert me at a price…</button>`;
+  return `<div class="palert ${hit ? "hit" : ""}" data-palert="${esc(g.name)}" role="button" tabindex="0" title="Change or remove the alert">${BELL}
+    ${hit ? `<b>At your price:</b> ${esc(money(hit.price, hit.cur))} at ${esc(hit.store)}` : `Alert at <b>${esc(money(a.price, a.cur))}</b>`}</div>`;
+}
+function openAlert(name) {
+  const a = alertOf(name), best = offersFor(name)[0];
+  const curs = [...new Set([a?.cur, best?.cur, "USD", "EUR", "GEL"].filter(Boolean))];
+  const guess = a?.price ?? (best ? Math.max(0, Math.floor(best.price * (best.off > 0 ? 0.85 : 0.6))) : "");
+  const d = sheetDialog("alertDialog");
+  d.innerHTML = `<form method="dialog" class="xbody"><h2>Price alert</h2><p class="muted">${esc(name)}${best ? ` is ${esc(money(best.price, best.cur))} at ${esc(best.store)} right now` : ""}. Masterlog tells you when any store it checks for Deals goes to this price or lower${state.settings.close_to_tray ? ", even from the tray" : ""}.</p>
+    <div class="row"><label>Alert me at <input type="number" name="price" min="0" step="0.01" value="${esc(guess)}" required></label>
+      <label>Currency <select name="cur">${curs.map(c => `<option ${c === (a?.cur || best?.cur || "USD") ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
+    <div class="row">${a ? `<button value="remove" class="ghost">Remove alert</button>` : ""}<span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="save" class="primary">Save</button></div></form>`;
+  d.querySelector("form").addEventListener("submit", async e => {
+    const v = e.submitter?.value;
+    if (v !== "save" && v !== "remove") return;
+    const f = e.target.elements, price = v === "remove" ? null : +f.price.value, cur = f.cur.value;
+    const all = { ...(state.settings.price_alerts || {}) };
+    if (price == null) delete all[name]; else all[name] = { price, cur };
+    state.settings.price_alerts = all;
+    const r = await Promise.resolve(api?.set_price_alert(name, price, cur)).catch(() => null);
+    if (r?.hits) dealState.alerts = r.hits;
+    toast(price == null ? "Alert removed." : alertHit(name) ? `${name} is already at your price.` : `You'll hear when ${name} drops to ${money(price, cur)}.`, "ok");
+    bgRender();
+  });
+  d.showModal(); d.querySelector("input")?.select();
+}
+async function checkAlerts() {
+  const hits = await Promise.resolve(api?.price_alerts?.()).catch(() => null);
+  if (!Array.isArray(hits)) return;
+  const before = JSON.stringify(dealState.alerts || []);
+  dealState.alerts = hits;
+  const seen = uiGet("alerts_seen", {}), fresh = hits.filter(h => seen[h.name] !== `${h.price}${h.cur}`);
+  if (fresh.length) {
+    const h = fresh[0];
+    toast(`Price alert: ${h.name} is ${money(h.price, h.cur)} at ${h.store}${fresh.length > 1 ? ` (and ${fresh.length - 1} more)` : ""}.`, "party", { label: "See deals", run: () => { switchCatalog?.("games"); go("deals"); } });
+    uiSet("alerts_seen", { ...seen, ...Object.fromEntries(fresh.map(x => [x.name, `${x.price}${x.cur}`])) });
+  }
+  if (before !== JSON.stringify(hits) && ["deals", "wishlist"].includes(state.view)) bgRender();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-palert]");
+  if (!b || !b.closest("#view, #panel")) return;
+  e.stopPropagation(); openAlert(b.dataset.palert);
+}, true);
 function dealCard(g) {
   const o = offersFor(g.name), best = o[0], e = dealState.data?.games?.[g.name] || {};
   const low = e.stores?.low;
@@ -106,7 +159,7 @@ function dealCard(g) {
     <div class="dbody"><h3>${esc(g.name)}</h3><p class="muted">${esc(plat(g.platform).label)}${g.format === "Physical" ? " · physical" : ""}</p>
       ${best ? `<div class="best" data-url="${esc(best.url)}"><span class="store">${esc(best.store)}${best.region ? " · your region" : ""}</span>
         <span class="now">${best.off > 0 ? `<b>-${best.off}%</b>` : ""}${esc(money(best.price, best.cur))}</span>${best.off > 0 && best.was ? `<s>${esc(money(best.was, best.cur))}</s>` : ""}</div>` : `<p class="muted">No store price yet.</p>`}
-      ${ends}${rel}${gpTag(g.name)}${low != null ? `<span class="low">All-time low ${esc(money(low, "USD"))}</span>` : ""}
+      ${alertHTML(g)}${ends}${rel}${gpTag(g.name)}${low != null ? `<span class="low">All-time low ${esc(money(low, "USD"))}</span>` : ""}
       ${alts ? `<ul class="alts">${alts}</ul>` : ""}
       ${(dealState.data?.links?.[g.name] || []).map(l => `<button class="linkish" data-url="${esc(l.url)}">Search ${esc(l.store)}</button>`).join(" ")}
     </div></article>`;
@@ -118,9 +171,11 @@ function dealsHTML() {
   const head = `<header class="deals-head"><div><h1>Deals</h1><p class="muted">Your wishlist across Steam (your region), GOG, Humble, Fanatical, Epic and more, the PlayStation Store, the Microsoft Store, Game Pass, and the deal subreddits. ${d?.rates?.date ? `GEL at the ${esc(d.rates.source)} rate of ${new Date(d.rates.date).toLocaleDateString()}.` : ""}</p></div>
     <div class="deals-actions">${toggle}<button class="ghost small" id="dealsRefresh">${d?.running ? `<span class="spinner"></span> Checking prices…` : "Check prices now"}</button></div></header>`;
   if (!d) return `${wishTabs()}<section class="deals">${head}<div class="news-loading"><span class="spinner"></span> Checking prices for your wishlist…</div></section>`;
-  const onSale = wish.filter(g => offersFor(g.name).some(o => o.off > 0));
+  const hitNames = new Set((dealState.alerts || []).map(h => h.name));
+  const atPrice = wish.filter(g => hitNames.has(g.name));
+  const onSale = wish.filter(g => !hitNames.has(g.name) && offersFor(g.name).some(o => o.off > 0));
   const soon = wish.filter(g => d.games[g.name]?.release?.coming).sort((a, b) => (d.games[a.name].release.ts || 9e12) - (d.games[b.name].release.ts || 9e12));
-  const waiting = wish.filter(g => !onSale.includes(g) && !soon.includes(g) && offersFor(g.name).length);
+  const waiting = wish.filter(g => !onSale.includes(g) && !soon.includes(g) && !hitNames.has(g.name) && offersFor(g.name).length);
   const onGP = wish.filter(g => gamepassOf(g.name));
   const renames = Object.entries(d.renames || {}).map(([old, h]) => `<li>${esc(old)} → <b>${esc(h.name)}</b> <small>(${h.suggest ? `spotted in ${esc(h.source)}, not on a store yet` : esc(h.source)})</small> <button class="ghost small" data-rename="${esc(old)}">Rename</button></li>`).join("");
   const subs = (d.subs || []).slice(0, 30).map(p => `<article class="nitem" data-url="${esc(p.url)}" tabindex="0">${p.thumb ? `<div class="nthumb"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(p.thumb)}" onerror="this.parentNode.classList.add('none')"></div>` : ""}
@@ -131,6 +186,7 @@ function dealsHTML() {
   const sec = (title, sub, list) => list.length ? `<section class="dsec"><h2>${title}</h2>${sub ? `<p class="muted">${sub}</p>` : ""}<div class="dgrid">${list.map(dealCard).join("")}</div></section>` : "";
   return `${wishTabs()}<section class="deals">${head}${saleBanner()}
     ${renames ? `<section class="dsec"><h2>Official titles found</h2><ul class="renames">${renames}</ul></section>` : ""}
+    ${sec("At your price", "Price alerts you set that came true. Click the bell to change or remove one.", atPrice)}
     ${sec("On sale now", "Cheapest place first. Prices from PC stores other than Steam are in U.S. dollars.", onSale)}
     ${sec("Coming out", "Counting down to release.", soon)}
     ${sec("On Game Pass", "Wishlist games you can play with a Game Pass subscription right now, no purchase needed.", onGP)}

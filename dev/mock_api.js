@@ -23,7 +23,9 @@
   }
   window.pywebview = { api: {
     get_settings: async () => ({ intro: !window.SKIP_INTRO, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
-    save_settings: async s => s, set_pref: async () => true, cached: async () => window.MOCK, sync: async () => window.MOCK,
+    save_settings: async s => s, set_pref: async () => true,
+    price_alerts: async () => { const a = window.__alerts || {}; return Object.entries(a).filter(([, v]) => v.price >= 20).map(([name, v]) => ({ name, store: "Fanatical", price: 21.49, cur: "USD", target: v.price, new: true })); },
+    set_price_alert: async (name, price, cur) => { window.__alerts = window.__alerts || {}; if (price == null) delete window.__alerts[name]; else window.__alerts[name] = { price, cur }; return { ok: true, hits: await window.pywebview.api.price_alerts() }; }, cached: async () => window.MOCK, sync: async () => window.MOCK,
     cover: async name => (name.length % 5 === 0 ? null : art(name, i++)),
     book_cover: async (t) => art(t, i++, true),
     share_start: async () => { window.__sh = { stage: "waiting", ips: ["192.168.1.20"], t: Date.now() }; return window.__sh; },

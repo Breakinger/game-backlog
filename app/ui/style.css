@@ -2591,3 +2591,8 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .goal .track span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #3FB97A, #5BD38A); }
 .goal .track i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #FFC94D; }
 .goals h3 { display: flex; justify-content: space-between; align-items: baseline; }
+/* price alerts */
+.palert-set { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 4px 0; }
+.palert { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; padding: 4px 10px; border-radius: 999px; font-size: 13px; cursor: pointer; background: rgba(255, 201, 77, .12); color: #FFC94D; border: 1px solid rgba(255, 201, 77, .35); }
+.palert.hit { background: rgba(91, 211, 138, .16); color: #7FF0A9; border-color: rgba(91, 211, 138, .6); }
+.pricetag .pbell { display: inline-flex; margin-right: 4px; color: #FFC94D; font-style: normal; } .pricetag .pbell.hit { color: #7FF0A9; }
