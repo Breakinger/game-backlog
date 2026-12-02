@@ -361,6 +361,23 @@ def test_leaks_and_rumors(page):
     ok(page)
 
 
+def test_script_update_refused_is_quiet(page):
+    """A refused connection script update: no pop-up on sync, a quiet line in Settings → Sheet, and Try again works."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#toast').hidden = true; 1")
+    page.evaluate("""scriptNotice({ script_note: { error: "UrlFetchApp.fetch: script.external_request", version: 10 }, script_version: 9, script_bundled: 10,
+        script_status: { current: 9, bundled: 10, problem: "Google hasn't allowed the script to update itself yet." } }); 1""")
+    assert page.evaluate("$('#toast').hidden")
+    page.evaluate("openSettings(false, 'sheet'); 1"); page.wait_for_timeout(500)
+    assert page.evaluate("!$('#scriptBox').hidden && $('#scriptState').textContent.includes('version 9')")
+    page.click("#scriptState button"); page.wait_for_timeout(700)
+    assert page.evaluate("$('#scriptFix').open && $('#scriptState').textContent.includes(\"hasn't allowed\")")
+    page.evaluate("window.SCRIPT_RETRY = { ok: true, version: 10 }; 1")
+    page.click("#scriptState button"); page.wait_for_timeout(700)
+    assert page.evaluate("$('#scriptState').textContent.includes('now version 10')")
+    page.evaluate("$('#settings').close(); 1")
+    ok(page)
+
+
 def test_classic_background_blur(page):
     page.evaluate("state.settings.classic = state.games[0].name; go('ranking'); 1")
     page.wait_for_timeout(700)

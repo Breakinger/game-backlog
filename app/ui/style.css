@@ -2515,3 +2515,4 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .flairs .chip.fl { --c: var(--glass); --t: var(--base); padding: 4px 10px; font-size: 12.5px; }
 .flairs .chip.fl:not(.on) { text-decoration: line-through; opacity: .6; }
 .subadd input { flex: 1; min-width: 200px; }
+#scriptState { display: block; margin-bottom: 8px; }
