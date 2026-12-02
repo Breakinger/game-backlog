@@ -127,21 +127,26 @@ class BrowserFetch:
         if u.scheme != "https" or not (u.netloc in self.HOSTS or u.netloc.endswith(self.HOST_SUFFIXES)):
             raise ValueError("only Reddit, Map Genie and game wiki pages are read this way")
         origin = f"https://{u.netloc}"
+        # Reddit checks a visitor on its first page view, so the window opens the subreddit itself (as you would)
+        # before reading its listing; other sites only need any page on the same site
+        sub = re.match(r"/r/([A-Za-z0-9_]+)", u.path) if "reddit" in u.netloc else None
+        first = origin + (f"/r/{sub.group(1)}/new/" if sub else "/robots.txt")
         with self.lock:
             if self.win is None or self.origin != origin:
                 self.ready.clear()
                 if self.win is None:
-                    self.win = webview.create_window("Masterlog · Reddit reader", origin + "/robots.txt", hidden=True, width=480, height=320)
+                    self.win = webview.create_window("Masterlog · Reddit reader", first, hidden=True, width=480, height=320)
                     self.win.events.loaded += lambda *a: self.ready.set()
                 else:
-                    self.win.load_url(origin + "/robots.txt")
+                    self.win.load_url(first)
                 self.origin = origin
                 if not self.ready.wait(timeout):
                     self.origin = None
                     raise TimeoutError("Reddit didn't load")
             path = url[len(origin):]
+            accept = ("application/atom+xml,application/xml;q=0.9" if ".rss" in u.path else "application/json") if "reddit" in u.netloc else "text/html,application/json,*/*"
             # same-origin fetch inside the page, so it goes out exactly like the browser's own request
-            self.win.evaluate_js("window.__ml = null; fetch(" + json.dumps(path) + ", {credentials: 'include', headers: {Accept: " + json.dumps("application/json" if "reddit" in u.netloc else "text/html,application/json,*/*") + "}})"
+            self.win.evaluate_js("window.__ml = null; fetch(" + json.dumps(path) + ", {credentials: 'include', headers: {Accept: " + json.dumps(accept) + "}})"
                                  ".then(r => r.ok ? r.text() : Promise.reject('HTTP ' + r.status))"
                                  ".then(t => { window.__ml = {ok: true, t: t}; }).catch(e => { window.__ml = {ok: false, e: String(e)}; }); 1")
             end = time.time() + timeout
@@ -149,6 +154,8 @@ class BrowserFetch:
                 r = self.win.evaluate_js("window.__ml")
                 if r:
                     if not r.get("ok"):
+                        if re.search(r"\b(403|429)\b", str(r.get("e"))):
+                            self.origin = None   # turned away: open the page again next time, like a fresh visit
                         raise IOError(r.get("e") or "Reddit refused")
                     return r.get("t") or ""
                 time.sleep(0.3)
@@ -1512,6 +1519,7 @@ class Api:
         self._vault.set("reddit", {"id": app_id} if app_id else None)
         feeds.REDDIT_APP["id"] = app_id or None
         feeds._reddit_token.update(token=None, until=0)
+        feeds._skip.pop("app", None)
         if not app_id:
             return {"ok": True, "removed": True}
         try:

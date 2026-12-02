@@ -1,5 +1,5 @@
 """The News catalog: breaking news from the gaming press, leaks and rumours from the subreddits you follow, and
-updates for your own games. Reads public RSS feeds and Reddit's public listings; nothing is posted or logged in."""
+updates for your own games. Reads public RSS feeds and Reddit's public listings and feeds; nothing is posted or logged in."""
 import concurrent.futures as cf
 import html
 import json
@@ -106,7 +106,6 @@ def parse_feed(raw, source):
 
 
 BROWSER_FETCH = {"fn": None}   # set by the app: reads a Reddit page through its own browser engine
-_plain_blocked = {"until": 0}    # once plain requests are turned away, go straight to the browser for a while
 REDDIT_APP = {"id": None}   # optional: your own free Reddit app ID (Settings), the reliable way past Reddit's blocks
 _reddit_token = {"token": None, "until": 0}
 
@@ -213,17 +212,74 @@ def _reddit_posts(data, label):
     return out
 
 
-# Reddit answers bursts with 403s (and 429s), and then refuses the app's browser window too. Every subreddit read
-# goes through one gate: one request at a time, two seconds apart, and after a refusal all of Reddit rests
-# (15 minutes, longer each time it happens again, up to 6 hours) instead of each subreddit trying every way in.
+def _md(body):
+    """The text of a post in Reddit's feed (HTML) back into the small part of Reddit's formatting the reader shows."""
+    t = re.sub(r"(?is)<a [^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", lambda m: f"[{re.sub(r'<[^>]+>', '', m.group(2)).strip()}]({html.unescape(m.group(1))})", body)
+    t = re.sub(r"(?is)</?(strong|b)>", "**", t)
+    t = re.sub(r"(?is)</?(em|i)>", "*", t)
+    t = re.sub(r"(?is)<li[^>]*>", "\n- ", t)
+    t = re.sub(r"(?is)<h\d[^>]*>", "\n\n## ", t)
+    t = re.sub(r"(?is)<br\s*/?>", "\n", t)
+    t = re.sub(r"(?is)</(p|ul|ol|h\d|blockquote|pre|table)>", "\n\n", t)
+    t = re.sub(r"(?is)<[^>]+>", "", t)
+    t = html.unescape(t)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+\n", "\n", t)).strip()
+
+
+_TITLE_TAG = re.compile(r"^\s*[\[(]([^\])]{2,30})[\])]")
+
+
+def reddit_feed(raw, label):
+    """A subreddit's Atom feed (the way feed readers read Reddit) into the same posts as the JSON listing. The feed
+    has no flairs, so a tag at the start of the title ('[Rumor] …') stands in for one."""
+    root = ET.fromstring(raw)
+    if not root.tag.endswith("feed"):
+        raise ValueError("Reddit sent a page, not the feed")
+    out = []
+    for it in root.findall("atom:entry", NS):
+        link_el = it.find("atom:link", NS)
+        url = (link_el.get("href") if link_el is not None else "") or ""
+        if "/comments/" not in url:
+            continue
+        title = html.unescape(it.findtext("atom:title", "", NS) or "").strip()
+        body = it.findtext("atom:content", "", NS) or ""
+        m = re.search(r"(?s)<!-- SC_OFF -->(.*?)<!-- SC_ON -->", body)
+        text = _md(m.group(1)) if m else ""
+        if text in ("[removed]", "[deleted]"):
+            text = ""
+        lm = re.search(r"<a href=\"([^\"]+)\">\[link\]</a>", body)
+        link = html.unescape(lm.group(1)) if lm else ""
+        domain = (urllib.parse.urlsplit(link).hostname or "").removeprefix("www.") if link else ""
+        if "reddit.com" in domain:
+            link, domain = "", ""
+        pics = [link] if domain in ("i.redd.it", "i.imgur.com") and re.search(r"\.(jpe?g|png|gif|webp)$", link, re.I) else []
+        th = it.find("media:thumbnail", NS)
+        thumb = (th.get("url") if th is not None else None) or (pics[0] if pics else None) or _img_in(body)
+        tag = _TITLE_TAG.match(title)
+        flair = tag.group(1).strip() if tag and kind_of(tag.group(1)) != "other" else ""
+        out.append({"title": title, "url": url.split("?")[0], "date": _date(it.findtext("atom:published", "", NS) or it.findtext("atom:updated", "", NS)),
+                    "source": label, "summary": _clean(text, 260), "thumb": thumb, "flair": flair, "kind": kind_of(flair),
+                    "spoiler": False, "score": None, "comments": None, "text": text[:8000], "images": pics,
+                    "link": link, "domain": domain})
+    return out
+
+
+# Reddit answers bursts with 403s (and 429s). Every subreddit read goes through one gate: one request at a time,
+# two seconds apart. Each subreddit is tried every way in (your own app ID if set, the JSON listing, the Atom feed
+# that feed readers use, then the app's own browser engine reading the listing and then the feed), starting with
+# the way that last worked. Only when every way was turned away does Reddit rest (15 minutes, longer each time it
+# happens again, up to 2 hours), so one refusal never blanks the tab for the whole day.
 REDDIT = None
+_way = {"last": None}     # the way in that worked last time, tried first
+_skip = {}                # way -> time: a way Reddit turned away isn't asked again until then
+WHY = {"text": ""}        # what Reddit said last time every way failed, for the tab and Source status
 
 
 def _reddit_gate():
     global REDDIT
     if REDDIT is None:
         import health
-        REDDIT = health.Gate("Reddit", gap=2.0, rest=15 * 60)
+        REDDIT = health.Gate("Reddit", gap=2.0, rest=15 * 60, longest=2 * 3600)
     return REDDIT
 
 
@@ -232,65 +288,68 @@ def _refused(e):
     return code in (403, 429) or bool(re.search(r"\bHTTP (?:Error )?(403|429)\b", str(e)))
 
 
-def reddit(sub, label):
-    """A subreddit's newest posts. Reddit blocks a lot of apps, so this tries, in order: your own Reddit app ID
-    (if set), Reddit's public JSON, its RSS feed, then the app's own browser engine. Plain requests that were turned
-    away aren't tried again for six hours."""
-    gate = _reddit_gate()
-    errors = []
-    tok = None
-    try:
+def _short(e):
+    code = getattr(e, "code", None)
+    if code:
+        return f"HTTP {code}"
+    m = re.search(r"\bHTTP (?:Error )?(\d{3})\b", str(e))
+    return f"HTTP {m.group(1)}" if m else (str(e)[:80] or e.__class__.__name__)
+
+
+def _ways(sub):
+    """(name, how) pairs; how() returns the raw answer and the parser to use on it."""
+    listing = f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1"
+    feed = f"https://www.reddit.com/r/{sub}/new/.rss?limit=50"
+
+    def oauth():
         tok = _reddit_oauth()
-    except Exception as e:
-        errors.append(f"app: {e}")
-    if tok:
-        gate.wait()
-        try:
-            req = urllib.request.Request(f"https://oauth.reddit.com/r/{sub}/new?limit=50&raw_json=1",
-                                         headers={"Authorization": f"Bearer {tok}", "User-Agent": REDDIT_UA})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                out = _reddit_posts(json.load(r), label)
-            gate.ok()
-            return out
-        except Exception as e:
-            errors.append(f"oauth: {e}")
-            if _refused(e) and not BROWSER_FETCH["fn"]:
-                gate.refused()
-                raise IOError("Reddit refused (" + "; ".join(errors[-2:]) + ")")
-    if time.time() > _plain_blocked["until"]:
-        tries = [("json", f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1", "application/json"),
-                 ("rss", f"https://old.reddit.com/r/{sub}/new/.rss", "application/atom+xml,application/xml")]
-        for kind, url, accept in tries:
-            gate.wait()
-            try:
-                raw = _get(url, REDDIT_UA, accept=accept)
-                if kind == "json":
-                    out = _reddit_posts(json.loads(raw), label)
-                else:
-                    out = parse_feed(raw, label)
-                    for i in out:
-                        i["summary"] = ""
-                gate.ok()
-                return out
-            except Exception as e:
-                errors.append(f"{kind}: {e}")
-                if _refused(e):
-                    break   # turned away: the other plain way won't fare better
-        _plain_blocked["until"] = time.time() + 6 * 3600
-    # the app's own browser engine: Reddit serves it like any visitor
+        req = urllib.request.Request(f"https://oauth.reddit.com/r/{sub}/new?limit=50&raw_json=1",
+                                     headers={"Authorization": f"Bearer {tok}", "User-Agent": REDDIT_UA})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.read(), "json"
+    out = []
+    if REDDIT_APP.get("id"):
+        out.append(("app", oauth))
+    out += [("json", lambda: (_get(listing, REDDIT_UA, accept="application/json"), "json")),
+            ("rss", lambda: (_get(feed, REDDIT_UA, accept="application/atom+xml,application/xml;q=0.9"), "rss"))]
     if BROWSER_FETCH["fn"]:
-        gate.wait()
+        out += [("browser", lambda: (BROWSER_FETCH["fn"](listing), "json")),
+                ("browser feed", lambda: (BROWSER_FETCH["fn"](feed), "rss"))]
+    return out
+
+
+def reddit(sub, label):
+    """A subreddit's newest posts (posts only, never comments), trying every way in until one works."""
+    gate = _reddit_gate()
+    gate.wait()   # raises Resting while Reddit rests
+    ways = _ways(sub)
+    ways.sort(key=lambda w: w[0] != _way["last"])
+    errors, refused, asked = [], 0, 0
+    now = time.time()
+    ways = [w for w in ways if _skip.get(w[0], 0) <= now] or ways   # all turned away lately: time to ask them all again
+    for name, how in ways:
+        if asked:
+            gate.wait()
+        asked += 1
         try:
-            out = _reddit_posts(json.loads(BROWSER_FETCH["fn"](f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1")), label)
-            gate.ok()
-            return out
+            raw, kind = how()
+            raw = raw.encode() if isinstance(raw, str) else raw
+            out = _reddit_posts(json.loads(raw), label) if kind == "json" else reddit_feed(raw, label)
         except Exception as e:
-            errors.append(f"browser: {e}")
+            errors.append(f"{name}: {_short(e)}")
             if _refused(e):
-                gate.refused()
-    elif errors and _refused(IOError(errors[-1])):
+                refused += 1
+                _skip[name] = time.time() + 2 * 3600   # leave this way alone for a while; the others still get asked
+            continue
+        _way["last"] = name
+        _skip.pop(name, None)
+        gate.ok()
+        WHY["text"] = ""
+        return out
+    WHY["text"] = "; ".join(errors[-4:])
+    if refused:
         gate.refused()
-    raise IOError("Reddit refused every way in (" + "; ".join(errors[-2:]) + ")")
+    raise IOError("Reddit turned Masterlog away (" + WHY["text"] + ")")
 
 
 def steam_news_hub(appid, label):
@@ -365,4 +424,8 @@ class Feeds:
                 continue
             seen.add(k)
             out.append(i)
-        return {"items": out[:limit], "errors": errors, "sources": [s[2] for s in sources]}
+        res = {"items": out[:limit], "errors": errors, "sources": [s[2] for s in sources]}
+        if slow and any(e.endswith(" blocked") for e in errors):
+            res["why"] = WHY["text"]
+            res["retry"] = int(REDDIT.until) if REDDIT is not None and REDDIT.resting() else 0
+        return res
