@@ -428,3 +428,56 @@ def test_classic_background_blur(page):
     assert "blur(9px)" in f, f
     page.evaluate("state.settings.classic = ''; go('home'); 1")
     ok(page)
+
+
+def test_change_the_day_you_finished_a_game(page):
+    """Modify shows Finished on for a Completed game; a day you pick is saved over the sheet's own stamp."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.evaluate("window.__edits = []; api.edit = async (...a) => { __edits.push(a); return { ok: true, skipped: [] }; }; 1")
+    gid = page.evaluate("state.games.find(g => g.status === 'Completed' && g.completed).id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_timeout(900)          # the panel slides in
+    page.click("#panel .modbtn")
+    page.wait_for_selector("#editForm [data-field=completed]", state="visible")
+    assert page.locator("#editForm [data-field=dropped]").is_hidden()
+    was = page.evaluate(f"findItem('game', {gid}).completed")
+    assert page.input_value("#editForm input[name=completed]") == was
+    page.fill("#editForm input[name=completed]", "2014-03-09")
+    assert page.locator("#editForm.dirty [data-field=completed].changed").count() == 1
+    page.click("#editForm .msave button[type=submit]")
+    page.wait_for_function("__edits.length === 1")
+    tab, row, name, changes, force = page.evaluate("__edits[0]")
+    assert tab == "games" and changes == {"completed": "2014-03-09"} and force == ["completed"]
+    assert page.evaluate(f"findItem('game', {gid}).completed") == "2014-03-09"
+
+    # don't know the day: the date box turns off and the sheet gets "unknown date"
+    page.evaluate(f"showPanelTab('edit'); 1")
+    page.wait_for_selector("#editForm [data-field=completed]", state="visible")
+    page.check("#editForm input[name=completed_unknown]")
+    assert page.locator("#editForm input[name=completed]").is_disabled()
+    page.click("#editForm .msave button[type=submit]")
+    page.wait_for_function("__edits.length === 2")
+    assert page.evaluate("__edits[1][3]") == {"completed": "unknown date"}
+    assert page.evaluate(f"findItem('game', {gid}).completed") is None
+    page.evaluate("closePanel(); 1")
+    page.wait_for_timeout(400)
+
+    # a game you're playing: picking Completed brings up Finished on, filled with today
+    gid = page.evaluate("state.games.find(g => g.status === 'Playing' && !g.virtual).id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_timeout(900)
+    page.click("#panel .modbtn")
+    page.wait_for_selector("#editForm [data-field=status]")
+    assert page.locator("#editForm [data-field=completed]").is_hidden()
+    page.click("#editForm [data-field=status] .mchip:has(input[value=Completed]) span")
+    page.wait_for_selector("#editForm [data-field=completed]", state="visible")
+    today = page.evaluate("localToday()")
+    assert page.input_value("#editForm input[name=completed]") == today
+    page.fill("#editForm input[name=completed]", "2026-11-20")
+    page.click("#editForm .msave button[type=submit]")
+    page.wait_for_function("__edits.length === 3")
+    assert page.evaluate("__edits[2][3]") == {"status": "Completed", "completed": "2026-11-20"}
+    assert page.evaluate("__edits[2][4]") == ["completed"]
+    page.evaluate("closePanel(); go('home'); 1")
+    page.wait_for_timeout(400)
+    ok(page)

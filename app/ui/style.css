@@ -2247,6 +2247,9 @@ form:has(select[name="platform"] option:checked:is([value="PS5"], [value="PS4"],
 .mhint { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px; font-weight: 400; }
 /* medals hang beside the name without pushing the line under it down, so every case's text lines up */
 .mf input[type=date] { color-scheme: dark; }
+.mwhen[hidden] { display: none; }
+.mwhen .mlong { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--glass); cursor: pointer; }
+.mwhen input[type=date]:disabled { opacity: .45; }
 
 /* diagnostics, under Source status */
 .diag { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
