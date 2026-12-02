@@ -490,3 +490,64 @@ def test_change_the_day_you_finished_a_game(page):
     page.evaluate("closePanel(); go('home'); 1")
     page.wait_for_timeout(400)
     ok(page)
+
+
+def test_import_platform_filter(page):
+    """Games on your accounts: platform pills narrow the list, and Select all / Select everything pick only what's shown."""
+    page.evaluate("""document.querySelectorAll('dialog[open]').forEach(d => d.close()); state.steamWish = [];
+      state.candidates = [{id:'steam:1',name:'Hollow Knight',platform:'Steam',source:'steam'},{id:'xbox:1',name:'Halo Infinite',platform:'Xbox Series',source:'xbox'},
+        {id:'xbox:2',name:'Forza Horizon 5',platform:'Xbox PC',source:'xbox'},{id:'heroic:epic:1',name:'Alan Wake 2',platform:'Epic Games',source:'heroic'},
+        {id:'psn:1',name:'Astro Bot',platform:'PS5',source:'psn'}]; openImport(null); 1""")
+    page.wait_for_selector("#importDialog[open] #impPlats .pleaf")
+    labels = page.locator("#impPlats .pleaf").all_inner_texts()
+    assert set(labels) == {"Steam", "Epic", "Xbox PC", "PlayStation 5", "Xbox Series X|S"}   # only platforms these games are on
+    assert page.locator("#impPlats .pleaf[data-ipleaf=gog]").count() == 0
+    page.click("#impPlats [data-ipleaf=xbox]")
+    assert page.locator(".itile:not([hidden])").count() == 1
+    assert page.locator(".ihead .icount").inner_text() == "1 of 5"
+    page.click("#impPlats [data-ipleaf=xboxpc]")
+    assert page.locator(".itile:not([hidden])").count() == 2
+    page.check("[data-impall=own]")
+    picked = page.evaluate("[...$('#importForm')._picked].map(i => $('#importForm')._list[i].name).sort()")
+    assert picked == ["Forza Horizon 5", "Halo Infinite"]
+    assert page.locator("#impCount").inner_text() == "2 picked"
+    # group pill: every console at once
+    page.click("#impPlats .phead:has-text('Consoles')")
+    assert page.locator(".itile:not([hidden])").count() == 3
+    page.check("[data-impall=all]")
+    assert page.locator("#impCount").inner_text() == "3 picked"
+    page.uncheck("[data-impall=all]")
+    assert page.locator("#impCount").inner_text() == "Nothing picked"
+    page.evaluate("$('#importDialog').close(); 1")
+    ok(page)
+
+
+def test_settings_close_and_save_at_the_top(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); openSettings(false, 'about'); 1")
+    page.wait_for_selector("#settings[open] .shead #saveSettings", state="visible")
+    page.evaluate("$('#settingsForm').scrollTop = 99999; 1")
+    page.wait_for_timeout(200)
+    box, dlg = page.evaluate("[$('#saveSettings').getBoundingClientRect().top, $('#settings').getBoundingClientRect().top]")
+    assert box - dlg < 60                      # still at the top after scrolling down
+    assert page.locator("#settingsForm button[value=save]").count() == 1
+    page.click("#settings .shead button[value=cancel]")
+    assert page.locator("#settings[open]").count() == 0
+    ok(page)
+
+
+def test_panel_header_buttons_dont_overlap(page):
+    """A long title used to push Modify under the refresh ↻ and close ✕ buttons."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(400)
+    gid = page.evaluate("const g = state.games.find(g => g.status === 'Library'); g.name = 'The Elder Scrolls V: Skyrim Special Edition Anniversary'; g.id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_timeout(1300)          # the panel slides in
+    hits = page.evaluate("""(() => { const R = s => document.querySelector(s).getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const x = R('#panel .close'), f = R('#panel .refreshinfo');
+      return ['#panel .modbtn', '#panel .cv-head h2'].filter(s => hit(R(s), x) || hit(R(s), f)); })()""")
+    assert hits == []
+    assert page.evaluate("document.querySelector('#panel .refreshinfo').getBoundingClientRect().right") <= page.evaluate("document.querySelector('#panel .close').getBoundingClientRect().left")
+    page.evaluate("closePanel(); go('home'); 1")
+    page.wait_for_timeout(400)
+    ok(page)

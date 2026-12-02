@@ -418,15 +418,19 @@ const PLAT_LEAVES = PLAT_TREE.flatMap(t => t.items.flatMap(i => i.sub ? i.items.
 function platPicker(f) {
   // a platform shows only once you own a game on it (wishlist games don't count); one you're filtering by stays so you can turn it off
   const mine = state.games.filter(owned).concat(accountCopies().filter(owned));
-  const has = new Set([...PLAT_LEAVES.filter(l => mine.some(l.match)).map(l => l.key), ...f.plats]);
-  const leaf = (l, c) => `<button type="button" class="pleaf" data-pleaf="${l.key}" aria-pressed="${f.plats.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
-  const allOn = keys => keys.length && keys.every(k => f.plats.has(k));
+  return platTreeHTML(f.plats, new Set([...PLAT_LEAVES.filter(l => mine.some(l.match)).map(l => l.key), ...f.plats]));
+}
+/* the platform pills, grouped (PC, Consoles, Handhelds): only the platforms in `has`; `sel` are the ones turned on.
+   `pre` keeps two pickers apart (the import dialog's are data-ipleaf / data-ipgroup) */
+function platTreeHTML(sel, has, pre = "p") {
+  const leaf = (l, c) => `<button type="button" class="pleaf" data-${pre}leaf="${l.key}" aria-pressed="${sel.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
+  const allOn = keys => keys.length && keys.every(k => sel.has(k));
   return `<div class="plats" role="group" aria-label="Where you play">${PLAT_TREE.map(t => {
     const items = t.items.map(i => i.sub ? { ...i, items: i.items.filter(x => has.has(x.key)) } : i).filter(i => i.sub ? i.items.length : has.has(i.key));
     if (!items.length) return "";
     const keys = items.flatMap(i => i.sub ? i.items.map(x => x.key) : [i.key]);
-    return `<div class="pgroup"><button type="button" class="phead" data-pgroup="${keys.join(",")}" aria-pressed="${allOn(keys)}">${t.group}</button>${items.map(i => i.sub
-      ? `<span class="psub" style="--c:${i.c}"><button type="button" class="psubhead" data-pgroup="${i.items.map(x => x.key).join(",")}" aria-pressed="${allOn(i.items.map(x => x.key))}">${i.sub}</button>${i.items.map(x => leaf(x, i.c)).join("")}</span>`
+    return `<div class="pgroup"><button type="button" class="phead" data-${pre}group="${keys.join(",")}" aria-pressed="${allOn(keys)}">${t.group}</button>${items.map(i => i.sub
+      ? `<span class="psub" style="--c:${i.c}"><button type="button" class="psubhead" data-${pre}group="${i.items.map(x => x.key).join(",")}" aria-pressed="${allOn(i.items.map(x => x.key))}">${i.sub}</button>${i.items.map(x => leaf(x, i.c)).join("")}</span>`
       : leaf(i)).join("")}</div>`;
   }).join("")}</div>`;
 }

@@ -74,7 +74,12 @@
 
 <dialog id="settings" class="settings">
   <form method="dialog" id="settingsForm">
-    <h2>Settings</h2>
+    <div class="shead">
+      <h2>Settings</h2>
+      <span class="spacer"></span>
+      <button value="cancel" class="ghost">Close</button>
+      <button value="save" class="primary" id="saveSettings">Save</button>
+    </div>
     <div class="stabs" role="tablist" aria-orientation="vertical">
       <span class="sgroup">Your library</span>
       <button type="button" data-stab="sheet" aria-selected="true">Sheet &amp; sources</button>
@@ -305,11 +310,6 @@
       <div class="wavelist" id="waveList"><p class="fine">Loading…</p></div>
     </div>
 
-    <div class="row">
-      <span class="spacer"></span>
-      <button value="cancel" class="ghost">Close</button>
-      <button value="save" class="primary" id="saveSettings">Save</button>
-    </div>
   </form>
 </dialog>
 

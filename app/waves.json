@@ -313,6 +313,17 @@
      "Each subreddit has its own color, on its rows and on its filter button, so you can tell them apart at a glance",
      "Flairs, spoiler blur and Open the source stay as they were"
     ]
+   },
+   {
+    "v": "1.0.60.8",
+    "date": "2026-12-02",
+    "notes": [
+     "Games on your accounts: platform buttons at the top, in the same colours as the Library's, so you can show only your Xbox games, say, or only Epic",
+     "Only the platforms those games are on show up; pick several, or a whole group like Consoles",
+     "Select all and Select everything pick only the games you can see",
+     "Settings: Close and Save are at the top and stay there while you scroll",
+     "A game's Modify button no longer slides under the refresh and close buttons when the title is long"
+    ]
    }
   ]
  }

@@ -452,14 +452,20 @@ function openImport(sources, opts = {}) {
       <button type="button" class="ihide" data-hide="${i}" title="Never suggest this game">Never</button>
       <div class="iname">${esc(c.name)}</div><small>${esc(c.platform)} · ${esc(SRC_LABEL[c.source] || c.source)}${c.minutes ? ` · ${Math.round(c.minutes / 6) / 10} h` : ""}</small></div>`;
   const wStart = owned_.length;
+  // platform pills: only the platforms these games are on, same colours as the Library's
+  const pleaves = all.map(c => PLAT_LEAVES.filter(l => l.match(c)).map(l => l.key));
+  const pkeys = new Set(pleaves.flat());
   $("#importForm").innerHTML = `<h2>${opts.fresh?.length ? `New on your accounts` : `Games on your accounts`}</h2>
     <p class="fine">Pick only the ones you're interested in; nothing is added until you say so. "Never" hides a game for good (you can bring it back in Settings → Accounts).</p>
     <p class="fine">Only games are listed: soundtracks, artbooks, demos, servers, editors and other tools from your libraries are left out.</p>
-    ${owned_.length ? `<div class="ihead"><h3>You own these (${owned_.length})</h3><label class="iall"><input type="checkbox" data-impall="own"> Select all</label></div><div class="igrid" data-sec="own">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
-    ${wish.length ? `<div class="ihead"><h3>On your Steam wishlist (${wish.length})</h3><label class="iall"><input type="checkbox" data-impall="wish"> Select all</label></div><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid" data-sec="wish">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
+    ${pkeys.size > 1 ? `<div class="iplats" id="impPlats"></div>` : ""}
+    ${owned_.length ? `<div class="ihead"><h3>You own these (<span class="icount">${owned_.length}</span>)</h3><label class="iall"><input type="checkbox" data-impall="own"> Select all</label></div><div class="igrid" data-sec="own">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
+    ${wish.length ? `<div class="ihead"><h3>On your Steam wishlist (<span class="icount">${wish.length}</span>)</h3><label class="iall"><input type="checkbox" data-impall="wish"> Select all</label></div><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid" data-sec="wish">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
     <div class="row sticky"><label class="iall"><input type="checkbox" data-impall="all"> Select everything</label><span id="impCount" class="muted">Nothing picked</span><span class="spacer"></span><button value="later" class="ghost">Not now</button><button value="add" class="primary" id="impAdd" disabled>Add picked</button></div>`;
   const form = $("#importForm");
   form._list = all; form._picked = new Set();
+  form._leaves = pleaves; form._pkeys = pkeys; form._plats = new Set();
+  importFilter(form);
   $("#importDialog").showModal();
   // covers load as they scroll into view
   const io = new IntersectionObserver(es => es.forEach(e => {
@@ -477,20 +483,41 @@ function importPick(form, i, on) {
   t.setAttribute("aria-checked", String(want));
   if (on === undefined) { importCount(form); try { FX.play.tab(); } catch {} }
 }
+/* only the games on the platforms you picked (none picked: all of them) */
+function importFilter(form) {
+  const sel = form._plats || new Set(), box = form.querySelector("#impPlats");
+  if (box) box.innerHTML = platTreeHTML(sel, form._pkeys, "ip");
+  form.querySelectorAll(".itile").forEach(t => { t.hidden = !!sel.size && !(form._leaves[+t.dataset.i] || []).some(k => sel.has(k)); });
+  form.querySelectorAll(".igrid").forEach(g => {
+    const shown = g.querySelectorAll(".itile:not([hidden])").length, total = g.querySelectorAll(".itile").length;
+    const head = g.previousElementSibling?.matches(".ihead") ? g.previousElementSibling : g.previousElementSibling?.previousElementSibling;
+    g.hidden = !shown;
+    if (head?.matches(".ihead")) { head.hidden = !shown; const n = head.querySelector(".icount"); if (n) n.textContent = sel.size ? `${shown} of ${total}` : total; }
+    const note = g.previousElementSibling?.matches("p.fine") ? g.previousElementSibling : null;
+    if (note) note.hidden = !shown;
+  });
+  importCount(form);
+}
+function importPlat(form, keys) {
+  const P = form._plats, on = keys.every(k => P.has(k));
+  keys.forEach(k => on ? P.delete(k) : P.add(k));
+  try { FX.play.tab(); } catch {}
+  importFilter(form);
+}
 function importCount(form) {
   const n = form._picked.size;
   $("#impCount").textContent = n ? `${n} picked` : "Nothing picked";
   $("#impAdd").disabled = !n;
   // the select-all boxes follow what's picked: ticked when all, half when some
   form.querySelectorAll("[data-impall]").forEach(b => {
-    const tiles = [...form.querySelectorAll(b.dataset.impall === "all" ? ".itile" : `.igrid[data-sec="${b.dataset.impall}"] .itile`)];
+    const tiles = [...form.querySelectorAll(b.dataset.impall === "all" ? ".itile:not([hidden])" : `.igrid[data-sec="${b.dataset.impall}"] .itile:not([hidden])`)];
     const on = tiles.filter(t => t.getAttribute("aria-checked") === "true").length;
     b.checked = !!tiles.length && on === tiles.length; b.indeterminate = on > 0 && on < tiles.length;
   });
 }
-/* Select all / Deselect all, for one section or everything */
+/* Select all / Deselect all, for one section or everything: only the games the platform filter shows */
 function importAll(form, sec, on) {
-  const tiles = form.querySelectorAll(sec === "all" ? ".itile" : `.igrid[data-sec="${sec}"] .itile`);
+  const tiles = form.querySelectorAll(sec === "all" ? ".itile:not([hidden])" : `.igrid[data-sec="${sec}"] .itile:not([hidden])`);
   tiles.forEach(t => importPick(form, +t.dataset.i, on));
   importCount(form);
   try { FX.play.tab(); } catch {}
@@ -500,7 +527,7 @@ async function importHide(form, i) {
   await Promise.resolve(api?.hide_games([c.id])).catch(() => null);
   form._picked.delete(i);
   form.querySelector(`.itile[data-i="${i}"]`)?.remove();
-  importCount(form);
+  importFilter(form);
   state.candidates = state.candidates.filter(x => x.id !== c.id);
   state.steamWish = (state.steamWish || []).filter(x => x.id !== c.id);
   toast(`${c.name} won't be suggested again.`, "", { label: "Undo", run: () => api?.hide_games([c.id], true).then(() => pollAccounts(true)) });
@@ -523,7 +550,7 @@ async function showHidden() {
   $("#importForm").innerHTML = `<h2>Hidden from suggestions (${list.length})</h2><p class="fine">Click a game to let Masterlog suggest it again.</p>
     <div class="hiddenlist">${list.map(c => `<button type="button" class="chip" data-unhide="${esc(c.id)}">${esc(c.name)} · ${esc(SRC_LABEL[c.source] || c.source)}</button>`).join("")}</div>
     <div class="row"><span class="spacer"></span><button value="close" class="ghost">Close</button></div>`;
-  $("#importForm")._list = []; $("#importForm")._picked = new Set();
+  $("#importForm")._list = []; $("#importForm")._picked = new Set(); $("#importForm")._plats = new Set();
   $("#importDialog").showModal();
 }
 
