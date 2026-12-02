@@ -143,7 +143,7 @@ async function asstReply(id, yes) {
 function openAssistant() {
   const d = asstDialog();
   if (!d.open) d.showModal();
-  if (!asst.log.length) asst.log.push({ who: "ai", text: `Hi! Ask me about your games and books, or tell me what to change. I'll ask before changing anything in your sheet.` });
+  if (!asst.log.length) asst.log.push({ who: "ai", text: `Ask about your games and books, or tell me what to change. I'll check before changing your sheet.` });
   asstPaint();
   $("#asstText").focus();
 }

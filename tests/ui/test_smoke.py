@@ -299,7 +299,7 @@ def test_older_platforms(page):
     assert page.evaluate("CONSOLES.has('Wii U') && PLAT_RANK.indexOf('PS1') === PLAT_RANK.indexOf('PS2') + 1")
     page.evaluate("go('stats'); 1")
     page.wait_for_timeout(600)
-    side = page.locator("#view .side section:nth-of-type(3)").inner_text().split("PS4 discs")[0]
+    side = page.locator("#view .side section", has_text="Where you'll play the rest").inner_text().split("PS4 discs")[0]
     assert "PlayStation 3" in side and "GameCube" in side and "Wii U" not in side
     page.evaluate("go('home'); 1")
 
@@ -550,4 +550,89 @@ def test_panel_header_buttons_dont_overlap(page):
     assert page.evaluate("document.querySelector('#panel .refreshinfo').getBoundingClientRect().right") <= page.evaluate("document.querySelector('#panel .close').getBoundingClientRect().left")
     page.evaluate("closePanel(); go('home'); 1")
     page.wait_for_timeout(400)
+    ok(page)
+
+
+# ---------- Masterlog 2.0 ----------
+def test_friends_tab_and_family_by_owner(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('friends'); 1")
+    page.wait_for_selector(".fcard.playing", timeout=5000)
+    assert "Playing" in page.inner_text(".fcard.playing")
+    page.wait_for_selector(".famlane", timeout=6000)
+    assert "Nika" in page.inner_text(".famsec")
+    ok(page)
+
+
+def test_play_button_starts_an_installed_game(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); loadInstalled(true); go('library'); 1")
+    page.wait_for_selector(".case .playtag", timeout=5000)
+    page.locator(".case .playtag").first.click()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__played && window.__played[0]")
+    assert page.locator("#panel.open").count() == 0          # ▶ starts the game instead of opening its page
+    ok(page)
+
+
+def test_drm_free_badge_and_modify_switch(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(300)
+    assert page.locator(".case .drmtag").count() > 0           # GOG copies on their own
+    gid = page.evaluate("state.games.find(g => g.platform === 'Steam' && g.status !== 'Wishlist').id")
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("[data-drmset=yes]", timeout=5000)
+    page.click("[data-drmset=yes]")
+    assert page.evaluate(f"!!drmFree(findItem('game', {gid}))")
+    page.click("[data-drmset=auto]")
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
+def test_sidebar_view(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(300)
+    page.click("[data-mode] [data-v=side]")
+    page.wait_for_selector(".sidev .srow", timeout=5000)
+    rows = page.locator(".srow")
+    rows.nth(2).click()
+    name = page.inner_text(".srow.on .sname")
+    assert page.inner_text("#sideDetail h2") == name
+    page.keyboard.press("ArrowDown")
+    assert page.inner_text("#sideDetail h2") != name
+    page.select_option("#sideGroup", "platform")
+    page.wait_for_selector(".sgrp", timeout=3000)
+    page.click("[data-mode] [data-v=covers]")
+    ok(page)
+
+
+def test_backgrounds(page):
+    page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")
+    assert page.locator("#towers.dream b").count() == 16
+    page.evaluate("state.settings.backdrop = 'towers'; towers(true); 1")
+    assert page.locator("#towers.towers i").count() > 10
+    page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")
+    ok(page)
+
+
+def test_assistant_confirms_before_changing(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__asstOn = true; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    page.click("#claudeBtn")
+    page.wait_for_selector("#asstDialog[open]", timeout=3000)
+    before = page.evaluate("findGame('Hades')?.status")
+    page.fill("#asstText", "mark Hades as completed")
+    page.click("#asstSend")
+    page.wait_for_selector("[data-aconfirm]", timeout=3000)
+    assert page.evaluate("findGame('Hades')?.status") == before      # nothing changes before Confirm
+    page.click("[data-acancel]")
+    page.wait_for_selector(".amsg.confirm.done", timeout=3000)
+    assert page.evaluate("findGame('Hades')?.status") == before      # nor after Cancel
+    page.evaluate("$('#asstDialog').close(); window.__asstOn = false; loadAssistant(); 1")
+    ok(page)
+
+
+def test_backups_row(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); openSettings(false, 'sheet'); 1")
+    page.wait_for_selector("#backupsBox [data-backupnow]", timeout=3000)
+    page.click("#backupsBox [data-backupnow]")
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
     ok(page)

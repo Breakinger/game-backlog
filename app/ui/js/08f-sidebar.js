@@ -101,3 +101,6 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); const n = rows[i + (e.key === "ArrowDown" ? 1 : -1)]; if (n) sidePick(n.dataset.sid, true); }
   else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); openPanel("game", row.dataset.sid); }
 }, true);
+// a redraw (new data, a status change) keeps your place in the list
+const renderBeforeSidebar = render;
+render = () => { const s = $(".sidescroll")?.scrollTop; renderBeforeSidebar(); const n = $(".sidescroll"); if (n && s) n.scrollTop = s; };

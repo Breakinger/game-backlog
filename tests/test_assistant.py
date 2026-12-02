@@ -1,7 +1,11 @@
 """The assistant's loop with a stand-in for Anthropic: read tools run at once, changes wait for the person."""
+import os
+import sys
 import types
 
-import assistant
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+
+import assistant  # noqa: E402
 
 
 def block(**k):
