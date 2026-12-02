@@ -282,6 +282,13 @@
      "A group (PC, Consoles, Handhelds) or a launcher (Heroic, Exiled) with nothing you own is hidden too",
      "The All Time Classic card's background art is half as blurry, so you can make out the game behind it"
     ]
+   },
+   {
+    "v": "1.0.60.5",
+    "date": "2026-12-02",
+    "notes": [
+     "The All Time Classic card's background art is blurred less again (30% less than 1.0.60.4), so the game behind it is clearer"
+    ]
    }
   ]
  }

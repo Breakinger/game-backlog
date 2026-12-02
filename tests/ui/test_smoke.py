@@ -420,6 +420,6 @@ def test_classic_background_blur(page):
     page.evaluate("state.settings.classic = state.games[0].name; go('ranking'); 1")
     page.wait_for_timeout(700)
     f = page.evaluate("getComputedStyle(document.querySelector('#classicBg')).filter")
-    assert "blur(13px)" in f, f
+    assert "blur(9px)" in f, f
     page.evaluate("state.settings.classic = ''; go('home'); 1")
     ok(page)
