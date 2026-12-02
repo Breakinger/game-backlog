@@ -173,6 +173,6 @@
     add_modpack: async () => wait({ ok: true }), candidate_cover: async n => art(n, 3), hide_games: async () => ({ hidden: [] }), hidden_games: async () => [],
     dlc_marks: async () => ({}), mark_dlc: async (g, d, o) => ({ [g]: { [d]: o } }), refresh_game: async () => true,
     save_ranking: async l => wait({ ok: true, where: "sheet" }), open_inside: async () => ({ ok: true }), browse_itch: async () => ({ ok: true }), itch_added: async () => [],
-    connection_script: async () => "// script", clear_covers: async () => true, open: async () => true, open_sheet: async () => true,
+    connection_script: async () => "// script", retry_script_update: async () => wait(window.SCRIPT_RETRY || { error: "Google hasn't allowed the script to update itself yet." }, 300), clear_covers: async () => true, open: async () => true, open_sheet: async () => true,
   } };
 })();

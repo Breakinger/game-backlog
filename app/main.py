@@ -70,8 +70,9 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
+SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
+MACHINE_ONLY = ("script_update", "ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
@@ -383,6 +384,7 @@ class Api:
         s["data_dir"] = self._dir
         s["ambience"] = self._ambience_info()
         s["version"] = VERSION
+        s["script"] = self._script_status()
         import tray
         s["tray_available"] = tray.available()
         s["start_with_windows"] = tray.startup_enabled()
@@ -524,6 +526,7 @@ class Api:
             if client:
                 self._maybe_update_script(client, data.get("script_version") or 1)
                 data["script_bundled"] = self._script_bundled()[0]
+                data["script_status"] = self._script_status()
                 note = getattr(self, "_script_note", None)
                 if note:
                     data["script_note"], self._script_note = note, None
@@ -2000,18 +2003,75 @@ class Api:
         except OSError:
             return 0, ""
 
-    def _maybe_update_script(self, client, current):
+    def _maybe_update_script(self, client, current, force=False):
+        """Sends a newer connection script to the sheet. If Google refuses (most often: the script hasn't been
+        allowed to update itself yet), Masterlog keeps working with the script it has, says so only in
+        Settings → Sheet, and quietly tries again at most once a day (or when you press Try again)."""
+        self._script_current = current
         bundled, code = self._script_bundled()
-        if current < 6 or bundled <= current or getattr(self, "_script_tried", 0) >= bundled:
+        last = self._settings.get("script_update") or {}
+        if current < 6 or bundled <= current:
+            if last:                                  # caught up (pasted by hand, or updated from another PC)
+                self._settings.pop("script_update", None)
+                self._write_settings()
             return
-        self._script_tried = bundled                  # once per version per run
+        if not force:
+            if getattr(self, "_script_tried", 0) >= bundled:
+                return                                # once per version per run
+            if last.get("version") == bundled and last.get("from") == current and time.time() - (last.get("at") or 0) < SCRIPT_RETRY:
+                return
+        self._script_tried = bundled
         def run():
             try:
                 client.self_update(code, bundled)
+                self._settings.pop("script_update", None)
                 self._script_note = {"ok": True, "version": bundled}
+            except Exception as e:                    # kept for Settings; never a pop-up
+                self._settings["script_update"] = {"version": bundled, "from": current, "at": time.time(), "error": str(e)[:500]}
+            try:
+                self._write_settings()
+            except OSError:
+                pass
+        if force:
+            run()
+        else:
+            threading.Thread(target=run, daemon=True).start()
+
+    def _script_status(self):
+        """For Settings → Sheet: the script is behind and couldn't update itself."""
+        last = self._settings.get("script_update")
+        if not last:
+            return None
+        e = last.get("error") or ""
+        if "script.external_request" in e or "UrlFetchApp" in e:
+            problem = "Google hasn't allowed the script to update itself yet."
+        elif "Apps Script API" in e:
+            problem = "The Google Apps Script API is switched off."
+        elif "manifest" in e:
+            problem = "The script doesn't have Masterlog's manifest yet."
+        else:
+            problem = e
+        return {"current": getattr(self, "_script_current", None) or last.get("from"), "bundled": last.get("version"), "problem": problem}
+
+    def retry_script_update(self):
+        """Settings → Sheet → Try again."""
+        client = self._script()
+        if not client:
+            return {"error": "Connect your sheet first."}
+        current = getattr(self, "_script_current", None)
+        if current is None:
+            try:
+                current = client.read().get("script_version") or 1
             except Exception as e:
-                self._script_note = {"error": str(e), "version": bundled}
-        threading.Thread(target=run, daemon=True).start()
+                return {"error": str(e)}
+        bundled = self._script_bundled()[0]
+        if current >= bundled:
+            return {"ok": True, "version": current}
+        self._maybe_update_script(client, current, force=True)
+        if self._settings.get("script_update"):
+            return {"error": self._script_status()["problem"]}
+        self._script_note = None                      # this answer already says so
+        return {"ok": True, "version": bundled}
 
     def waves(self):
         """Masterlog's updates, grouped into named waves (waves.json, bundled with the app), newest first."""
