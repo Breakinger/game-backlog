@@ -1442,8 +1442,8 @@ body.bar-away.bar-peek .barpeek svg { transform: rotate(180deg); }
 .classic { border-color: rgba(95, 200, 255, .45); box-shadow: 0 0 0 1px rgba(31, 75, 255, .5), 0 0 70px rgba(31, 75, 255, .35), 0 24px 60px rgba(0,0,0,.55); }
 .classic h2 { text-shadow: 0 0 18px rgba(95, 200, 255, .7), 0 0 36px rgba(31, 75, 255, .8); }
 .classic-award, .classic-award.oncover { filter: drop-shadow(0 0 10px rgba(95, 200, 255, .85)) drop-shadow(0 0 20px rgba(31, 75, 255, .9)) drop-shadow(0 4px 8px rgba(0,0,0,.6)); }
-/* the game's own art, blurred, behind the cosmos */
-.classic-bg { position: absolute; inset: -40px; z-index: -2; background: center / cover no-repeat; filter: blur(26px) saturate(1.2) brightness(.55); opacity: .7; }
+/* the game's own art, lightly blurred so it still reads, behind the cosmos */
+.classic-bg { position: absolute; inset: -40px; z-index: -2; background: center / cover no-repeat; filter: blur(13px) saturate(1.2) brightness(.55); opacity: .7; }
 .classic > .cosmos { z-index: -1; opacity: .8; mix-blend-mode: screen; }
 .classic-kicker .mythical { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; font-weight: 700; letter-spacing: .06em; color: #EAF6FF;
   background: linear-gradient(90deg, #071066, #1F4BFF, #5FC8FF); box-shadow: 0 0 14px rgba(95, 200, 255, .6); }

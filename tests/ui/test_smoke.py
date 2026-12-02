@@ -414,3 +414,12 @@ def test_script_update_refused_is_quiet(page):
     assert page.evaluate("$('#scriptState').textContent.includes('now version 10')")
     page.evaluate("$('#settings').close(); 1")
     ok(page)
+
+
+def test_classic_background_blur(page):
+    page.evaluate("state.settings.classic = state.games[0].name; go('ranking'); 1")
+    page.wait_for_timeout(700)
+    f = page.evaluate("getComputedStyle(document.querySelector('#classicBg')).filter")
+    assert "blur(13px)" in f, f
+    page.evaluate("state.settings.classic = ''; go('home'); 1")
+    ok(page)
