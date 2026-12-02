@@ -110,6 +110,19 @@
           <li>Copy the <b>Web app</b> link and paste it above. The sheet stays private: the app pairs with the script and keeps a secret key on this PC.</li>
         </ol>
       </details>
+      <div id="scriptBox" hidden>
+        <small id="scriptState"></small>
+        <details class="howto" id="scriptFix">
+          <summary>Let the script update itself (one time)</summary>
+          <ol>
+            <li>In your Google Sheet, open <b>Extensions → Apps Script</b>.</li>
+            <li>Open <b>appsscript.json</b>, replace everything in it, and <b>Save</b>. <button type="button" class="linkish" data-copy="manifest">Copy the manifest</button> Don't see it? <b>Project Settings</b> (gear icon) → tick <b>Show "appsscript.json" manifest file</b>.</li>
+            <li>Press <b>Deploy → Manage deployments</b>, click the pencil on the active one, set <b>Version: New version</b>, and <b>Deploy</b>. When Google asks, allow access (if it says the app isn't verified: <b>Advanced → Go to (unsafe)</b>; it's your own script).</li>
+            <li>Make sure the <b>Google Apps Script API</b> is <b>On</b>: <button type="button" class="linkish" data-url="https://script.google.com/home/usersettings">open this page</button>.</li>
+            <li>Come back and press <b>Try again</b>.</li>
+          </ol>
+        </details>
+      </div>
       <label>Check the sheet for changes every
         <select name="refresh_minutes">
           <option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option>

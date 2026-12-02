@@ -46,6 +46,7 @@ function bindGlobal() {
   });
   $("#copyScript").addEventListener("click", copyScript);
   $("#copyManifest").addEventListener("click", copyManifest);
+  document.querySelectorAll("[data-copy=manifest]").forEach(b => b.addEventListener("click", copyManifest));
   document.querySelectorAll("[data-stab]").forEach(b => b.addEventListener("click", () => showSettingsTab(b.dataset.stab)));
   $("#logoList")?.addEventListener("click", e => { const b = e.target.closest("[data-logo]"); if (b) logoAction(b); });
   document.querySelectorAll("[data-diag]").forEach(b => b.addEventListener("click", () => {

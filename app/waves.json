@@ -270,6 +270,15 @@
      "Reddit only rests after every way in is refused, for 15 minutes at first and never more than 2 hours (it was up to 6)",
      "When Reddit still says no, the tab shows what it answered and the time Masterlog tries again"
     ]
+   },
+   {
+    "v": "1.0.60.4",
+    "date": "2026-12-02",
+    "notes": [
+     "No more \"Couldn't update the sheet's connection script\" pop-up on every start: when Google won't let the script update itself, Masterlog keeps working with the script you have",
+     "Settings → Sheet & sources shows which script version you have, why it couldn't update, the one-time steps to allow it, and a Try again button",
+     "Masterlog quietly tries the update again once a day, so it catches up by itself once the script is allowed"
+    ]
    }
   ]
  }
