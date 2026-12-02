@@ -294,6 +294,25 @@
      "When Reddit says no, the tab offers the Reddit window right there",
      "The All Time Classic card's background art is blurred less again (30% less than 1.0.60.4), so the game behind it is clearer"
     ]
+   },
+   {
+    "v": "1.0.60.6",
+    "date": "2026-12-02",
+    "notes": [
+     "Set the day you finished a game yourself: in Modify, Progress shows Finished on when the game is Completed, filled in with the day the sheet stamped",
+     "Pick an earlier day, or tick \"Long ago, I don't know the date\", and Save: your day replaces the sheet's own stamp",
+     "Dropped games get a Dropped on date you can change the same way",
+     "Setting a game to Completed in Modify fills in today, so you can change it before you save"
+    ]
+   },
+   {
+    "v": "1.0.60.7",
+    "date": "2026-12-02",
+    "notes": [
+     "Leaks and rumors is a compact list now: one row per post, without the blurry pictures (they still show when you open a post)",
+     "Each subreddit has its own color, on its rows and on its filter button, so you can tell them apart at a glance",
+     "Flairs, spoiler blur and Open the source stay as they were"
+    ]
    }
   ]
  }
