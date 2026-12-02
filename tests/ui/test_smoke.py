@@ -277,7 +277,6 @@ def test_older_platforms(page):
     assert "NINTENDO GAMECUBE" in text and "PS3" in text
     leaves = page.evaluate("[...document.querySelectorAll('#view [data-pleaf]')].map(b => b.dataset.pleaf)")
     assert {"ps1", "ps3", "gcn"} <= set(leaves) and not {"wii", "wiiu"} & set(leaves)
-    assert {"xbox", "xboxpc"} <= set(leaves)
     for plat, disc in (("PS1", "ps1"), ("PS3", "ps3"), ("GameCube", "gcn")):
         assert page.locator(f"#view .case.p-{plat} .media.disc.{disc}").count()
         gid = page.evaluate(f"state.games.find(g => g.platform === '{plat}').id")
@@ -361,6 +360,45 @@ def test_leaks_and_rumors(page):
     ok(page)
 
 
+def test_filters_show_owned_platforms_only(page):
+    """The platform filters list only platforms you own a game on: a wishlist game doesn't count, Xbox isn't always
+    shown, and a group or launcher with nothing owned disappears. A platform you're filtering by stays."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); 1")
+    saved = page.evaluate("JSON.stringify(state.games.map(g => [g.status, g.platform, g.play_on]))")
+    leaves = lambda: set(page.evaluate("[...document.querySelectorAll('#view [data-pleaf]')].map(b => b.dataset.pleaf)"))
+    groups = lambda: page.evaluate("[...document.querySelectorAll('#view .phead, #view .psubhead')].map(b => b.textContent)")
+    try:
+        # nothing owned on Xbox Series / One or Xbox PC (wishlist only), nothing at all on Epic or GOG
+        page.evaluate("""state.games.forEach(g => {
+            if (['Xbox Series', 'Xbox One', 'Xbox PC'].includes(g.platform)) g.status = 'Wishlist';
+            if (['Epic Games', 'GOG'].includes(g.platform)) { g.platform = 'Steam'; }
+            if (['Switch', 'Switch 2'].includes(g.platform)) g.status = 'Wishlist';
+            if (g.play_on === 'Steam Deck') g.play_on = 'PC';
+        }); state.filter.plats.clear(); go('library'); 1""")
+        page.wait_for_timeout(600)
+        got = leaves()
+        assert page.evaluate("state.games.some(g => g.platform === 'Xbox Series')"), "mock should have a wishlisted Xbox game"
+        assert not {"xbox", "xboxpc", "epic", "gog", "switch", "deck"} & got, got
+        assert {"steam", "ps2"} <= got, got
+        assert "Heroic" not in groups() and "Handhelds" not in groups(), groups()
+        # the backlog's filters follow the same rule
+        page.evaluate("go('backlog'); 1")
+        page.wait_for_timeout(500)
+        assert not {"xbox", "xboxpc", "switch"} & leaves()
+        # owning one Xbox game brings Xbox back
+        page.evaluate("state.games.find(g => g.platform === 'Xbox Series').status = 'Library'; go('library'); 1")
+        page.wait_for_timeout(500)
+        assert "xbox" in leaves() and "xboxpc" not in leaves()
+        # a platform you're filtering by stays, so you can turn it off
+        page.evaluate("state.filter.plats.add('xboxpc'); go('library'); 1")
+        page.wait_for_timeout(500)
+        assert "xboxpc" in leaves()
+    finally:
+        page.evaluate(f"""const s = JSON.parse({saved!r}); state.games.forEach((g, i) => {{ [g.status, g.platform, g.play_on] = s[i]; }});
+            state.filter.plats.clear(); go('library'); 1""")
+    ok(page)
+
+
 def test_script_update_refused_is_quiet(page):
     """A refused connection script update: no pop-up on sync, a quiet line in Settings → Sheet, and Try again works."""
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('#toast').hidden = true; 1")
@@ -375,4 +413,13 @@ def test_script_update_refused_is_quiet(page):
     page.click("#scriptState button"); page.wait_for_timeout(700)
     assert page.evaluate("$('#scriptState').textContent.includes('now version 10')")
     page.evaluate("$('#settings').close(); 1")
+    ok(page)
+
+
+def test_classic_background_blur(page):
+    page.evaluate("state.settings.classic = state.games[0].name; go('ranking'); 1")
+    page.wait_for_timeout(700)
+    f = page.evaluate("getComputedStyle(document.querySelector('#classicBg')).filter")
+    assert "blur(13px)" in f, f
+    page.evaluate("state.settings.classic = ''; go('home'); 1")
     ok(page)

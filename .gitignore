@@ -9,3 +9,6 @@ dev/preview.html
 tests/fixtures/*_feed.xml
 tests/fixtures/steam_schedule.html
 tests/fixtures/yt_*.html
+
+# downloaded Python wheels never belong in the repo
+*.whl

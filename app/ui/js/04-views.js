@@ -416,8 +416,9 @@ const PLAT_TREE = [
 ];
 const PLAT_LEAVES = PLAT_TREE.flatMap(t => t.items.flatMap(i => i.sub ? i.items.map(x => ({ ...x, c: i.c })) : [i]));
 function platPicker(f) {
-  // a platform shows once you have a game on it; Xbox and Xbox PC always show, so you can filter by them before your first Xbox game
-  const has = new Set([...PLAT_LEAVES.filter(l => state.games.some(l.match)).map(l => l.key), "xbox", "xboxpc"]);
+  // a platform shows only once you own a game on it (wishlist games don't count); one you're filtering by stays so you can turn it off
+  const mine = state.games.filter(owned).concat(accountCopies().filter(owned));
+  const has = new Set([...PLAT_LEAVES.filter(l => mine.some(l.match)).map(l => l.key), ...f.plats]);
   const leaf = (l, c) => `<button type="button" class="pleaf" data-pleaf="${l.key}" aria-pressed="${f.plats.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
   const allOn = keys => keys.length && keys.every(k => f.plats.has(k));
   return `<div class="plats" role="group" aria-label="Where you play">${PLAT_TREE.map(t => {
