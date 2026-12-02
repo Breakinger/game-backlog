@@ -2519,3 +2519,18 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .flairs .chip.fl:not(.on) { text-decoration: line-through; opacity: .6; }
 .subadd input { flex: 1; min-width: 200px; }
 #scriptState { display: block; margin-bottom: 8px; }
+
+/* Leaks and rumors as rows: a colored subreddit tag and bar, flair, title, time and source */
+.news-rows { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.nrow { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; padding: 10px 14px 10px 12px;
+  border-bottom: 1px solid var(--line); border-left: 3px solid var(--sub, var(--line-strong)); border-radius: 0; contain-intrinsic-size: 900px 56px; }
+.nrow:hover, .nrow:focus-visible { background: rgba(255,255,255,.04); }
+.nrow .nsub { color: var(--sub); font-weight: 700; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nrow .nrmain { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.nrow .ntags { flex: none; flex-wrap: nowrap; }
+.nrow h3 { font-size: 16px; line-height: 1.35; margin: 0; }
+.nrow .nrmeta { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.nrow .nrmeta .linkish { font-size: 12.5px; }
+.nrow.spoiler h3 { filter: blur(6px); user-select: none; }
+.chip.subchip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sub); margin-right: 7px; vertical-align: 1px; }
+@media (max-width: 1100px) { .nrow { grid-template-columns: minmax(0, 1fr) auto; } .nrow .nsub { grid-column: 1 / -1; } .nrow .nrmain { flex-wrap: wrap; } }

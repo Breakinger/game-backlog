@@ -304,6 +304,15 @@
      "Dropped games get a Dropped on date you can change the same way",
      "Setting a game to Completed in Modify fills in today, so you can change it before you save"
     ]
+   },
+   {
+    "v": "1.0.60.7",
+    "date": "2026-12-02",
+    "notes": [
+     "Leaks and rumors is a compact list now: one row per post, without the blurry pictures (they still show when you open a post)",
+     "Each subreddit has its own color, on its rows and on its filter button, so you can tell them apart at a glance",
+     "Flairs, spoiler blur and Open the source stay as they were"
+    ]
    }
   ]
  }
