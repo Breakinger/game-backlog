@@ -2641,3 +2641,26 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .ovfriends small { color: var(--muted); }
 .friendchip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #5BD38A; margin-right: 6px; box-shadow: 0 0 6px #5BD38A; }
 .famsec .blane { padding-left: 0; padding-right: 0; }
+
+/* ---------- 2.0: Play and DRM-free ---------- */
+.case .drmtag { position: absolute; z-index: 6; left: 9%; top: 13.5%; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px 3px 5px; border-radius: 4px;
+  font-size: 10px; font-weight: 900; letter-spacing: .08em; color: #0B1A0F; background: linear-gradient(180deg, #B6FF8F, #4FD66B); box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.5), 0 0 12px rgba(120, 255, 140, .35); }
+.drmtag svg { width: 11px; height: 11px; }
+.drmtag.row { margin-left: 8px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .05em; color: #0B1A0F; background: #6BE07F; vertical-align: 1px; }
+.case .playtag { position: absolute; z-index: 7; right: 5%; top: 13.5%; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #06210F;
+  background: radial-gradient(circle at 35% 30%, #A6FFB9, #2FBF5A 70%); box-shadow: 0 0 0 2px rgba(6, 12, 31, .7), 0 4px 12px rgba(0,0,0,.55); opacity: .88; transform: scale(.92); transition: transform .15s, opacity .15s, box-shadow .15s; cursor: pointer; }
+.case .playtag svg { width: 16px; height: 16px; margin-left: 2px; }
+.case:hover .playtag, .case:focus-visible .playtag { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 2px rgba(6, 12, 31, .7), 0 0 18px rgba(91, 211, 138, .8); }
+.case .playtag:hover { transform: scale(1.18); }
+.playtag.row { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; color: #06210F; background: #4FD66B; vertical-align: -4px; cursor: pointer; }
+.playtag.row svg { width: 12px; height: 12px; margin-left: 1px; }
+.playbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; }
+.playbtn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 26px 10px 20px; border: 0; border-radius: 6px; font: inherit; font-size: 18px; font-weight: 800; letter-spacing: .04em;
+  color: #06210F; background: linear-gradient(180deg, #8CF5A4, #2FBF5A); box-shadow: 0 6px 20px rgba(47, 191, 90, .35); cursor: pointer; }
+.playbtn svg { width: 22px; height: 22px; }
+.playbtn:hover { filter: brightness(1.08); box-shadow: 0 6px 26px rgba(47, 191, 90, .55); }
+.playbar small { color: var(--muted); }
+.playbar small .linkish.on { color: var(--ok); }
+.drmwiki { display: flex; align-items: center; gap: 8px; color: #8CF5A4; font-size: 13px; margin: 4px 0 10px; }
+.drmwiki svg { width: 14px; height: 14px; }
+.mdrm .seg { margin-bottom: 6px; }

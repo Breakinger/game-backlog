@@ -293,7 +293,7 @@ function gameListHTML(list) {
       const p = plat(g.platform);
       const canCheck = state.canEdit && owned(g) && g.status !== "Completed" && g.type !== "Live service";
       return `<tr data-id="${g.id}" data-kind="game" tabindex="0" class="${g.status === "Wishlist" ? "unowned" : ""}">
-        <td class="name ${g.status === "Completed" ? "done" : ""}">${esc(g.name)}${state.updated[g.name] ? ` <span class="fresh-dot" title="Newly updated">NEW</span>` : ""}${canCheck ? `<button class="rowcheck" data-qc="${g.id}" data-qkind="game" title="Mark as completed">✓</button>` : ""}</td>
+        <td class="name ${g.status === "Completed" ? "done" : ""}">${playTag(g, "row")}${esc(g.name)}${drmTag(g, "row")}${state.updated[g.name] ? ` <span class="fresh-dot" title="Newly updated">NEW</span>` : ""}${canCheck ? `<button class="rowcheck" data-qc="${g.id}" data-qkind="game" title="Mark as completed">✓</button>` : ""}</td>
         <td>${selectCell("games", "status", g)}</td><td>${selectCell("games", "priority", g)}</td>
         ${td("Finished", `<td class="date">${g.completed ? "✓ " + g.completed : g.status === "Completed" ? "unknown" : g.dropped ? "✗ " + g.dropped : ""}</td>`)}
         <td><span class="platpill" style="background:${p.chip};color:${p.chipText}">${esc(g.platform)}</span></td>

@@ -25,6 +25,8 @@
     get_settings: async () => ({ intro: !window.SKIP_INTRO, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
     save_settings: async s => s, set_pref: async () => true,
     book_recap: async (b, page, pages) => ({ source: "Wikipedia", url: "https://en.wikipedia.org/wiki/x", share: page / (pages || 1), parts: page ? [{ title: "Book one", text: "The hero arrives on a desert planet.\n\nA betrayal follows." }] : [], previously: [], none: page ? null : "Add the page you're on." }),
+    installed: async () => wait({ found: 3, stores: ["steam", "gog"], games: { "Hollow Knight": [{ store: "steam", platform: "Steam", id: "367520", via: "steam" }, { store: "gog", platform: "GOG", id: "1", via: "heroic" }], "Hades": [{ store: "steam", platform: "Steam", id: "1145360", via: "steam" }] } }),
+    play: async (name, store) => (window.__played = [name, store], { ok: true, store }),
     friends: async () => wait({ busy: false, linked: { steam: true, psn: true }, sources: { steam: { count: 3 }, psn: { count: 2 } },
       owners: { "Hollow Knight": [{ name: "Nika", src: "steam", how: "owns" }, { name: "rainbow_dash_77", src: "psn", how: "played" }], "Hades": [{ name: "Nika", src: "steam", how: "owns" }] },
       list: [{ id: "steam:1", src: "steam", name: "Nika", state: "playing", game: "Hollow Knight", url: "https://steamcommunity.com/id/x", games: 214 },

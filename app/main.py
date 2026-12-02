@@ -27,6 +27,7 @@ import youtube
 import feeds
 import family
 import friends
+import launch
 import chrome
 import deals
 import modpacks
@@ -929,7 +930,8 @@ class Api:
     def link_account(self, source, a="", b=""):
         try:
             fn = {"steam": lambda: self._accounts.link_steam(a, b), "psn": lambda: self._accounts.link_psn(a),
-                  "heroic": self._accounts.link_heroic, "itch": lambda: self._accounts.link_itch(a), "xbox": self._accounts.link_xbox}[source]
+                  "heroic": self._accounts.link_heroic, "itch": lambda: self._accounts.link_itch(a), "xbox": self._accounts.link_xbox,
+                  "ea": lambda: self._accounts.link_local("ea"), "ubisoft": lambda: self._accounts.link_local("ubisoft")}[source]
             out = fn()
             if out.get("pending"):
                 return out      # Xbox: you finish signing in on Microsoft's page; xbox_link_poll() picks it up
@@ -1352,6 +1354,45 @@ class Api:
         return {"ok": True}
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
+    # ----- Play: games installed on this PC -----
+    def _installed_map(self, force=False):
+        """{sheet game name: [installed copies]}: matched by Steam app id first, then by name."""
+        items = launch.scan(accounts.Heroic.folder(), force)
+        facts = self._facts()
+        by_appid = {str(g.get("appid") or ""): n for n, g in facts.items() if g.get("appid")}
+        names = {}
+        for g in self._sheet_games():
+            names.setdefault(accounts._norm(g.get("name") or ""), g.get("name"))
+        out = {}
+        for it in items:
+            n = by_appid.get(str(it["id"])) if it["store"] == "steam" else None
+            n = n or names.get(accounts._norm(it["name"]))
+            if n:
+                out.setdefault(n, []).append(it)
+        return out, items
+
+    def installed(self, force=False):
+        """What's installed on this PC, for the Play buttons: {name: [{store, platform, id}]} plus how many were found."""
+        try:
+            m, items = self._installed_map(bool(force))
+        except Exception as e:
+            return {"games": {}, "found": 0, "error": str(e)}
+        return {"games": {n: [{"store": x["store"], "platform": launch.STORE_PLATFORM.get(x["store"]), "id": x["id"], "via": x.get("via", x["store"])}
+                              for x in v] for n, v in m.items()},
+                "found": len(items), "stores": sorted({x["store"] for x in items})}
+
+    def play(self, name, store=None):
+        """Starts a game through the launcher it's installed with (the one you pick, or the first found)."""
+        m, _ = self._installed_map()
+        copies = m.get(name) or []
+        pick = next((x for x in copies if x["store"] == store), copies[0] if copies else None)
+        if not pick:
+            return {"error": f"{name} doesn't seem to be installed on this PC."}
+        err = launch.play(pick)
+        if err:
+            return {"error": err}
+        return {"ok": True, "store": pick["store"]}
+
     # ----- friends (Steam and PSN, read-only) -----
     def friends(self, force=False):
         """Your Steam and PlayStation friends, who's online, and which of your games they have. Refreshed in the

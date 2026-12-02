@@ -101,6 +101,8 @@ async function start() {
   setTimeout(() => loadDeals(false), 6000); every(30 * 60 * 1000, () => loadDeals(false));
   every(60 * 1000, pollRenames);
   setTimeout(loadFamily, 3000); every(10 * 60 * 1000, loadFamily);
+  setTimeout(loadInstalled, 2500); every(5 * 60 * 1000, () => loadInstalled());
+  setTimeout(loadFriends, 5000); every(10 * 60 * 1000, () => loadFriends());
   setTimeout(setupChrome, 600);
   every(5000, async () => { const a = await Promise.resolve(api?.itch_added()).catch(() => []); if (a?.length) { toast(`Added to your wishlist from itch.io: ${a.join(", ")}.`, "party"); sync(true); } });
   every(15 * 60 * 1000, () => { if (state.catalog === "news") loadNews(state.view, true); });
