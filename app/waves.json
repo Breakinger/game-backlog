@@ -259,6 +259,13 @@
      "When the sheet refuses a value, the message names the column",
      "Sheet connection script 10 (updates itself)"
     ]
+   },
+   {
+    "v": "1.0.60.3",
+    "date": "2026-12-02",
+    "notes": [
+     "The All Time Classic card's background art is half as blurry, so you can make out the game behind it"
+    ]
    }
   ]
  }
