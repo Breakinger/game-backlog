@@ -20,7 +20,8 @@ function applyData(res) {
 function scriptNotice(res) {
   const n = res.script_note;
   if (n?.ok) toast(`Your sheet's connection script updated itself to version ${n.version}.`, "ok");
-  else if (n?.error) toast(`Couldn't update the sheet's connection script: ${n.error}`, "err", { label: "How to fix", run: () => openSettings(true) });
+  /* a refused update is never a pop-up: the app keeps working with the script it has, and Settings → Sheet says why */
+  if ("script_status" in res && state.settings) state.settings.script = res.script_status;
   const cur = res.script_version || 1, want = res.script_bundled || 0;
   if (state.canEdit && cur < 6 && want > cur && !scriptNotice.shown) {
     scriptNotice.shown = true;
@@ -183,9 +184,35 @@ function openSettings(showHowTo, tab = "sheet") {
   $("#connState").textContent = st.connected ? "Connected. You can edit and add from the app." : st.link_kind === "csv" ? "Read-only: this is a published sheet link. Use the connection script below to edit from the app." : "Paste the Web app link from the connection script.";
   $("#connState").className = st.connected ? "ok" : "";
   $("#settingsForm .howto").open = !!showHowTo && !st.connected;
+  scriptState(st.connected && st.script);
   $("#versionText").textContent = `Masterlog ${st.version || "dev"}`;
   showSettingsTab(tab);
   $("#settings").showModal();
+}
+/* Settings → Sheet: the connection script is behind and Google refused to let it update itself */
+function scriptState(sc) {
+  $("#scriptBox").hidden = !sc;
+  if (!sc) return;
+  $("#scriptFix").hidden = false;
+  const s = $("#scriptState");
+  s.className = "";
+  s.textContent = `Your sheet's connection script is version ${sc.current || "?"}; Masterlog has version ${sc.bundled}. ${sc.problem} Everything still works with the one you have. `;
+  const b = document.createElement("button"); b.type = "button"; b.className = "linkish"; b.textContent = "Try again";
+  b.addEventListener("click", retryScript);
+  s.append(b);
+}
+async function retryScript() {
+  const s = $("#scriptState");
+  s.textContent = "Updating the connection script…";
+  const r = await api.retry_script_update().catch(e => ({ error: String(e) }));
+  if (r?.ok) {
+    state.settings.script = null;
+    s.textContent = `Your sheet's connection script is now version ${r.version}.`; s.className = "ok";
+    $("#scriptFix").hidden = true;
+  } else {
+    scriptState({ ...(state.settings.script || {}), problem: r?.error || "It didn't work." });
+    $("#scriptFix").open = true;
+  }
 }
 function ambienceState() {
   const a = state.settings.ambience;
