@@ -330,6 +330,15 @@ def test_leaks_and_rumors(page):
     titles = page.locator("#newsBody .nitem h3").all_inner_texts()
     assert titles and not any("What do you all think" in t for t in titles)   # Discussion flair starts off
     assert "hidden" in page.locator(".nhid").inner_text()
+    # compact rows: no pictures, and each subreddit has its own color, the same on its row and its filter chip
+    assert page.locator("#newsBody .nrow").count() and not page.locator("#newsBody img, #newsBody .nthumb").count()
+    colors = page.evaluate("[...document.querySelectorAll('#newsBody .nrow')].map(r => [r.querySelector('.nsub').textContent, r.style.getPropertyValue('--sub')])")
+    by_sub = {}
+    for sub, c in colors:
+        assert by_sub.setdefault(sub, c) == c and c
+    assert len(set(by_sub.values())) == len(by_sub) == 4
+    chip = page.evaluate("[...document.querySelectorAll('.subchip')].map(c => [c.dataset.nsrc, c.style.getPropertyValue('--sub')])")
+    assert all(by_sub[s] == c for s, c in chip if s in by_sub)
     assert not page.locator("#newsBody .nmeta").filter(has_text="comments").count()
     page.click("[data-nkind=rumor]")
     kinds = page.evaluate("[...document.querySelectorAll('#newsBody .nflair:not(.sp)')].map(e => e.className)")

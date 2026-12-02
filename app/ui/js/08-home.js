@@ -424,6 +424,25 @@ async function loadNews(sec, force) {
 }
 // the Reddit window (Open Reddit) read posts: show them
 window.leaksFromWindow = () => { if (newsState.data.leaks) newsState.data.leaks.t = 0; loadNews("leaks", true); };
+/* each subreddit keeps its own color: the order you follow them in, so the first few never clash */
+const SUB_COLORS = ["#2EC4B6", "#B388FF", "#FF9F43", "#5BD38A", "#FF6FB5", "#4FC3F7", "#E0C341", "#9CCC65", "#F78C6B", "#7986CB"];
+function subColor(source) {
+  const name = (source || "").replace(/^r\//, "").toLowerCase();
+  const i = leakSubs().findIndex(s => s.sub.toLowerCase() === name);
+  if (i >= 0) return SUB_COLORS[i % SUB_COLORS.length];
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return SUB_COLORS[h % SUB_COLORS.length];
+}
+/* Leaks and rumors: one compact row per post, no pictures (they open with the post) */
+function leakRowHTML(it, seenBefore) {
+  const fresh = seenBefore && it.date > seenBefore;
+  const spoil = it.spoiler && state.settings.leaks_blur !== false ? " spoiler" : "";
+  const flair = it.flair ? `<span class="nflair f-${esc(it.kind || "other")}">${esc(it.flair)}</span>` : "";
+  return `<article class="nitem nrow${spoil}${fresh ? " fresh" : ""}" data-read="${esc(it.url || "")}" tabindex="0" style="--sub:${subColor(it.source)}">
+    <span class="nsub">${esc(it.source || "")}</span>
+    <div class="nrmain"><div class="ntags">${fresh ? `<span class="nnew">New</span>` : ""}${flair}${spoil ? `<span class="nflair sp">Spoiler · click to reveal</span>` : ""}</div><h3>${esc(it.title)}</h3></div>
+    <div class="nrmeta"><span>${esc(ago(it.date))}</span>${it.domain ? `<span>${esc(it.domain)}</span>` : ""}${it.link ? `<button class="linkish" data-url="${esc(it.link)}">Open the source</button>` : ""}</div></article>`;
+}
 function newsItemHTML(it, lead, sec, seenBefore) {
   const fresh = seenBefore && it.date > seenBefore;
   const kind = sec !== "leaks" && it.kind && it.kind !== "news" ? `<span class="nk k-${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span>` : "";
@@ -447,7 +466,7 @@ function paintNews(sec) {
   const pool = leaks ? leakItems(d) : d.items;
   const srcs = [...new Set(pool.map(i => sec === "yours" ? i.game : i.source))].filter(Boolean);
   const pick = newsState.source[sec] || "All";
-  const chips = srcs.length > 1 ? ["All", ...srcs.slice(0, sec === "yours" ? 18 : 12)].map(x => `<button class="chip ${x === pick ? "on" : ""}" data-nsrc="${esc(x)}">${esc(x === "All" && leaks ? "All subreddits" : x)}</button>`).join("") : "";
+  const chips = srcs.length > 1 ? ["All", ...srcs.slice(0, sec === "yours" ? 18 : 12)].map(x => `<button class="chip ${x === pick ? "on" : ""}${leaks && x !== "All" ? " subchip" : ""}" data-nsrc="${esc(x)}"${leaks && x !== "All" ? ` style="--sub:${subColor(x)}"` : ""}>${esc(x === "All" && leaks ? "All subreddits" : x)}</button>`).join("") : "";
   const kpick = newsState.kind;
   if (filt) filt.innerHTML = leaks ? `<div class="kchips">${LEAK_KINDS.map(([k, l]) => `<button class="chip k-${k} ${k === kpick ? "on" : ""}" data-nkind="${k}">${l}</button>`).join("")}</div>${chips ? `<span class="fsep"></span>${chips}` : ""}` : chips;
   const items = pool.filter(i => (pick === "All" || (sec === "yours" ? i.game : i.source) === pick) && (!leaks || kpick === "all" || i.kind === kpick));
@@ -462,6 +481,12 @@ function paintNews(sec) {
   const hid = hidden ? `<p class="fine nhid">${hidden} ${hidden === 1 ? "post" : "posts"} with flairs you've turned off (discussion and the like) are hidden. <button class="linkish" id="subsOpen2">Choose flairs</button></p>` : "";
   if (!items.length) {
     body.innerHTML = errs + `<p class="muted news-empty">${sec === "yours" && d.pending ? "Fetching news for your games. This fills in over the next minute." : leaks && !(d.subs || []).length ? "You're not following any subreddits. Press Subreddits to add some." : "Nothing here yet."}</p>` + hid;
+    return;
+  }
+  if (leaks) {
+    body.innerHTML = errs + `<div class="news-rows">${items.slice(0, 150).map(i => leakRowHTML(i, seenBefore)).join("")}</div>` + hid;
+    newsState.seen[sec] = Math.max(seenBefore, ...items.map(i => i.date || 0));
+    uiSet("news_seen", newsState.seen);
     return;
   }
   const lead = items.find(i => i.thumb) || items[0];
