@@ -95,30 +95,91 @@ def test_cheapshark_stops_after_429(monkeypatch):
 
 # ---------- Reddit ----------
 
-def test_reddit_rests_after_a_refusal_instead_of_trying_every_way(monkeypatch):
+def _fresh_reddit(monkeypatch, browser=None):
+    monkeypatch.setattr(feeds, "BROWSER_FETCH", {"fn": browser})
+    monkeypatch.setattr(feeds, "REDDIT_APP", {"id": None})
+    monkeypatch.setattr(feeds, "_way", {"last": None})
+    monkeypatch.setattr(feeds, "_skip", {})
+    monkeypatch.setattr(feeds, "REDDIT", health.Gate("Reddit", gap=0, rest=60))
+
+
+# what www.reddit.com/r/<sub>/new/.rss sends: an Atom feed, with the post's HTML in <content>
+ATOM = """<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<category term="DCULeaks" label="r/DCULeaks"/><updated>2026-12-02T20:00:00+00:00</updated><id>/r/DCULeaks/new/.rss</id>
+<link rel="alternate" href="https://www.reddit.com/r/DCULeaks/new/"/><title>newest submissions : DCULeaks</title>
+<entry><author><name>/u/someone</name><uri>https://www.reddit.com/user/someone</uri></author><category term="DCULeaks" label="r/DCULeaks"/>
+<content type="html">&lt;!-- SC_OFF --&gt;&lt;div class="md"&gt;&lt;p&gt;Per &lt;a href="https://example.com/scoop"&gt;the trades&lt;/a&gt;, filming starts in &lt;strong&gt;March&lt;/strong&gt;.&lt;/p&gt;
+&lt;ul&gt;&lt;li&gt;Atlanta&lt;/li&gt;&lt;li&gt;London&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;&lt;!-- SC_ON --&gt; &amp;#32; submitted by &amp;#32; &lt;a href="https://www.reddit.com/user/someone"&gt; /u/someone &lt;/a&gt; &lt;br/&gt; &lt;span&gt;&lt;a href="https://www.reddit.com/r/DCULeaks/comments/1abc/rumor_filming_starts_in_march/"&gt;[link]&lt;/a&gt;&lt;/span&gt; &amp;#32; &lt;span&gt;&lt;a href="https://www.reddit.com/r/DCULeaks/comments/1abc/rumor_filming_starts_in_march/"&gt;[comments]&lt;/a&gt;&lt;/span&gt;</content>
+<id>t3_1abc</id><link href="https://www.reddit.com/r/DCULeaks/comments/1abc/rumor_filming_starts_in_march/"/>
+<updated>2026-12-02T19:00:00+00:00</updated><published>2026-12-02T19:00:00+00:00</published><title>[Rumor] Filming starts in March</title></entry>
+<entry><author><name>/u/other</name></author><category term="DCULeaks" label="r/DCULeaks"/>
+<content type="html">&lt;table&gt; &lt;tr&gt;&lt;td&gt; &lt;a href="https://www.reddit.com/r/DCULeaks/comments/1abd/set_photo/"&gt; &lt;img src="https://b.thumbs.redditmedia.com/x.jpg" alt="Set photo" title="Set photo" /&gt; &lt;/a&gt; &lt;/td&gt;&lt;td&gt; &amp;#32; submitted by &amp;#32; &lt;a href="https://www.reddit.com/user/other"&gt; /u/other &lt;/a&gt; &lt;br/&gt; &lt;span&gt;&lt;a href="https://i.redd.it/abc123.jpeg"&gt;[link]&lt;/a&gt;&lt;/span&gt; &amp;#32; &lt;span&gt;&lt;a href="https://www.reddit.com/r/DCULeaks/comments/1abd/set_photo/"&gt;[comments]&lt;/a&gt;&lt;/span&gt; &lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</content>
+<id>t3_1abd</id><media:thumbnail url="https://b.thumbs.redditmedia.com/x.jpg"/><link href="https://www.reddit.com/r/DCULeaks/comments/1abd/set_photo/"/>
+<updated>2026-12-02T18:00:00+00:00</updated><published>2026-12-02T18:00:00+00:00</published><title>Set photo from Atlanta</title></entry>
+</feed>"""
+
+
+def test_reddit_feed_reads_posts_like_the_listing():
+    posts = feeds.reddit_feed(ATOM.encode(), "r/DCULeaks")
+    assert [p["title"] for p in posts] == ["[Rumor] Filming starts in March", "Set photo from Atlanta"]
+    a, b = posts
+    assert a["url"] == "https://www.reddit.com/r/DCULeaks/comments/1abc/rumor_filming_starts_in_march/"
+    assert a["kind"] == "rumor" and a["flair"] == "Rumor" and a["date"] == 1796238000
+    assert "[the trades](https://example.com/scoop)" in a["text"] and "**March**" in a["text"] and "- London" in a["text"]
+    assert "submitted by" not in a["text"] and a["link"] == ""
+    assert b["images"] == ["https://i.redd.it/abc123.jpeg"] and b["thumb"] == "https://b.thumbs.redditmedia.com/x.jpg"
+    assert b["domain"] == "i.redd.it" and b["text"] == "" and b["kind"] == "other"
+
+
+def test_reddit_feed_refuses_a_login_page():
+    with pytest.raises(Exception):
+        feeds.reddit_feed(b"<!doctype html><html><body>Log in</body></html>", "r/x")
+
+
+def test_reddit_uses_the_feed_when_the_listing_is_refused(monkeypatch):
+    """What users saw: Reddit refused the JSON listing, and Masterlog gave up without trying the feed."""
     calls = []
 
-    def refuse(req, *a, **k):
-        url = req.full_url if hasattr(req, "full_url") else str(req)
+    def fake(req, *a, **k):
+        url = req.full_url
         calls.append(url)
-        raise http_error(url, 403)
+        if ".json" in url:
+            raise http_error(url, 403)
+        assert url.startswith("https://www.reddit.com/r/") and url.endswith("/new/.rss?limit=50")
+        assert "masterlog" in req.get_header("User-agent").lower()      # says who it is, no browser disguise
+        return io.BytesIO(ATOM.encode())
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    _fresh_reddit(monkeypatch)
+    posts = feeds.reddit("DCULeaks", "r/DCULeaks")
+    assert len(posts) == 2 and len(calls) == 2
+    assert not feeds.REDDIT.resting()
+    # next subreddit: straight to the feed, the refused listing isn't asked again
+    calls.clear()
+    feeds.reddit("MarvelStudiosSpoilers", "r/MarvelStudiosSpoilers")
+    assert len(calls) == 1 and calls[0].endswith("/r/MarvelStudiosSpoilers/new/.rss?limit=50")
+
+
+def test_reddit_rests_only_after_every_way_is_refused(monkeypatch):
+    calls, browser = [], []
+
+    def refuse(req, *a, **k):
+        calls.append(req.full_url)
+        raise http_error(req.full_url, 403)
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
-    browser = []
 
     def browser_fetch(url):
         browser.append(url)
         raise IOError("HTTP 403")
-    monkeypatch.setattr(feeds, "BROWSER_FETCH", {"fn": browser_fetch})
-    monkeypatch.setattr(feeds, "REDDIT_APP", {"id": None})
-    monkeypatch.setattr(feeds, "_plain_blocked", {"until": 0})
-    monkeypatch.setattr(feeds, "REDDIT", health.Gate("Reddit", gap=0, rest=60))
-    with pytest.raises(IOError):
+    _fresh_reddit(monkeypatch, browser_fetch)
+    with pytest.raises(IOError) as e:
         feeds.reddit("GameDeals", "r/GameDeals")
-    assert len(calls) == 1 and len(browser) == 1       # one plain try, one browser try, then stop
+    assert len(calls) == 2 and len(browser) == 2       # listing, feed, then both through the browser, once each
+    assert "HTTP 403" in str(e.value) and "HTTP 403" in feeds.WHY["text"]
     for sub in ("PS5Deals", "PS4Deals", "NintendoSwitchDeals", "FreeGameFindings"):
         with pytest.raises(health.Resting):
             feeds.reddit(sub, sub)
-    assert len(calls) == 1 and len(browser) == 1       # the rest of the subreddits don't ask at all
+    assert len(calls) == 2 and len(browser) == 2       # then Reddit rests: the rest of the subreddits don't ask at all
+    assert feeds.REDDIT.until - time.time() <= 60 + 1
 
 
 def test_reddit_through_the_browser_when_plain_requests_are_blocked(monkeypatch):
@@ -126,14 +187,19 @@ def test_reddit_through_the_browser_when_plain_requests_are_blocked(monkeypatch)
                                                "created_utc": 1700000000, "url_overridden_by_dest": "https://store.steampowered.com/app/367520",
                                                "domain": "store.steampowered.com"}}]}}
     monkeypatch.setattr(urllib.request, "urlopen", lambda req, *a, **k: (_ for _ in ()).throw(http_error("u", 403)))
-    monkeypatch.setattr(feeds, "BROWSER_FETCH", {"fn": lambda url: json.dumps(listing)})
-    monkeypatch.setattr(feeds, "REDDIT_APP", {"id": None})
-    monkeypatch.setattr(feeds, "_plain_blocked", {"until": 0})
-    monkeypatch.setattr(feeds, "REDDIT", health.Gate("Reddit", gap=0, rest=60))
+    _fresh_reddit(monkeypatch, lambda url: json.dumps(listing))
     posts = feeds.reddit("GameDeals", "r/GameDeals")
     assert posts and posts[0]["title"].startswith("[Steam] Hollow Knight")
-    assert feeds._plain_blocked["until"] > time.time()   # plain requests rest; the browser keeps working
+    assert feeds._way["last"] == "browser" and feeds._skip.get("json", 0) > time.time()   # plain requests rest; the browser keeps working
     assert not feeds.REDDIT.resting()
+
+
+def test_leaks_tab_says_what_reddit_said_and_when_it_tries_again(monkeypatch):
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, *a, **k: (_ for _ in ()).throw(http_error(req.full_url, 429)))
+    _fresh_reddit(monkeypatch)
+    out = feeds.Feeds().section("leaks", 50, [("reddit", s, "r/" + s) for s in feeds.DEFAULT_SUBS])
+    assert out["errors"] == ["r/" + s + ": blocked" for s in feeds.DEFAULT_SUBS]
+    assert "HTTP 429" in out["why"] and out["retry"] > time.time()
 
 
 # ---------- Fanatical ----------
