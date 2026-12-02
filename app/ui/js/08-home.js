@@ -406,7 +406,7 @@ function uiSet(k, v) {
 }
 function newsShellHTML(sec) {
   return `<section class="news" data-sec="${sec}"><header class="news-head"><div><h1>${esc(TABS.news.find(t => t[0] === sec)?.[1] || "News")}</h1><p class="muted">${esc(NEWS_INFO[sec] || "")}</p></div>
-    <div class="news-acts">${sec === "leaks" ? `<button class="ghost small" id="subsOpen">Subreddits</button>` : ""}<button class="ghost small" id="newsRefresh">Refresh</button></div></header>
+    <div class="news-acts">${sec === "leaks" ? `<button class="ghost small" id="subsOpen">Subreddits</button><button class="ghost small" id="redditOpen" title="Your subreddits in a Reddit window, like a browser. Sign in there once if Reddit keeps saying no.">Open Reddit</button>` : ""}<button class="ghost small" id="newsRefresh">Refresh</button></div></header>
     <div class="news-filter" id="newsFilter"></div><div id="newsBody"><div class="news-loading"><span class="spinner"></span> Loading the latest…</div></div></section>`;
 }
 async function loadNews(sec, force) {
@@ -422,6 +422,8 @@ async function loadNews(sec, force) {
   if (state.catalog === "news" && state.view === sec) paintNews(sec);
   if (sec === "yours" && newsState.data.yours?.pending) setTimeout(() => { if (state.catalog === "news" && state.view === "yours") loadNews("yours", true); }, 20000);
 }
+// the Reddit window (Open Reddit) read posts: show them
+window.leaksFromWindow = () => { if (newsState.data.leaks) newsState.data.leaks.t = 0; loadNews("leaks", true); };
 function newsItemHTML(it, lead, sec, seenBefore) {
   const fresh = seenBefore && it.date > seenBefore;
   const kind = sec !== "leaks" && it.kind && it.kind !== "news" ? `<span class="nk k-${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span>` : "";
@@ -453,7 +455,8 @@ function paintNews(sec) {
   const blocked = (d.errors || []).filter(e => / blocked$/.test(e)).map(e => e.split(":")[0]);
   const other = (d.errors || []).filter(e => !/ blocked$/.test(e)).map(e => e.split(":")[0]);
   const again = d.retry ? `at ${new Date(d.retry * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : "in a few minutes";
-  const errs = (blocked.length ? `<p class="fine nerr">Reddit isn't letting Masterlog read ${esc(blocked.join(", "))} right now. It tries again ${again}.${d.why ? `<br><span class="muted">What Reddit said: ${esc(d.why)}</span>` : ""}</p>` : "")
+  const errs = (blocked.length ? `<p class="fine nerr">Reddit isn't letting Masterlog read ${esc(blocked.join(", "))} right now. It tries again ${again}.${d.why ? `<br><span class="muted">What Reddit said: ${esc(d.why)}</span>` : ""}</p>`
+    + `<p class="fine nerr"><button class="primary small" id="redditOpen2">Open Reddit in Masterlog</button> Your subreddits open in a Reddit window, and their posts appear here as soon as they show there. Signing in to Reddit in that window once usually stops the blocks for good.</p>` : "")
     + (other.length ? `<p class="fine nerr">Couldn't reach ${esc(other.join(", "))} just now. Showing the rest.</p>` : "");
   const hidden = leaks ? d.items.length - pool.length : 0;
   const hid = hidden ? `<p class="fine nhid">${hidden} ${hidden === 1 ? "post" : "posts"} with flairs you've turned off (discussion and the like) are hidden. <button class="linkish" id="subsOpen2">Choose flairs</button></p>` : "";

@@ -94,6 +94,13 @@ def audio_marks(path):
     return {"intro_end": 0, "loop_end": 0, "xfade": 3}
 
 
+def read_reddit_page(win):
+    """The posts on the Reddit page a window shows, and the page's title (Reddit's block page says so there)."""
+    raw = win.evaluate_js(feeds.READ_REDDIT_JS)
+    out = json.loads(raw) if isinstance(raw, str) else (raw or {})
+    return out.get("rows") or [], out.get("title") or ""
+
+
 class BrowserFetch:
     """Reads a Reddit listing through a hidden window of the app's own browser engine (Edge WebView2). Reddit turns away
     plain requests from apps but serves a normal browser, and since November 2025 it no longer hands out app IDs.
@@ -120,6 +127,43 @@ class BrowserFetch:
             raise
         health.record(url, True)
         return out
+
+    def page(self, url, timeout=30):
+        """Opens a Reddit page in the hidden window, as a visitor would, and reads the posts shown on it."""
+        import health
+        import webview
+        u = urllib.parse.urlsplit(url)
+        if u.scheme != "https" or u.netloc not in ("www.reddit.com", "old.reddit.com"):
+            raise ValueError("only Reddit pages are read this way")
+        try:
+            with self.lock:
+                self.ready.clear()
+                if self.win is None:
+                    self.win = webview.create_window("Masterlog · Reddit reader", url, hidden=True, width=1024, height=900)
+                    self.win.events.loaded += lambda *a: self.ready.set()
+                else:
+                    self.win.load_url(url)
+                self.origin = None
+                if not self.ready.wait(timeout):
+                    raise TimeoutError("Reddit's page didn't load")
+                self.origin = f"https://{u.netloc}"
+                rows, title, end = [], "", time.time() + 10
+                while time.time() < end:
+                    rows, title = read_reddit_page(self.win)
+                    if rows:
+                        break
+                    time.sleep(1)
+                if not rows:
+                    raise IOError("Reddit's page showed no posts" + (f" (it said: {title[:60]})" if title else ""))
+        except Exception as e:
+            health.record(url, False, str(e)[:120] or e.__class__.__name__)
+            raise
+        health.record(url, True)
+        return rows
+
+    def forget(self):
+        """Open the page again next time (after you signed in or passed Reddit's check in the Reddit window)."""
+        self.origin = None
 
     def _fetch(self, url, timeout):
         import webview
@@ -246,6 +290,7 @@ class Api:
         import atexit
         atexit.register(self._cards.shutdown)
         feeds.BROWSER_FETCH["fn"] = self._browser.get
+        feeds.BROWSER_PAGE["fn"] = self._browser.page
         import guides
         guides.BROWSER = self._browser.get
         self._twitch = twitch.Twitch(self._igdb)
@@ -1480,6 +1525,39 @@ class Api:
         if not re.match(r"^https://", url or ""):
             return {"error": "Only https pages can be opened."}
         win = webview.create_window(f"{title} · Masterlog", url, width=1320, height=860, background_color="#0A1430")
+        return {"ok": bool(win)}
+
+    def reddit_window(self):
+        """Your subreddits in a Reddit window inside Masterlog, like any browser. Sign in there if you like: the window
+        remembers it, and from then on Masterlog reads Reddit as you. Posts it shows fill the Leaks tab straight away."""
+        import webview
+        subs = [s["sub"] for s in self._reddit_subs()]
+        url = "https://www.reddit.com/r/" + "+".join(subs) + "/new/" if subs else "https://www.reddit.com/"
+        win = webview.create_window("Reddit · Masterlog", url, width=1200, height=900, background_color="#0A1430")
+        sources = [("reddit", s, "r/" + s) for s in subs]
+        label = {s.lower(): "r/" + s for s in subs}
+
+        def watch():
+            got, end = 0, time.time() + 2 * 3600
+            while time.time() < end:
+                time.sleep(3)
+                try:
+                    rows, _ = read_reddit_page(win)
+                except Exception:
+                    break   # the window was closed
+                items = feeds.page_posts(rows, label) if subs else []
+                if len(items) > got:
+                    got = len(items)
+                    self._feeds.offer(sources, items)
+                    feeds.reddit_unblock()
+                    self._browser.forget()
+                    try:
+                        self._window.evaluate_js("window.leaksFromWindow && leaksFromWindow()")
+                    except Exception:
+                        pass
+            feeds.reddit_unblock()
+            self._browser.forget()
+        threading.Thread(target=watch, daemon=True).start()
         return {"ok": bool(win)}
 
     def browse_itch(self, url="https://itch.io/games"):

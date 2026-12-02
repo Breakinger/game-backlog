@@ -181,11 +181,20 @@ def _images(p):
     return out
 
 
+def _lab(label, sub):
+    """A post's source label: the label given, or for several subreddits read at once, the one for its subreddit."""
+    if isinstance(label, dict):
+        return label.get((sub or "").lower()) or ("r/" + sub if sub else "Reddit")
+    return label
+
+
 def _reddit_posts(data, label):
     out = []
     for c in (data.get("data") or {}).get("children") or []:
         p = c.get("data") or {}
         if p.get("over_18") or p.get("stickied") or p.get("removed_by_category"):
+            continue
+        if isinstance(label, dict) and (p.get("subreddit") or "").lower() not in label:
             continue
         thumb = None
         imgs = ((p.get("preview") or {}).get("images") or [])
@@ -203,7 +212,7 @@ def _reddit_posts(data, label):
         pics = _images(p)
         flair = html.unescape(p.get("link_flair_text") or "").strip()
         out.append({"title": html.unescape(p.get("title", "")), "url": "https://www.reddit.com" + p.get("permalink", ""),
-                    "date": int(p.get("created_utc") or 0), "source": label, "summary": _clean(text, 260),
+                    "date": int(p.get("created_utc") or 0), "source": _lab(label, p.get("subreddit")), "summary": _clean(text, 260),
                     "thumb": thumb or (pics[0] if pics else None), "flair": flair, "kind": kind_of(flair), "spoiler": bool(p.get("spoiler")),
                     "score": p.get("score"), "comments": p.get("num_comments"),
                     "text": text[:8000], "images": pics,
@@ -241,6 +250,10 @@ def reddit_feed(raw, label):
         url = (link_el.get("href") if link_el is not None else "") or ""
         if "/comments/" not in url:
             continue
+        cat = it.find("atom:category", NS)
+        sub = (cat.get("term") if cat is not None else "") or (re.search(r"/r/([^/]+)/", url) or [None, ""])[1]
+        if isinstance(label, dict) and sub.lower() not in label:
+            continue
         title = html.unescape(it.findtext("atom:title", "", NS) or "").strip()
         body = it.findtext("atom:content", "", NS) or ""
         m = re.search(r"(?s)<!-- SC_OFF -->(.*?)<!-- SC_ON -->", body)
@@ -258,16 +271,17 @@ def reddit_feed(raw, label):
         tag = _TITLE_TAG.match(title)
         flair = tag.group(1).strip() if tag and kind_of(tag.group(1)) != "other" else ""
         out.append({"title": title, "url": url.split("?")[0], "date": _date(it.findtext("atom:published", "", NS) or it.findtext("atom:updated", "", NS)),
-                    "source": label, "summary": _clean(text, 260), "thumb": thumb, "flair": flair, "kind": kind_of(flair),
+                    "source": _lab(label, sub), "summary": _clean(text, 260), "thumb": thumb, "flair": flair, "kind": kind_of(flair),
                     "spoiler": False, "score": None, "comments": None, "text": text[:8000], "images": pics,
                     "link": link, "domain": domain})
     return out
 
 
-# Reddit answers bursts with 403s (and 429s). Every subreddit read goes through one gate: one request at a time,
-# two seconds apart. Each subreddit is tried every way in (your own app ID if set, the JSON listing, the Atom feed
-# that feed readers use, then the app's own browser engine reading the listing and then the feed), starting with
-# the way that last worked. Only when every way was turned away does Reddit rest (15 minutes, longer each time it
+# Reddit answers bursts with 403s (and 429s). Every read goes through one gate: one request at a time, two seconds
+# apart, and the subreddits you follow are read together in one request (r/A+B+C). Each read tries every way in
+# (your own app ID if set, the JSON listing, the Atom feed that feed readers use, then the app's own browser engine:
+# the listing, the feed, and finally the subreddit page itself, read the way you see it), starting with the way
+# that last worked. Only when every way was turned away does Reddit rest (15 minutes, longer each time it
 # happens again, up to 2 hours), so one refusal never blanks the tab for the whole day.
 REDDIT = None
 _way = {"last": None}     # the way in that worked last time, tried first
@@ -296,10 +310,62 @@ def _short(e):
     return f"HTTP {m.group(1)}" if m else (str(e)[:80] or e.__class__.__name__)
 
 
+def page_posts(rows, label):
+    """Posts read off a subreddit page in the app's browser (what you'd see on Reddit) into the usual post shape."""
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict) or r.get("nsfw") or r.get("pinned"):
+            continue
+        link = (r.get("permalink") or "").split("?")[0]
+        if "/comments/" not in link:
+            continue
+        url = link if link.startswith("http") else "https://www.reddit.com" + link
+        sub = (r.get("sub") or "").removeprefix("r/") or (re.search(r"/r/([^/]+)/", url) or [None, ""])[1]
+        if isinstance(label, dict) and sub.lower() not in label:
+            continue
+        href = r.get("href") or ""
+        domain = (urllib.parse.urlsplit(href).hostname or "").removeprefix("www.") if href.startswith("http") else ""
+        if "reddit.com" in domain:
+            href, domain = "", ""
+        pics = [href] if domain in ("i.redd.it", "i.imgur.com") else []
+        text = (r.get("text") or "").strip()
+        flair = html.unescape(r.get("flair") or "").strip()
+        out.append({"title": html.unescape(r.get("title") or "").strip(), "url": url, "date": _date(r.get("date") or ""),
+                    "source": _lab(label, sub), "summary": _clean(text, 260), "thumb": r.get("thumb") or (pics[0] if pics else None),
+                    "flair": flair, "kind": kind_of(flair), "spoiler": bool(r.get("spoiler")), "score": None, "comments": None,
+                    "text": text[:8000], "images": pics, "link": href, "domain": domain})
+    return out
+
+
+# Reads the posts off a Reddit page as it's shown: today's Reddit (shreddit-post elements) or old Reddit's layout
+READ_REDDIT_JS = r"""(function () {
+  var rows = [], q = function (el, sel) { return el.querySelector(sel); };
+  document.querySelectorAll('shreddit-post').forEach(function (p) {
+    var a = function (n) { return p.getAttribute(n) || ''; };
+    var fl = q(p, 'shreddit-post-flair, flair-text, [slot="post-flair"]');
+    var img = q(p, 'img[src*="preview.redd.it"], img[src*="i.redd.it"], img[src*="external-preview.redd.it"], img[src*="thumbs.redditmedia.com"]');
+    var tb = q(p, '[slot="text-body"]');
+    rows.push({title: a('post-title'), permalink: a('permalink'), href: a('content-href'), date: a('created-timestamp'),
+      sub: a('subreddit-prefixed-name'), flair: fl ? fl.textContent.trim() : '', thumb: img ? img.src : '', text: tb ? tb.innerText : '',
+      nsfw: p.hasAttribute('nsfw'), spoiler: p.hasAttribute('spoiler'), pinned: p.hasAttribute('stickied') || p.hasAttribute('pinned')});
+  });
+  if (!rows.length) document.querySelectorAll('#siteTable > .thing.link').forEach(function (t) {
+    var ti = q(t, 'a.title'), tm = q(t, 'time'), fl = q(t, '.linkflairlabel'), th = q(t, 'a.thumbnail img');
+    rows.push({title: ti ? ti.textContent : '', permalink: t.getAttribute('data-permalink') || '', href: t.getAttribute('data-url') || '',
+      date: tm ? tm.getAttribute('datetime') : '', sub: t.getAttribute('data-subreddit-prefixed') || '', flair: fl ? fl.textContent.trim() : '',
+      thumb: th ? th.src : '', nsfw: t.classList.contains('over18'), spoiler: t.classList.contains('spoiler'), pinned: t.classList.contains('stickied')});
+  });
+  return JSON.stringify({title: document.title, rows: rows});
+})()"""
+
+BROWSER_PAGE = {"fn": None}   # set by the app: opens a Reddit page in its browser engine and reads the posts on it
+
+
 def _ways(sub):
-    """(name, how) pairs; how() returns the raw answer and the parser to use on it."""
-    listing = f"https://www.reddit.com/r/{sub}/new.json?limit=50&raw_json=1"
-    feed = f"https://www.reddit.com/r/{sub}/new/.rss?limit=50"
+    """(name, how) pairs; how() returns the raw answer and the parser to use on it. sub can be 'A+B+C'."""
+    many = "+" in sub
+    listing = f"https://www.reddit.com/r/{sub}/new.json?limit={100 if many else 50}&raw_json=1"
+    feed = f"https://www.reddit.com/r/{sub}/new/.rss?limit={100 if many else 50}"
 
     def oauth():
         tok = _reddit_oauth()
@@ -315,7 +381,25 @@ def _ways(sub):
     if BROWSER_FETCH["fn"]:
         out += [("browser", lambda: (BROWSER_FETCH["fn"](listing), "json")),
                 ("browser feed", lambda: (BROWSER_FETCH["fn"](feed), "rss"))]
+    if BROWSER_PAGE["fn"]:
+        out.append(("page", lambda: (BROWSER_PAGE["fn"](f"https://www.reddit.com/r/{sub}/new/"), "page")))
     return out
+
+
+def reddit_unblock():
+    """You opened Reddit yourself (and maybe signed in): every way in gets a fresh chance."""
+    _skip.clear()
+    _way["last"] = None
+    WHY["text"] = ""
+    if REDDIT is not None:
+        with REDDIT.lock:
+            REDDIT.until, REDDIT.strikes = 0, 0
+
+
+def reddit_many(subs):
+    """The newest posts of several subreddits in one request (r/A+B+C), each labelled with its own subreddit."""
+    label = {s.lower(): "r/" + s for s in subs}
+    return reddit("+".join(subs), label)
 
 
 def reddit(sub, label):
@@ -333,8 +417,13 @@ def reddit(sub, label):
         asked += 1
         try:
             raw, kind = how()
-            raw = raw.encode() if isinstance(raw, str) else raw
-            out = _reddit_posts(json.loads(raw), label) if kind == "json" else reddit_feed(raw, label)
+            if kind == "page":
+                out = page_posts(raw, label)
+                if not out:
+                    raise IOError("the page showed no posts")
+            else:
+                raw = raw.encode() if isinstance(raw, str) else raw
+                out = _reddit_posts(json.loads(raw), label) if kind == "json" else reddit_feed(raw, label)
         except Exception as e:
             errors.append(f"{name}: {_short(e)}")
             if _refused(e):
@@ -346,7 +435,7 @@ def reddit(sub, label):
         gate.ok()
         WHY["text"] = ""
         return out
-    WHY["text"] = "; ".join(errors[-4:])
+    WHY["text"] = "; ".join(errors[-6:])
     if refused:
         gate.refused()
     raise IOError("Reddit turned Masterlog away (" + WHY["text"] + ")")
@@ -398,9 +487,31 @@ class Feeds:
             self.cache[label] = entry
         return entry
 
+    @staticmethod
+    def _many_key(sources):
+        return "reddit:" + "+".join(sorted(s[1].lower() for s in sources))
+
     def _load_all(self, sources):
-        # Reddit turns away bursts, so subreddits are read one after another, never side by side
-        return [self._load(*s) for s in sources]
+        # Reddit turns away bursts, so the subreddits are read together, in one request (r/A+B+C)
+        if len(sources) == 1:
+            return [self._load(*sources[0])]
+        key = self._many_key(sources)
+        hit = self.cache.get(key)
+        if hit and time.time() - hit[0] < FRESH:
+            return [hit]
+        try:
+            entry = (time.time(), reddit("+".join(s[1] for s in sources), {s[1].lower(): s[2] for s in sources}), None)
+        except Exception:
+            entry = (time.time() - FRESH + 120, hit[1] if hit else [], [f"{s[2]}: blocked" for s in sources])
+        with self.lock:
+            self.cache[key] = entry
+        return [entry]
+
+    def offer(self, sources, items):
+        """Posts read some other way (the Reddit window you opened) stand in for the next read."""
+        if items:
+            with self.lock:
+                self.cache[self._many_key(sources) if len(sources) > 1 else sources[0][2]] = (time.time(), items, None)
 
     def section(self, name, limit=120, sources=None):
         sources = sources if sources is not None else (SECTIONS.get(name) or [])
@@ -414,7 +525,7 @@ class Feeds:
             for _, got, err in (got_all if isinstance(got_all, list) else [got_all]):
                 items += got
                 if err:
-                    errors.append(err)
+                    errors += err if isinstance(err, list) else [err]
         seen, out = set(), []
         for i in sorted(items, key=lambda x: -(x.get("date") or 0)):
             if i.get("kind") == "gone":

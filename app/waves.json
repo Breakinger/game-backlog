@@ -287,6 +287,11 @@
     "v": "1.0.60.5",
     "date": "2026-12-02",
     "notes": [
+     "Leaks and rumors: an Open Reddit button shows your subreddits in a Reddit window inside Masterlog, like a browser. Their posts fill the tab as soon as they show there",
+     "Sign in to Reddit in that window once, if you like: Masterlog remembers it and reads Reddit as you from then on, which stops the blocks",
+     "When Reddit refuses every other way, Masterlog reads the posts off the subreddit page itself, the way you'd see it",
+     "Your subreddits are read together in one request instead of one each, so Reddit is asked a quarter as often",
+     "When Reddit says no, the tab offers the Reddit window right there",
      "The All Time Classic card's background art is blurred less again (30% less than 1.0.60.4), so the game behind it is clearer"
     ]
    }
