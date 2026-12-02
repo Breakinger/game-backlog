@@ -2596,3 +2596,20 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .palert { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; padding: 4px 10px; border-radius: 999px; font-size: 13px; cursor: pointer; background: rgba(255, 201, 77, .12); color: #FFC94D; border: 1px solid rgba(255, 201, 77, .35); }
 .palert.hit { background: rgba(91, 211, 138, .16); color: #7FF0A9; border-color: rgba(91, 211, 138, .6); }
 .pricetag .pbell { display: inline-flex; margin-right: 4px; color: #FFC94D; font-style: normal; } .pricetag .pbell.hit { color: #7FF0A9; }
+/* reading: bookmark, runs, recap */
+.reading { margin: 0 0 18px; padding: 14px 16px; border-radius: 12px; background: rgba(6, 12, 31, .45); border: 1px solid var(--line); display: grid; gap: 10px; }
+.reading h3 { margin: 0; }
+.reading .bmark { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: #FFB86B; }
+.reading .bmark label { display: flex; align-items: center; gap: 6px; color: var(--silver); font-size: 14px; }
+.reading input, .reading textarea { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(6, 12, 31, .7); color: var(--glass); font: inherit; }
+.reading input[type=number] { width: 84px; }
+.reading .bnote { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.rprog { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; } .rprog span { display: block; height: 100%; background: linear-gradient(90deg, #FFB86B, #FF8A3D); }
+.welcomeback { padding: 10px 14px; border-radius: 10px; background: rgba(255, 184, 107, .12); border: 1px solid rgba(255, 184, 107, .4); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bnotes ul, .bruns ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; } .bnotes small { color: var(--muted); }
+.recap { padding: 12px 14px; border-radius: 10px; background: rgba(242, 245, 250, .04); border-left: 3px solid #FFB86B; }
+.recap h4 { margin: 0 0 8px; font-weight: 500; } .recap h5 { margin: 10px 0 4px; color: #FFB86B; font-weight: 500; }
+.recap p { margin: 0 0 8px; color: var(--silver); line-height: 1.55; }
+.recap .rnotes, .recap .rprev { margin-bottom: 10px; } .recap .rnotes ul { margin: 4px 0; padding-left: 18px; }
+.years.one .year.books > button { grid-template-columns: 110px 1fr 90px 90px 90px; }
+.manual-body .ribbon { margin-top: 14px; padding: 4px 10px 4px 12px; display: inline-block; background: #C8102E; color: #fff; font-size: 12px; clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%); }

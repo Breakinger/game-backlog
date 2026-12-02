@@ -1941,6 +1941,14 @@ class Api:
     def book_info(self, book):
         return _safe(self._info.book, book)
 
+    def book_recap(self, book, page=0, pages=0, earlier=None):
+        """What happened so far, up to your bookmark (recap.py: Wikipedia's plot, cut before the page you're on)."""
+        import recap
+        try:
+            return recap.recap(book or {}, int(page or 0), int(pages or 0), [b for b in (earlier or []) if isinstance(b, dict)])
+        except Exception as e:
+            return {"error": str(e) or e.__class__.__name__, "parts": [], "previously": []}
+
     def clear_covers(self):
         self._art.clear()
         return True
