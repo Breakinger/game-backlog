@@ -30,6 +30,13 @@
     backups: async () => wait({ on: true, folder: "C:/x/backups", list: [{ file: "masterlog-2026-11-28.zip", t: Date.now() / 1000 - 4 * 86400, size: 48000 }] }),
     backup_now: async () => wait({ ok: true, file: "masterlog-2026-12-02.zip" }),
     open_backups: async () => true,
+    assistant_status: async () => ({ on: !!window.__asstOn, model: "claude-haiku-5-5", models: { "claude-haiku-5-5": "Claude Haiku 5.5 (cheapest)", "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-opus-5-5": "Claude Opus 5.5 (most capable)" },
+      prices: { "claude-haiku-5-5": [0.1, 0.5], "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20] }, month: { cost: 0.0042, asks: 12, tokens_in: 38000, tokens_out: 900 }, all_time: 0.0042 }),
+    assistant_setup: async key => { if (key) window.__asstOn = true; if (key === "") window.__asstOn = false; return { on: !!window.__asstOn, model: "claude-haiku-5-5", models: {}, prices: {}, month: {} }; },
+    assistant_ask: async (c, text) => wait(/mark|set|change/i.test(text) ? { text: "Sure, here's the change.", confirm: [{ id: "toolu_1", tool: "update_game", input: { name: "Hades", changes: { status: "Completed", score: 9 } } }] }
+      : { text: "You have **3** games on High priority:\n\n- Hollow Knight\n- Hades\n- Celeste" }, 300),
+    assistant_answer: async (c, id, result) => wait({ text: /saved/i.test(result) ? "Done. Hades is marked completed with a 9." : "Okay, I left it as it was." }),
+    assistant_forget: async () => true,
     friends: async () => wait({ busy: false, linked: { steam: true, psn: true }, sources: { steam: { count: 3 }, psn: { count: 2 } },
       owners: { "Hollow Knight": [{ name: "Nika", src: "steam", how: "owns" }, { name: "rainbow_dash_77", src: "psn", how: "played" }], "Hades": [{ name: "Nika", src: "steam", how: "owns" }] },
       list: [{ id: "steam:1", src: "steam", name: "Nika", state: "playing", game: "Hollow Knight", url: "https://steamcommunity.com/id/x", games: 214 },

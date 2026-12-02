@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  IMPORTS: "import alerts, recap, friends, launch, backup, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
+  IMPORTS: "import anthropic, alerts, recap, friends, launch, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
 
 jobs:
   tests:
@@ -82,7 +82,7 @@ jobs:
         run: python -c "import sys; sys.path.insert(0, 'app'); ${IMPORTS}; print('imports ok', version.VERSION)"
 
       - name: Build the exe
-        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --paths app app/main.py
+        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --collect-submodules anthropic --paths app app/main.py
 
       - name: Check the exe has everything inside (tray, waves, Top 100)
         shell: pwsh
@@ -127,7 +127,7 @@ jobs:
       - name: Build the app
         run: |
           pyinstaller --noconfirm --onedir --windowed --name Masterlog --add-data "app/ui:ui" --add-data "app/top100.txt:." --add-data "app/waves.json:." --add-data "assets/icon.png:." --paths app \
-            --collect-data webview --hidden-import webview.platforms.qt --hidden-import qtpy --hidden-import linuxpad app/main.py
+            --collect-data webview --hidden-import webview.platforms.qt --hidden-import qtpy --hidden-import linuxpad --collect-submodules anthropic app/main.py
 
       - name: Check the built app starts its toolkit
         env:

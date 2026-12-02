@@ -101,6 +101,7 @@ function showSettingsTab(t) {
   document.querySelectorAll("[data-spane]").forEach(p => { p.hidden = p.dataset.spane !== t; });
   if (t === "accounts") renderAccounts();
   if (t === "sheet") renderBackups();
+  if (t === "assistant") renderAssistantSettings();
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();

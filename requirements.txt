@@ -8,3 +8,5 @@ pystray>=0.19; sys_platform == "win32"
 QtPy>=2.4; sys_platform == "linux"
 PyQt6>=6.6; sys_platform == "linux"
 PyQt6-WebEngine>=6.6; sys_platform == "linux"
+# the optional Claude assistant (only used once you add your own API key)
+anthropic>=2.16,<3

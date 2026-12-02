@@ -86,6 +86,7 @@
       <button type="button" data-stab="accounts">Accounts</button>
       <button type="button" data-stab="keys">Keys &amp; services</button>
       <button type="button" data-stab="pcs">Your PCs</button>
+      <button type="button" data-stab="assistant">Assistant</button>
       <span class="sgroup">Look &amp; feel</span>
       <button type="button" data-stab="sound">Sound &amp; look</button>
       <button type="button" data-stab="logos">Platform logos</button>
@@ -203,6 +204,8 @@
       <label class="check"><input type="checkbox" name="auto_names"> Fix game names to their official titles (e.g. "Resident Evil 9 Requiem" → "Resident Evil Requiem"), so covers, manuals and ratings are found. Each rename can be undone.</label>
       <p class="fine">Prices are checked every few hours and when you open Deals. The Steam Winter Sale and Summer Sale get a little celebration when they start.</p>
     </div>
+
+    <div class="spane" data-spane="assistant" hidden><div id="assistantBox"></div></div>
 
     <div class="spane" data-spane="sound" hidden>
       <label class="check"><input type="checkbox" name="sound_on"> Sound</label>
@@ -374,7 +377,7 @@
 <dialog id="claudeDialog" class="settings wide">
   <form method="dialog" id="claudeForm">
     <h2>Ask Claude</h2>
-    <p class="fine">Free, through your Claude.ai account: Masterlog copies your request together with your library, you paste it into Claude, then paste Claude's answer back here. Nothing changes until you press Apply.</p>
+    <p class="fine">Free, through your Claude.ai account: Masterlog copies your request together with your library, you paste it into Claude, then paste Claude's answer back here. Nothing changes until you press Apply. (With your own Anthropic API key in Settings → Assistant, you can ask right inside Masterlog instead.)</p>
     <label>What do you want?
       <textarea id="claudeAsk" rows="3" placeholder="Completed Sonic Unleashed, 7/10, 10.5 hours. Recommend me something similar."></textarea></label>
     <div class="row"><button type="button" class="primary" id="claudeCopy">Copy for Claude and open Claude.ai</button><span class="muted" id="claudeCopied"></span></div>
@@ -407,6 +410,7 @@
 <script src="js/08e-friends.js"></script>
 <script src="js/08f-sidebar.js"></script>
 <script src="js/08g-play.js"></script>
+<script src="js/08h-assistant.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>

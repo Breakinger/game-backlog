@@ -26,6 +26,8 @@ import secrets
 import youtube
 import feeds
 import family
+import alerts
+import assistant
 import backup
 import friends
 import launch
@@ -71,12 +73,12 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
-         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups")
+         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
+MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
@@ -287,6 +289,7 @@ class Api:
         feeds.REDDIT_APP["id"] = (self._vault.get("reddit") or {}).get("id")
         self._family = family.Family(self._dir, self._vault)
         self._friends = friends.Friends(self._dir)
+        self._assistant = assistant.Assistant(self)
         self._browser = BrowserFetch()
         import logos
         self._logos = logos.Logos(self._dir)
@@ -1359,6 +1362,127 @@ class Api:
         return {"ok": True}
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
+    # ----- the optional Claude assistant (assistant.py): your own API key, off until you add one -----
+    def get_key(self):
+        return (self._vault.get("anthropic") or {}).get("key")
+
+    def model(self):
+        m = self._settings.get("assistant_model")
+        return m if m in assistant.MODELS else assistant.DEFAULT_MODEL
+
+    def add_usage(self, model, u):
+        all_ = dict(self._settings.get("assistant_usage") or {})
+        month = time.strftime("%Y-%m")
+        cur = dict(all_.get(month) or {})
+        m = dict(cur.get(model) or {})
+        for k, v in u.items():
+            m[k] = (m.get(k) or 0) + v
+        m["asks"] = (m.get("asks") or 0) + 1
+        cur[model] = m
+        all_[month] = cur
+        self._settings["assistant_usage"] = dict(sorted(all_.items())[-13:])
+        self._write_settings()
+
+    def assistant_status(self):
+        month = time.strftime("%Y-%m")
+        use = self._settings.get("assistant_usage") or {}
+        def total(mon):
+            return round(sum(assistant.cost(m, u) for m, u in (use.get(mon) or {}).items()), 4)
+        return {"on": bool(self.get_key()), "model": self.model(), "models": {k: v["label"] for k, v in assistant.MODELS.items()},
+                "prices": {k: [v["in"], v["out"]] for k, v in assistant.MODELS.items()},
+                "month": {"cost": total(month), "asks": sum((u.get("asks") or 0) for u in (use.get(month) or {}).values()),
+                          "tokens_in": sum((u.get("in") or 0) + (u.get("cache_read") or 0) + (u.get("cache_write") or 0) for u in (use.get(month) or {}).values()),
+                          "tokens_out": sum((u.get("out") or 0) for u in (use.get(month) or {}).values())},
+                "all_time": round(sum(total(mo) for mo in use), 4)}
+
+    def assistant_setup(self, key=None, model=None):
+        if key is not None:
+            key = key.strip()
+            if key and not key.startswith("sk-ant-"):
+                return {"error": "That doesn't look like an Anthropic API key (they start with sk-ant-)."}
+            self._vault.set("anthropic", {"key": key} if key else None)
+        if model in assistant.MODELS:
+            self._settings["assistant_model"] = model
+            self._write_settings()
+        return self.assistant_status()
+
+    def assistant_ask(self, convo, text):
+        if not self.get_key():
+            return {"error": "Add your Anthropic API key in Settings → Assistant first."}
+        return self._assistant.ask(convo or assistant.new_id(), text or "")
+
+    def assistant_answer(self, convo, tool_use_id, result):
+        return self._assistant.answer(convo, tool_use_id, result)
+
+    def assistant_forget(self, convo):
+        self._assistant.forget(convo)
+        return True
+
+    def tool(self, name, inp):
+        """The read-only tools the assistant can use (changes go through the page, after you confirm)."""
+        games = self._sheet_games()
+        facts = self._facts()
+        def row(g):
+            f = facts.get(g.get("name")) or {}
+            return {k: v for k, v in {"name": g.get("name"), "platform": g.get("platform"), "status": g.get("status"), "priority": g.get("priority") or None,
+                                      "hours": g.get("hours_text") or (round(f["minutes"] / 60, 1) if f.get("minutes") else None), "score": g.get("score"),
+                                      "finished": g.get("completed"), "genre": g.get("genre")}.items() if v not in (None, "", [])}
+        lim = max(1, min(60, int(inp.get("limit") or 25)))
+        if name == "find_games":
+            q, st, pl = (inp.get("query") or "").lower(), (inp.get("status") or "").lower(), (inp.get("platform") or "").lower()
+            hits = [g for g in games if (not q or q in f"{g.get('name')} {g.get('genre')} {g.get('developer')} {g.get('publisher')}".lower())
+                    and (not st or (g.get("status") or "").lower() == st) and (not pl or pl in (g.get("platform") or "").lower())]
+            return {"count": len(hits), "games": [row(g) for g in hits[:lim]]}
+        if name == "game_details":
+            n = (inp.get("name") or "").lower()
+            g = next((g for g in games if (g.get("name") or "").lower() == n), None) or next((g for g in games if n and n in (g.get("name") or "").lower()), None)
+            if not g:
+                return {"found": False}
+            f = facts.get(g["name"]) or {}
+            inst = (self._installed_map()[0].get(g["name"]) if hasattr(self, "_installed_map") else None) or []
+            out = dict(row(g), developer=g.get("developer"), publisher=g.get("publisher"), notes=g.get("notes"), runs=g.get("runs"),
+                       achievements=f.get("achievements"), trophies=f.get("trophies"), last_played=f.get("last_played"),
+                       installed=[launch.STORE_PLATFORM.get(x["store"]) for x in inst],
+                       drm_free=(self._settings.get("drm_free") or {}).get(g["name"]),
+                       friends_who_have_it=[w["name"] for w in self._friends.view([g["name"]])["owners"].get(g["name"], [])],
+                       price_alert=(self._settings.get("price_alerts") or {}).get(g["name"]))
+            return {k: v for k, v in out.items() if v not in (None, "", [])}
+        if name == "backlog":
+            order = {"Extreme": 0, "High": 1, "Medium": 2, "Low": 3}
+            bl = [g for g in games if g.get("priority") in order and g.get("status") not in ("Completed", "Wishlist")]
+            bl.sort(key=lambda g: (g.get("status") != "Playing", order[g["priority"]]))
+            return {"count": len(bl), "games": [row(g) for g in bl[:lim]]}
+        if name == "year_stats":
+            y = str(inp.get("year") or time.strftime("%Y"))
+            done = [g for g in games if str(g.get("completed") or "").startswith(y)]
+            dropped = [g for g in games if str(g.get("dropped") or "").startswith(y)]
+            return {"year": y, "finished": len(done), "finished_games": [g["name"] for g in done][:60], "dropped": len(dropped),
+                    "goal": ((self._settings.get("goals") or {}).get(y) or None)}
+        if name == "find_books":
+            q = (inp.get("query") or "").lower()
+            books = (self.cached() or {}).get("books") or []
+            hits = [b for b in books if not q or q in f"{b.get('name')} {b.get('author')} {b.get('series')}".lower()]
+            return {"count": len(hits), "books": [{k: b.get(k) for k in ("name", "author", "series", "number", "status", "finished") if b.get(k)} for b in hits[:lim]]}
+        if name == "deals":
+            st = self._deals.state
+            rates = (st.get("rates") or {}).get("rates") or {}
+            wish = [g["name"] for g in games if g.get("status") == "Wishlist"]
+            out = []
+            for n in wish:
+                b = alerts.best((st.get("games") or {}).get(n), rates)
+                if b:
+                    out.append({"name": n, "store": b[1], "price": b[2], "currency": b[3]})
+            out.sort(key=lambda x: x["price"])
+            return {"deals": out[:lim], "alerts_hit": [{k: h[k] for k in ("name", "store", "price", "cur", "target")} for h in (self.price_alerts() or [])]}
+        if name == "friends":
+            v = self._friends.view([])
+            return {"online": [{k: p.get(k) for k in ("name", "src", "state", "game")} for p in v["list"] if p["state"] != "offline"][:40],
+                    "total": len(v["list"])}
+        if name == "play_game":
+            r = self.play(inp.get("name") or "")
+            return dict(r, _action={"kind": "played", "name": inp.get("name")}) if r.get("ok") else r
+        raise ValueError(f"Unknown tool {name}")
+
     # ----- weekly backups of the sheet, on this PC -----
     def _backup_if_due(self):
         if self._settings.get("backups", True) and backup.due(self._dir):
