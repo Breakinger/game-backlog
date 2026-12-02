@@ -259,6 +259,14 @@
      "When the sheet refuses a value, the message names the column",
      "Sheet connection script 10 (updates itself)"
     ]
+   },
+   {
+    "v": "1.0.60.3",
+    "date": "2026-12-02",
+    "notes": [
+     "The platform filters show only platforms you own a game on: wishlist games don't count, and Xbox and Xbox PC no longer always show",
+     "A group (PC, Consoles, Handhelds) or a launcher (Heroic, Exiled) with nothing you own is hidden too"
+    ]
    }
   ]
  }
