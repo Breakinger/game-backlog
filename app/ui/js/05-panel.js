@@ -596,6 +596,7 @@ function bookAboutHTML(b, i) {
 const GAME_FORM = [["name", "Name", "text"], ["status", "Status", "select"], ["priority", "Priority", "select"], ["platform", "Platform", "select"], ["play_on", "Play on", "select"],
   ["format", "Format", "select"], ["upgrade", "Upgrade", "select"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
   ["type", "Category", "select"], ["migrate_to", "Migrate to", "select"],
+  ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"],
   ["release", "Release date", "date"], ["genre", "Genre", "text"], ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"],
   ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"], ["modded", "Modded", "check"]];
 const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["series", "Series", "text"], ["number", "Number in series", "number"],
@@ -604,12 +605,35 @@ const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["se
 /* ---------- Modify: the game's details, laid out the way you think about them ---------- */
 const CHIP_FIELDS = new Set(["status", "priority", "play_on", "format", "type"]);
 const FORM_GROUPS = {
-  games: [["Progress", ["status", "priority"]], ["Where you play it", ["platform", "play_on", "format", "type", "upgrade", "migrate_to"]], ["Your take", ["hours", "score"]], ["Details", ["release", "genre", "store_link", "notes"]]],
+  games: [["Progress", ["status", "priority", "completed", "dropped"]], ["Where you play it", ["platform", "play_on", "format", "type", "upgrade", "migrate_to"]], ["Your take", ["hours", "score"]], ["Details", ["release", "genre", "store_link", "notes"]]],
   books: [["Progress", ["status", "priority"]], ["The book", ["author", "series", "number", "format"]], ["Your take", ["score"]], ["Details", ["store_link", "notes"]]],
 };
 const NONE_LABEL = { priority: "None", type: "Normal", play_on: "Any", format: "Not set" };
+/* the day you finished (or dropped) a game: the sheet stamps it when you set the status, and you can pick another day
+   here. Shown only while the status in the form matches; a date you pick replaces the sheet's own stamp. */
+const WHEN_STATUS = { completed: "Completed", dropped: "Dropped" };
+const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const finishUnknown = g => !!g && !g.completed && /unknown/i.test(g.completed_raw || "");
+function whenHTML(k, label, item) {
+  const st = WHEN_STATUS[k], on = item?.status === st, unknown = k === "completed" && finishUnknown(item);
+  return `<div class="mf mwhen" data-field="${k}" data-when="${st}" ${on ? "" : "hidden"}><span class="mlabel">${label}</span>
+    <input name="${k}" type="date" max="${localToday()}" value="${esc(item?.[k] || "")}" ${unknown ? "disabled" : ""} aria-label="${label}">
+    ${k === "completed" ? `<label class="mlong"><input type="checkbox" name="completed_unknown" ${unknown ? "checked" : ""}>Long ago, I don't know the date</label>` : ""}
+    <small class="mhint">${k === "completed" ? "Filled in on the day you set it to Completed. Pick another day if you finished it earlier." : "Filled in on the day you set it to Dropped. Pick another day if you need to."}</small></div>`;
+}
+/* status chips changed: show the matching date, filled with today until you pick a day */
+function modifyWhen(form) {
+  const st = form.querySelector("input[name=status]:checked")?.value ?? form.elements.status?.value;
+  form.querySelectorAll("[data-when]").forEach(box => {
+    box.hidden = box.dataset.when !== st;
+    const inp = box.querySelector("input[type=date]");
+    if (!box.hidden && !inp.value && !form.elements.completed_unknown?.checked) inp.value = localToday();
+  });
+  if (form.elements.completed && form.elements.completed_unknown) form.elements.completed.disabled = form.elements.completed_unknown.checked;
+}
 function fieldHTML(cat, [k, label, type], item) {
   const v = item?.[k];
+  if (type === "when") return whenHTML(k, label, item);
   if (type === "select" && CHIP_FIELDS.has(k) && opts(cat, k).length <= 8) {
     const list = k === "status" ? opts(cat, k) : k === "type" || k === "play_on" ? ["", ...opts(cat, k)] : [...opts(cat, k), ""];
     const tint = o => k === "status" ? STATUS_COLOR[o] : k === "priority" ? PRIO_COLOR[o] : "";
@@ -641,7 +665,7 @@ function editHTML(cat, item) {
         <p class="fine">Type 55 and it goes to #55; everything from #55 down moves one place. Clear it to take the game out.</p>
         <button type="button" class="mcrown" data-classic="${item.id}">${isClassic(item) ? "Remove All Time Classic" : "Crown as All Time Classic"}</button></div></section>` : ""}
     <section class="mgroup mtools"><div class="mrow"><button type="button" class="ghost small" data-coverpick>Change cover…</button><button type="button" class="ghost small" data-refresh>Refresh info</button></div>
-      <p class="fine">Finish and drop dates, runs and "Beaten on" are filled in by the sheet itself. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
+      <p class="fine">Runs and "Beaten on" are filled in by the sheet itself. Finish and drop dates are too, until you pick a day under Progress. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
     <div class="msave" id="msave"><span id="mcount">No changes yet</span><button type="button" class="ghost small" data-discard>Discard</button><button type="submit" class="primary">Save changes</button></div>
   </form>`;
 }
@@ -661,6 +685,14 @@ function readForm(form, cat, item) {
   for (const [k, , type] of fields) {
     const el = form.elements[k];
     if (!el) continue;
+    if (type === "when") {
+      // a hidden date belongs to another status; an empty box leaves the sheet's own date alone
+      if (el.closest("[data-when]")?.hidden) continue;
+      const v = k === "completed" && form.elements.completed_unknown?.checked ? "unknown date" : el.value;
+      const old = k === "completed" && finishUnknown(item) ? "unknown date" : item?.[k] || "";
+      if (v && v !== old) changes[k] = v;
+      continue;
+    }
     let v = type === "check" ? el.checked : (el.value || "").trim();
     if (type === "number") v = v === "" ? "" : +v;
     const old = item?.[k] ?? (type === "check" ? false : "");
@@ -673,10 +705,14 @@ async function saveEdit(cat, item, changes, quiet) {
   const tab = cat === "books" ? "books" : "games";
   const before = { ...item };
   Object.assign(item, changes);
-  if (changes.status === "Completed" && !item.completed && tab === "games") item.completed = new Date().toISOString().slice(0, 10);
+  if (changes.completed === "unknown date") Object.assign(item, { completed: null, completed_raw: "unknown date" });
+  else if (changes.completed) item.completed_raw = changes.completed;
+  if (changes.status === "Completed" && !item.completed && changes.completed !== "unknown date" && tab === "games") item.completed = localToday();
   if (changes.status === "Read" && !item.finished && tab === "books") item.finished = new Date().toISOString().slice(0, 10);
   render(); if (panelItem) refreshPanelHead();
-  const res = await Promise.resolve(api?.edit(tab, before.row, before.name, changes)).catch(e => ({ error: String(e) }));
+  // a day you picked replaces the date the sheet stamps by itself
+  const force = tab === "games" ? Object.keys(WHEN_STATUS).filter(k => k in changes) : [];
+  const res = await Promise.resolve(api?.edit(tab, before.row, before.name, changes, force.length ? force : null)).catch(e => ({ error: String(e) }));
   if (!res || res.error) {
     Object.assign(item, before); render(); if (panelItem) refreshPanelHead();
     toast(`Couldn't save: ${res?.error || "no connection"}`, "err");
@@ -684,7 +720,9 @@ async function saveEdit(cat, item, changes, quiet) {
   }
   try { FX.play.save(); } catch {}
   if (changes.name) { covers.delete(coverKey(before)); }
-  toast(`Saved to the sheet${res.skipped?.length ? ` (the sheet fills in ${res.skipped.join(", ")} itself)` : ""}.`, "ok");
+  if (force.length && (res.skipped || []).some(h => /completed|dropped/i.test(h)))
+    toast("Saved, but the sheet kept its own date: the date you pick needs the newer sheet connection. Fix the connection script (Settings → Sheet & sources) and save again.", "err");
+  else toast(`Saved to the sheet${res.skipped?.length ? ` (the sheet fills in ${res.skipped.join(", ")} itself)` : ""}.`, "ok");
   setTimeout(() => sync(false), 1500);
 }
 let panelSig = "";

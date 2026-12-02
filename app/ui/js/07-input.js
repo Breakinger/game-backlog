@@ -395,6 +395,7 @@ function bindGlobal() {
   // Modify: live score, steppers, and a save bar that counts what you changed
   const modifyInput = e => {
     const form = e.target.closest?.("#editForm"); if (!form) return;
+    if (e.target.name === "status" || e.target.name === "completed_unknown") modifyWhen(form);
     if (e.target.matches("[data-score]")) {
       const box = e.target.closest(".score"), v = +e.target.value;
       form.elements.score.value = v; box.classList.remove("unset"); box.querySelector(".scorenum").textContent = String(v).replace(/\.0$/, "");

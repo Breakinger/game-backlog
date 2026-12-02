@@ -21,6 +21,8 @@ GAME_FIELDS = {
     "hours": "hours", "score": "score", "genre": "genre", "developer": "developer",
     "publisher": "publisher", "migrate_to": "migrate to", "notes": "notes", "store_link": "store link", "type": "type",
     "upgrade_owned": "upgrade owned", "release": "release date",
+    # filled in by the sheet when the status changes; written only when you pick the day yourself
+    "completed": "completed", "dropped": "dropped",
 }
 PLAY_FIELDS = {
     "game": "game", "platform": "platform", "play_on": "play on", "modded": "modded", "dlc": "with dlc",
