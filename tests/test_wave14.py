@@ -40,3 +40,15 @@ def test_friends_view_matches_your_games_and_orders_online_first(tmp_path):
     assert [p["name"] for p in v["list"]] == ["Ana", "Bo", "Zed"]
     assert v["owners"] == {"Hades": [{"name": "Zed", "src": "steam", "how": "owns"}, {"name": "Bo", "src": "psn", "how": "played"}]}
     assert "games" not in f.data["steam"]["list"][0]      # the view doesn't change what's stored
+
+
+def test_backup_writes_csv_and_json_and_keeps_eight(tmp_path):
+    import zipfile, backup
+    data = {"games": [{"name": "Hades", "status": "Completed", "beaten_on": ["PC"]}], "books": [{"name": "Dune", "author": "Frank Herbert"}]}
+    for day in range(10):
+        b = backup.make(str(tmp_path), data, {"goals": {}}, now=1_780_000_000 + day * 86400)
+    assert len(backup.listing(str(tmp_path))) == 8
+    with zipfile.ZipFile(b["path"]) as z:
+        assert sorted(z.namelist()) == ["Books.csv", "Games.csv", "masterlog.json"]
+        assert "Hades" in z.read("Games.csv").decode("utf-8-sig")
+    assert not backup.due(str(tmp_path), now=1_780_000_000 + 10 * 86400)

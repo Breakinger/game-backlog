@@ -26,6 +26,7 @@ import secrets
 import youtube
 import feeds
 import family
+import backup
 import friends
 import launch
 import chrome
@@ -70,12 +71,12 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
-         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
+         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("script_update", "ambience_path", "heroic_linked", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
+MACHINE_ONLY = ("script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
@@ -1115,6 +1116,10 @@ class Api:
         time.sleep(25)
         while True:
             try:
+                self._backup_if_due()
+            except Exception:
+                pass
+            try:
                 if time.time() - (self._deals.state.get("t") or 0) > 3 * 3600:
                     self._run_deals()
             except Exception:
@@ -1354,6 +1359,32 @@ class Api:
         return {"ok": True}
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
+    # ----- weekly backups of the sheet, on this PC -----
+    def _backup_if_due(self):
+        if self._settings.get("backups", True) and backup.due(self._dir):
+            backup.make(self._dir, self.cached(), {k: self._settings.get(k) for k in SHARED_PREFS})
+
+    def backups(self):
+        return {"on": self._settings.get("backups", True), "list": [{k: b[k] for k in ("file", "t", "size")} for b in backup.listing(self._dir)],
+                "folder": backup.folder(self._dir)}
+
+    def backup_now(self):
+        try:
+            b = backup.make(self._dir, self.cached(), {k: self._settings.get(k) for k in SHARED_PREFS})
+            return {"ok": True, "file": b["file"]}
+        except Exception as e:
+            return {"error": str(e) or "Couldn't write the backup."}
+
+    def open_backups(self):
+        f = backup.folder(self._dir)
+        os.makedirs(f, exist_ok=True)
+        if sys.platform == "win32":
+            os.startfile(f)
+        else:
+            import subprocess
+            subprocess.Popen(["xdg-open", f], close_fds=True)
+        return True
+
     # ----- Play: games installed on this PC -----
     def _installed_map(self, force=False):
         """{sheet game name: [installed copies]}: matched by Steam app id first, then by name."""

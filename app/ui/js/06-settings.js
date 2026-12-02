@@ -100,6 +100,7 @@ function showSettingsTab(t) {
   document.querySelectorAll("[data-stab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.stab === t)));
   document.querySelectorAll("[data-spane]").forEach(p => { p.hidden = p.dataset.spane !== t; });
   if (t === "accounts") renderAccounts();
+  if (t === "sheet") renderBackups();
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();
@@ -659,3 +660,28 @@ async function paintWaves() {
     ${(w.hotfixes || []).slice().reverse().map(h => `<div class="hotfix ${h.current ? "now" : ""}"><b>Hotfix ${h.n}</b><small>${esc(h.v)} · ${esc(fmtDate(h.date))}${h.current ? " · you're here" : ""}</small>
       <ul>${(h.notes || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</details>`).join("");
 }
+
+/* ---------- weekly backups of the sheet, on this PC (backup.py) ---------- */
+async function renderBackups() {
+  const box = $("#backupsBox");
+  if (!box || !api?.backups) return;
+  const d = await Promise.resolve(api.backups()).catch(() => null);
+  if (!d) return;
+  const last = d.list[0];
+  box.innerHTML = `<label class="check"><input type="checkbox" id="backupsOn" ${d.on ? "checked" : ""}> Back up the sheet to this PC every week</label>
+    <p class="fine">${last ? `Last backup ${ago(new Date(last.t * 1000).toISOString())} (${d.list.length} kept, ${Math.max(1, Math.round(last.size / 1024))} KB).` : "No backup yet."} Each one is a zip with every tab as a CSV file and the whole thing as JSON; the last 8 are kept.
+    <button type="button" class="linkish" data-backupnow>Back up now</button> · <button type="button" class="linkish" data-backupopen>Open the folder</button></p>`;
+}
+document.addEventListener("click", async e => {
+  if (e.target.closest("[data-backupnow]")) {
+    const r = await Promise.resolve(api?.backup_now()).catch(err => ({ error: String(err) }));
+    toast(r?.error || `Backed up: ${r.file}.`, r?.error ? "err" : "ok");
+    return renderBackups();
+  }
+  if (e.target.closest("[data-backupopen]")) return api?.open_backups();
+});
+document.addEventListener("change", e => {
+  if (e.target.id !== "backupsOn") return;
+  state.settings.backups = e.target.checked;
+  api?.set_pref("backups", e.target.checked);
+});
