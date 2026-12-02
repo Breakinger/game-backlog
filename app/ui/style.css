@@ -2704,3 +2704,29 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .sdfacts dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .sdfacts dd { margin: 2px 0 0; }
 @media (max-width: 900px) { .sidev { grid-template-columns: 1fr; margin: 6px 12px; } .sidelist { max-height: 45vh; position: static; } }
+
+/* ---------- 2.0: Dreamscape background (Settings → Sound and look → Background; Legacy keeps the towers) ---------- */
+#towers.dream { background: radial-gradient(140% 70% at 50% 72%, rgba(46, 78, 170, .34), transparent 60%), linear-gradient(180deg, #050A1C 0%, #0A1638 55%, #0B1A42 70%, #050A1A 100%); }
+body[data-catalog="books"] #towers.dream { background: radial-gradient(140% 70% at 50% 72%, rgba(150, 100, 40, .3), transparent 60%), linear-gradient(180deg, #120C06 0%, #241809 55%, #2A1C0C 70%, #0E0904 100%); }
+#towers.dream .haze { position: absolute; border-radius: 50%; will-change: transform; animation: hazedrift 70s ease-in-out infinite alternate; }
+#towers.dream .h1 { width: 90vw; height: 60vh; left: -20vw; top: 6vh; background: radial-gradient(closest-side, rgba(var(--tint), .13), transparent); }
+#towers.dream .h2 { width: 80vw; height: 70vh; right: -25vw; top: 20vh; background: radial-gradient(closest-side, rgba(120, 90, 255, .12), transparent); animation-duration: 95s; animation-direction: alternate-reverse; }
+@keyframes hazedrift { from { transform: translate3d(-4vw, -2vh, 0) scale(1); } to { transform: translate3d(6vw, 4vh, 0) scale(1.15); } }
+#towers.dream .horizon { position: absolute; left: 0; right: 0; top: 71%; height: 1px; background: linear-gradient(90deg, transparent, rgba(var(--tint), .5) 30%, rgba(var(--tint), .7) 50%, rgba(var(--tint), .5) 70%, transparent);
+  box-shadow: 0 0 24px 6px rgba(var(--tint), .12); }
+#towers.dream .floor { position: absolute; left: 0; right: 0; top: 71%; bottom: 0; background: repeating-linear-gradient(90deg, rgba(var(--tint), .05) 0 1px, transparent 1px 9vw), linear-gradient(180deg, rgba(var(--tint), .07), transparent 70%);
+  transform: perspective(300px) rotateX(60deg); transform-origin: 50% 0; opacity: .7; }
+#towers.dream b { position: absolute; bottom: -160px; border-radius: 6px; opacity: 0; will-change: transform, opacity;
+  background: linear-gradient(135deg, rgba(var(--tint), calc(.22 * var(--d))), rgba(var(--tint), calc(.05 * var(--d))) 60%, rgba(var(--tint), calc(.12 * var(--d))));
+  border: 1px solid rgba(var(--tint), calc(.35 * var(--d))); box-shadow: 0 0 calc(30px * var(--d)) rgba(var(--tint), calc(.18 * var(--d))), inset 0 0 18px rgba(255, 255, 255, calc(.08 * var(--d)));
+  animation: blockrise linear infinite; }
+@keyframes blockrise {
+  0% { transform: translate3d(0, 0, 0) rotate(var(--r0)); opacity: 0; }
+  12% { opacity: calc(.9 * var(--d)); }
+  85% { opacity: calc(.7 * var(--d)); }
+  100% { transform: translate3d(var(--x), -118vh, 0) rotate(var(--r1)); opacity: 0; } }
+#towers.dream .dust { position: absolute; left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; will-change: transform; animation: dustdrift 120s linear infinite; }
+#towers.dream .dust.d2 { animation-duration: 180s; animation-direction: reverse; opacity: .6; transform: translate3d(0, -50vh, 0); }
+@keyframes dustdrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-12vw, -100vh, 0); } }
+#towers.dream .scan { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #towers.dream * { animation: none !important; } #towers.dream b { opacity: calc(.6 * var(--d)); transform: translate3d(0, -50vh, 0) rotate(var(--r0)); } }

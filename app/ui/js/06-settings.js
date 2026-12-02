@@ -148,6 +148,7 @@ function openSettings(showHowTo, tab = "sheet") {
   f.sound_on.checked = st.sound_on !== false;
   f.ambient_volume.value = st.ambient_volume ?? 0.35;
   f.fx_volume.value = st.fx_volume ?? 0.5;
+  if ($("#backdropPick")) $("#backdropPick").value = st.backdrop === "towers" ? "towers" : "dream";
   f.intro.checked = st.intro !== false;
   f.big_picture.checked = !!st.big_picture;
   f.smooth_scroll.checked = st.smooth_scroll !== false;
@@ -569,16 +570,35 @@ function tick() {
 /* ---------- PS2 boot towers ----------
    Each tower rises and falls on the graphics card (a transform animation), so the background moves smoothly at the
    screen's own refresh rate and costs the page nothing; it rests with every other animation when Masterlog isn't in front. */
-function towers() {
+function towers(force) {
   const c = $("#towers");
-  if (!c || c.childElementCount) return;
-  const n = 26, rnd = (a, b) => a + Math.random() * (b - a);
-  c.innerHTML = Array.from({ length: n }, (_, i) => {
-    const base = rnd(0.25, 0.8), depth = rnd(0.35, 1), top = Math.min(0.98, base + 0.12), low = Math.max(0.05, base - 0.12);
-    const half = rnd(10, 26);
-    return `<i style="left:${((i / n) * 100 + rnd(0, 3.3)).toFixed(2)}%;width:${(rnd(8, 30) * depth).toFixed(1)}px;height:${(top * 100).toFixed(1)}%;--lo:${(low / top).toFixed(3)};--d:${depth.toFixed(2)};animation-duration:${half.toFixed(1)}s;animation-delay:-${rnd(0, half * 2).toFixed(1)}s"></i>`;
+  if (!c || (c.childElementCount && !force)) return;
+  const rnd = (a, b) => a + Math.random() * (b - a), kind = state.settings.backdrop === "towers" ? "towers" : "dream";
+  c.className = kind;
+  if (kind === "towers") {
+    const n = 26;
+    c.innerHTML = Array.from({ length: n }, (_, i) => {
+      const base = rnd(0.25, 0.8), depth = rnd(0.35, 1), top = Math.min(0.98, base + 0.12), low = Math.max(0.05, base - 0.12);
+      const half = rnd(10, 26);
+      return `<i style="left:${((i / n) * 100 + rnd(0, 3.3)).toFixed(2)}%;width:${(rnd(8, 30) * depth).toFixed(1)}px;height:${(top * 100).toFixed(1)}%;--lo:${(low / top).toFixed(3)};--d:${depth.toFixed(2)};animation-duration:${half.toFixed(1)}s;animation-delay:-${rnd(0, half * 2).toFixed(1)}s"></i>`;
+    }).join("");
+    return;
+  }
+  /* Dreamscape (2.0): a midnight haze with a faint horizon, glass blocks drifting up and turning slowly, and dust.
+     Every piece moves by transform and opacity only, so it all runs on the graphics card like the towers do. */
+  const blocks = Array.from({ length: 16 }, () => {
+    const d = rnd(0.3, 1), s = (rnd(28, 120) * d).toFixed(0), dur = rnd(60, 140) / (0.6 + d * 0.4);
+    return `<b style="left:${rnd(-4, 100).toFixed(1)}%;width:${s}px;height:${s}px;--d:${d.toFixed(2)};--r0:${rnd(0, 90).toFixed(0)}deg;--r1:${rnd(120, 300).toFixed(0)}deg;--x:${rnd(-80, 80).toFixed(0)}px;animation-duration:${dur.toFixed(0)}s;animation-delay:-${rnd(0, dur).toFixed(0)}s"></b>`;
   }).join("");
+  const dust = Array.from({ length: 70 }, () => `${rnd(0, 100).toFixed(1)}vw ${rnd(0, 200).toFixed(1)}vh 0 ${rnd(0, 1.2).toFixed(1)}px rgba(var(--tint), ${rnd(0.15, 0.6).toFixed(2)})`).join(",");
+  c.innerHTML = `<div class="haze h1"></div><div class="haze h2"></div><div class="horizon"></div><div class="floor"></div>${blocks}<div class="dust" style="box-shadow:${dust}"></div><div class="dust d2" style="box-shadow:${dust}"></div><div class="scan"></div>`;
 }
+document.addEventListener("change", e => {
+  if (e.target.id !== "backdropPick") return;
+  state.settings.backdrop = e.target.value;
+  api?.set_pref("backdrop", e.target.value);
+  towers(true);
+});
 
 /* ---------- your own platform logos on the cases' top strip (the Python side is logos.py) ---------- */
 const logoState = { items: {}, spec: null };
