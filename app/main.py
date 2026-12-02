@@ -2435,12 +2435,17 @@ class Api:
         except Exception:
             return {"waves": [], "current": VERSION}
         try:
-            n = int(VERSION.split(".")[2])      # 1.0.54, or a hotfix of it: 1.0.54.1
+            n = int(VERSION.split(".")[2]) if VERSION.startswith("1.0.") else None   # 1.0.54, or a hotfix of it: 1.0.54.1
         except Exception:
             n = None
         for w in waves:
-            w["current"] = n is not None and w["from"] <= n <= (w["to"] or 10 ** 9)
-            w["versions"] = f"1.0.{w['from']}" + (f" – 1.0.{w['to']}" if w.get("to") and w["to"] != w["from"] else "" if w.get("to") else f" – 1.0.{n}" if n and n > w["from"] else "")
+            if w.get("major"):      # 2.0 and later count their own builds: 2.0.0, 2.0.1…
+                mine = VERSION.startswith(w["major"] + ".")
+                w["current"] = mine
+                w["versions"] = f"{w['major']}.0" + (f" – {'.'.join(VERSION.split('.')[:3])}" if mine and VERSION.split(".")[2:3] != ["0"] else "")
+            else:
+                w["current"] = n is not None and w["from"] <= n <= (w["to"] or 10 ** 9)
+                w["versions"] = f"1.0.{w['from']}" + (f" – 1.0.{w['to']}" if w.get("to") and w["to"] != w["from"] else "" if w.get("to") else f" – 1.0.{n}" if n and n > w["from"] else "")
             for k, h in enumerate(w.get("hotfixes") or [], 1):
                 h["n"] = k
                 h["current"] = h.get("v") == VERSION
