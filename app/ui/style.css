@@ -2613,3 +2613,31 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .recap .rnotes, .recap .rprev { margin-bottom: 10px; } .recap .rnotes ul { margin: 4px 0; padding-left: 18px; }
 .years.one .year.books > button { grid-template-columns: 110px 1fr 90px 90px 90px; }
 .manual-body .ribbon { margin-top: 14px; padding: 4px 10px 4px 12px; display: inline-block; background: #C8102E; color: #fff; font-size: 12px; clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%); }
+
+/* ---------- 2.0: friends and Steam Family ---------- */
+.friends, .famsec { padding: 6px 48px 18px; }
+.fhead { display: flex; align-items: baseline; gap: 12px; margin: 6px 0 10px; }
+.fhead h2 { margin: 0; font-size: 20px; }
+.fhead .count { color: var(--muted); font-size: 13px; }
+.fhead button { margin-left: auto; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.fcard { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.fcard img, .fcard .fav { width: 46px; height: 46px; border-radius: 8px; flex: none; object-fit: cover; box-shadow: 0 0 0 2px var(--fc, #56607a); }
+.fcard .fav { display: grid; place-items: center; font-weight: 700; background: #2a3247; }
+.fcard > div { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.fcard .fname, .fcard .fname.linkish { text-decoration: none; font-size: 15px; font-weight: 700; color: var(--glass); text-align: left; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard .fsrc { font-size: 11px; color: var(--muted); }
+.fcard .fline { font-size: 13px; color: #c9d2e6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard .linkish { align-self: flex-start; font-size: 12px; }
+.fcard.playing { --fc: #5BD38A; background: linear-gradient(90deg, rgba(91,211,138,.12), rgba(255,255,255,.03)); }
+.fcard.playing .fline b { color: #8ff0b4; }
+.fcard.online { --fc: #57B4FF; }
+.fcard.away, .fcard.busy { --fc: #FFD43B; }
+.fcard.offline { opacity: .62; }
+.foff summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
+.famsec { border-top: 1px solid rgba(255,255,255,.07); margin-top: 10px; }
+.famlane header small { color: var(--muted); }
+.ovfriends { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: rgba(91,211,138,.08); font-size: 13px; }
+.ovfriends small { color: var(--muted); }
+.friendchip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #5BD38A; margin-right: 6px; box-shadow: 0 0 6px #5BD38A; }
+.famsec .blane { padding-left: 0; padding-right: 0; }

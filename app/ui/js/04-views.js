@@ -46,6 +46,7 @@ function renderView() {
   else if (state.view === "ranking") { v.innerHTML = rankingHTML(); activateArt(v); loadVirtualArt(v); fillClassicAwards(); return; }
   else if (state.view === "deals") { v.innerHTML = dealsHTML(); activateArt(v); loadDeals(false); return; }
   else if (state.view === "backlog") v.innerHTML = backlogHTML();
+  else if (state.view === "friends") v.innerHTML = friendsHTML();
   else if (state.view === "shelf") v.innerHTML = bookShelfHTML();
   else if (state.view === "books") v.innerHTML = bookLibraryHTML();
   else if (state.view === "bookyears") v.innerHTML = bookYearsHTML();
@@ -54,6 +55,8 @@ function renderView() {
   drainLazy(v);
   if (state.view === "home") { updateHero(heroGame(), true); fillWhatsNew(); fillGotyHome(); loadEvents(); }
   if (state.view === "stats") { fillGotyHistory(); loadVirtualArt(v); }
+  if (state.view === "friends" || state.view === "home") loadFriends();
+  if (state.view === "friends" && !familyState.data) loadFamily().then(() => { if (state.view === "friends" && familyState.data?.linked) bgRender(); });
   if (state.view === "shelf") updateBookHero(bookHero(), true);
 }
 
@@ -190,7 +193,7 @@ function homeHTML() {
   // the hero and the shelf right under it belong together; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
-  const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${reviewBanner()}</section>`;
+  const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
   return `${bar}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
 }
 

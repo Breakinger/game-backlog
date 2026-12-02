@@ -55,7 +55,7 @@ const FALLBACK_OPTIONS = {
 };
 const TABS = {
   // three groups: what the app is for, everything you have or want, and your history with games
-  games: [["home", "Home"], ["backlog", "Backlog"], "|", ["played", "Completed"], ["library", "Library"], ["wishlist", "Wishlist"], "|", ["ranking", "Top 100"], ["stats", "History"]],
+  games: [["home", "Home"], ["backlog", "Backlog"], "|", ["played", "Completed"], ["library", "Library"], ["wishlist", "Wishlist"], "|", ["ranking", "Top 100"], ["stats", "History"], ["friends", "Friends"]],
   books: [["shelf", "Shelf"], ["books", "All books"], ["bookyears", "Read"]],
   news: [["breaking", "Breaking news"], ["leaks", "Leaks and rumors"], ["yours", "Your games"]],
 };
@@ -240,7 +240,7 @@ async function loadFamily() {
   if (!d) return;
   const changed = JSON.stringify(d.apps?.length) + d.t !== JSON.stringify(familyState.data?.apps?.length) + familyState.data?.t;
   familyState.data = d;
-  if (changed && d.apps?.length && ["home", "library"].includes(state.view)) bgRender();
+  if (changed && d.apps?.length && ["home", "library", "friends"].includes(state.view)) bgRender();
 }
 
 /* ---------- release dates: the one you set (sheet's Release date), else what was found ---------- */

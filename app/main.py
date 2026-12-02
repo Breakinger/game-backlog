@@ -26,6 +26,7 @@ import secrets
 import youtube
 import feeds
 import family
+import friends
 import chrome
 import deals
 import modpacks
@@ -283,6 +284,7 @@ class Api:
         self._events = events.Events(self._dir, self._feeds)
         feeds.REDDIT_APP["id"] = (self._vault.get("reddit") or {}).get("id")
         self._family = family.Family(self._dir, self._vault)
+        self._friends = friends.Friends(self._dir)
         self._browser = BrowserFetch()
         import logos
         self._logos = logos.Logos(self._dir)
@@ -1350,6 +1352,26 @@ class Api:
         return {"ok": True}
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
+    # ----- friends (Steam and PSN, read-only) -----
+    def friends(self, force=False):
+        """Your Steam and PlayStation friends, who's online, and which of your games they have. Refreshed in the
+        background (presence every ten minutes, friends' games once a day), so this returns at once."""
+        fr = self._friends
+        if (force or fr.stale()) and not fr.busy:
+            threading.Thread(target=self._friends_refresh, daemon=True).start()
+        out = fr.view([g.get("name") for g in self._sheet_games()])
+        out["busy"] = fr.busy
+        out["linked"] = {"steam": self._accounts.linked("steam"), "psn": self._accounts.linked("psn")}
+        return out
+
+    def _friends_refresh(self):
+        try:
+            steam = self._vault.get("steam") if self._accounts.linked("steam") else None
+            psn = self._accounts._psn_access if self._accounts.linked("psn") else None
+            self._friends.refresh(steam, psn)
+        except Exception:
+            pass
+
     # ----- Steam Family -----
     def steam_family(self):
         """The shared library, refreshed in the background when it's older than six hours."""
