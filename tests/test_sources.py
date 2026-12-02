@@ -95,8 +95,9 @@ def test_cheapshark_stops_after_429(monkeypatch):
 
 # ---------- Reddit ----------
 
-def _fresh_reddit(monkeypatch, browser=None):
+def _fresh_reddit(monkeypatch, browser=None, page=None):
     monkeypatch.setattr(feeds, "BROWSER_FETCH", {"fn": browser})
+    monkeypatch.setattr(feeds, "BROWSER_PAGE", {"fn": page})
     monkeypatch.setattr(feeds, "REDDIT_APP", {"id": None})
     monkeypatch.setattr(feeds, "_way", {"last": None})
     monkeypatch.setattr(feeds, "_skip", {})
@@ -192,6 +193,36 @@ def test_reddit_through_the_browser_when_plain_requests_are_blocked(monkeypatch)
     assert posts and posts[0]["title"].startswith("[Steam] Hollow Knight")
     assert feeds._way["last"] == "browser" and feeds._skip.get("json", 0) > time.time()   # plain requests rest; the browser keeps working
     assert not feeds.REDDIT.resting()
+
+
+def test_reddit_reads_the_page_when_everything_else_is_refused(monkeypatch):
+    """One request for all four subreddits; when the listing and feed are refused even in the browser, the posts are
+    read off the subreddit page itself, the way you'd see it."""
+    asked, pages = [], []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, *a, **k: (asked.append(req.full_url), (_ for _ in ()).throw(http_error(req.full_url, 403)))[1])
+
+    def page(url):
+        pages.append(url)
+        return [{"title": "Set photo", "permalink": "/r/DCULeaks/comments/1x/set_photo/", "sub": "r/DCULeaks", "flair": "Set Photos",
+                 "date": "2026-12-02T19:00:00.000000+0000"},
+                {"title": "Casting", "permalink": "/r/MarvelStudiosSpoilers/comments/2y/c/", "sub": "r/MarvelStudiosSpoilers", "flair": "Rumor"}]
+    _fresh_reddit(monkeypatch, lambda url: (_ for _ in ()).throw(IOError("HTTP 403")), page)
+    posts = feeds.reddit_many(feeds.DEFAULT_SUBS)
+    multi = "+".join(feeds.DEFAULT_SUBS)
+    assert all(f"/r/{multi}/" in u for u in asked) and len(asked) == 2
+    assert pages == [f"https://www.reddit.com/r/{multi}/new/"]
+    assert [(p["source"], p["kind"]) for p in posts] == [("r/DCULeaks", "leak"), ("r/MarvelStudiosSpoilers", "rumor")]
+    assert feeds._way["last"] == "page" and not feeds.REDDIT.resting()
+
+
+def test_opening_reddit_yourself_gives_every_way_a_fresh_chance(monkeypatch):
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, *a, **k: (_ for _ in ()).throw(http_error(req.full_url, 403)))
+    _fresh_reddit(monkeypatch)
+    with pytest.raises(IOError):
+        feeds.reddit("DCULeaks", "r/DCULeaks")
+    assert feeds.REDDIT.resting() and feeds._skip and feeds.WHY["text"]
+    feeds.reddit_unblock()
+    assert not feeds.REDDIT.resting() and not feeds._skip and not feeds.WHY["text"]
 
 
 def test_leaks_tab_says_what_reddit_said_and_when_it_tries_again(monkeypatch):

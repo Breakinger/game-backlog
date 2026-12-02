@@ -311,9 +311,14 @@ def test_leaks_blocked_says_what_reddit_said(page):
     page.evaluate("""newsState.data.leaks = { subs: newsState.data.leaks.subs, items: [], errors: ['r/DCULeaks: blocked'],
                      why: 'json: HTTP 403; rss: HTTP 429', retry: Math.floor(new Date(2026, 11, 2, 21, 40).getTime() / 1000) };
                      paintNews('leaks'); 1""")
-    msg = page.locator("#newsBody .nerr").inner_text()
+    msg = page.locator("#newsBody .nerr").first.inner_text()
     assert "r/DCULeaks" in msg and "What Reddit said: json: HTTP 403; rss: HTTP 429" in msg
     assert "tries again at" in msg and "40" in msg and "few minutes" not in msg
+    # the way out: your subreddits in a Reddit window inside Masterlog
+    page.click("#redditOpen2")
+    assert page.evaluate("window.__ml_reddit_window") == 1
+    page.click("#redditOpen")
+    assert page.evaluate("window.__ml_reddit_window") == 2
     page.evaluate("newsState.data.leaks = null; go('home'); 1")
 
 
@@ -420,6 +425,6 @@ def test_classic_background_blur(page):
     page.evaluate("state.settings.classic = state.games[0].name; go('ranking'); 1")
     page.wait_for_timeout(700)
     f = page.evaluate("getComputedStyle(document.querySelector('#classicBg')).filter")
-    assert "blur(13px)" in f, f
+    assert "blur(9px)" in f, f
     page.evaluate("state.settings.classic = ''; go('home'); 1")
     ok(page)

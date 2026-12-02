@@ -330,6 +330,7 @@ function bindGlobal() {
     const ns = e.target.closest("[data-nsrc]"); if (ns) { newsState.source[state.view] = ns.dataset.nsrc; return paintNews(state.view); }
     const nk = e.target.closest("[data-nkind]"); if (nk) { newsState.kind = nk.dataset.nkind; return paintNews(state.view); }
     if (e.target.closest("#subsOpen, #subsOpen2")) return openSubs();
+    if (e.target.closest("#redditOpen, #redditOpen2")) { api?.reddit_window(); return toast("Reddit opens in its own window. Its posts show up here as they load.", "ok"); }
     if (e.target.closest("#newsRefresh")) return loadNews(state.view, true);
     if (e.target.closest("#redditHelp")) { openSettings(false, "sheet"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
     if (e.target.closest("#dealsRefresh")) return loadDeals(true);

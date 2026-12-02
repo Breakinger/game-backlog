@@ -53,25 +53,28 @@ def test_posts_keep_text_and_pictures_and_drop_removed():
     assert out[3]["images"] == ["https://preview.redd.it/a.jpg?w=640&s=1"] and out[3]["thumb"]
 
 
-def test_section_reads_subreddits_one_at_a_time_and_drops_removed_flairs(monkeypatch):
-    running, peak, calls = [0], [0], []
+def test_section_reads_all_subreddits_in_one_request_and_drops_removed_flairs(monkeypatch):
+    calls = []
 
     def fake(sub, label):
-        running[0] += 1
-        peak[0] = max(peak[0], running[0])
-        import time
-        time.sleep(0.05)
-        running[0] -= 1
-        calls.append(sub)
-        return [{"title": sub + " a", "url": f"https://www.reddit.com/r/{sub}/1", "date": 2, "source": label, "kind": "rumor", "flair": "Rumor"},
-                {"title": sub + " b", "url": f"https://www.reddit.com/r/{sub}/2", "date": 1, "source": label, "kind": "gone", "flair": "Removed"}]
+        calls.append((sub, label))
+        out = []
+        for s in sub.split("+"):
+            out += [{"title": s + " a", "url": f"https://www.reddit.com/r/{s}/1", "date": 2, "source": label[s.lower()], "kind": "rumor", "flair": "Rumor"},
+                    {"title": s + " b", "url": f"https://www.reddit.com/r/{s}/2", "date": 1, "source": label[s.lower()], "kind": "gone", "flair": "Removed"}]
+        return out
 
     monkeypatch.setattr(feeds, "reddit", fake)
     f = feeds.Feeds()
-    out = f.section("leaks", 50, [("reddit", s, "r/" + s) for s in feeds.DEFAULT_SUBS])
-    assert peak[0] == 1
-    assert sorted(calls) == sorted(feeds.DEFAULT_SUBS)
+    src = [("reddit", s, "r/" + s) for s in feeds.DEFAULT_SUBS]
+    out = f.section("leaks", 50, src)
+    assert calls == [("+".join(feeds.DEFAULT_SUBS), {s.lower(): "r/" + s for s in feeds.DEFAULT_SUBS})]   # one request, not four
     assert len(out["items"]) == 4 and all(i["kind"] != "gone" for i in out["items"])
+    assert {i["source"] for i in out["items"]} == {"r/" + s for s in feeds.DEFAULT_SUBS}
     # the 15-minute cache: a second look doesn't ask Reddit again
-    f.section("leaks", 50, [("reddit", s, "r/" + s) for s in feeds.DEFAULT_SUBS])
-    assert len(calls) == 4
+    f.section("leaks", 50, src)
+    assert len(calls) == 1
+    # posts from the Reddit window stand in for the next read
+    f2 = feeds.Feeds()
+    f2.offer(src, [{"title": "from the window", "url": "https://www.reddit.com/r/DCULeaks/comments/9/x/", "date": 5, "source": "r/DCULeaks", "kind": "leak"}])
+    assert [i["title"] for i in f2.section("leaks", 50, src)["items"]] == ["from the window"] and len(calls) == 1

@@ -172,7 +172,7 @@
       { name: "The Elder Scrolls V: Skyrim Special Edition: Lorerim", manager: "Mod Organizer 2", mods: 1450, detail: "enabled mods", last: Date.now() / 1000 - 3 * 86400, added: true }] }),
     add_modpack: async () => wait({ ok: true }), candidate_cover: async n => art(n, 3), hide_games: async () => ({ hidden: [] }), hidden_games: async () => [],
     dlc_marks: async () => ({}), mark_dlc: async (g, d, o) => ({ [g]: { [d]: o } }), refresh_game: async () => true,
-    save_ranking: async l => wait({ ok: true, where: "sheet" }), open_inside: async () => ({ ok: true }), browse_itch: async () => ({ ok: true }), itch_added: async () => [],
+    save_ranking: async l => wait({ ok: true, where: "sheet" }), open_inside: async () => ({ ok: true }), reddit_window: async () => { window.__ml_reddit_window = (window.__ml_reddit_window || 0) + 1; return { ok: true }; }, browse_itch: async () => ({ ok: true }), itch_added: async () => [],
     connection_script: async () => "// script", retry_script_update: async () => wait(window.SCRIPT_RETRY || { error: "Google hasn't allowed the script to update itself yet." }, 300), clear_covers: async () => true, open: async () => true, open_sheet: async () => true,
   } };
 })();
