@@ -277,13 +277,7 @@
     "notes": [
      "No more \"Couldn't update the sheet's connection script\" pop-up on every start: when Google won't let the script update itself, Masterlog keeps working with the script you have",
      "Settings → Sheet & sources shows which script version you have, why it couldn't update, the one-time steps to allow it, and a Try again button",
-     "Masterlog quietly tries the update again once a day, so it catches up by itself once the script is allowed"
-    ]
-   },
-   {
-    "v": "1.0.60.5",
-    "date": "2026-12-02",
-    "notes": [
+     "Masterlog quietly tries the update again once a day, so it catches up by itself once the script is allowed",
      "The platform filters show only platforms you own a game on: wishlist games don't count, and Xbox and Xbox PC no longer always show",
      "A group (PC, Consoles, Handhelds) or a launcher (Heroic, Exiled) with nothing you own is hidden too",
      "The All Time Classic card's background art is half as blurry, so you can make out the game behind it"
