@@ -88,7 +88,7 @@ async function start() {
   else $("#intro")?.remove();
   try { FX.startAmbient(false); } catch {}
   towers();
-  state.mode = state.settings.view_mode === "list" ? "list" : "covers";
+  state.mode = ["list", "side"].includes(state.settings.view_mode) ? state.settings.view_mode : "covers";
   const cached = await api.cached();
   if (cached?.games?.length) applyData(cached);
   render(); syncLabel(); scheduleRefresh();

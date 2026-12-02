@@ -323,6 +323,10 @@ const ACCOUNTS = {
     help: `<p class="fine">Reads Heroic's library files on this PC. No password, nothing leaves your computer. Open Heroic at least once first.</p>` },
   itch: { name: "itch.io", color: "#FA5C5C", fields: [["a", "itch.io API key", "password"]],
     help: `<ol><li>Create a key at <button type="button" class="linkish" data-url="https://itch.io/user/settings/api-keys">itch.io/user/settings/api-keys</button>.</li><li>Paste it here.</li></ol>` },
+  ea: { name: "EA app", color: "#FF4747", fields: [], exiled: true,
+    help: `<p class="fine">Reads the games installed on this PC through the EA app. EA has no free way to read your whole account, so games you own but haven't installed can't be found. No password, nothing leaves your computer. Windows only.</p>` },
+  ubisoft: { name: "Ubisoft Connect", color: "#0070FF", fields: [], exiled: true,
+    help: `<p class="fine">Reads the games installed on this PC through Ubisoft Connect. Ubisoft has no free way to read your whole account, so games you own but haven't installed can't be found. No password, nothing leaves your computer. Windows only.</p>` },
   nintendo: { name: "Nintendo", color: "#E60012", soon: true },
 };
 async function renderAccounts() {
@@ -332,10 +336,10 @@ async function renderAccounts() {
     const s = st[k] || {};
     if (a.soon) return `<div class="acct"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b><span class="st">Experimental, coming in a later update. Nintendo doesn't share libraries, so this will use the Parental Controls app's play time.</span></div></div>`;
     const state_ = s.error ? `<span class="st err">${esc(s.error)}</span>` : s.linked ? `<span class="st ok">Linked${s.who ? ` as ${esc(s.who)}` : ""}${s.games ? ` · ${s.games} games` : ""}${s.synced ? ` · synced ${ago(s.synced)}` : ""}</span>` : `<span class="st">${k === "heroic" && !s.found ? "Heroic not found on this PC" : "Not linked"}</span>`;
-    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${state_}<span class="spacer"></span>
+    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${a.exiled ? `<span class="exiletag" title="Launchers you're phasing out">Exiled</span>` : ""}${state_}<span class="spacer"></span>
       ${s.linked ? `<button type="button" class="ghost small" data-unlink="${k}">Unlink</button>` : `<button type="button" class="primary small" data-linkopen="${k}">Link</button>`}</div>
       <div class="form" data-linkform="${k}" hidden>${a.help}${a.fields.map(([n, l, t]) => `<label>${l}<input name="acct_${k}_${n}" type="${t}" autocomplete="off"></label>`).join("")}
-        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
+        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : a.exiled ? "Read this PC" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
   }).join("") + familyRowHTML() + `<div class="row"><button type="button" class="ghost small" id="syncAccounts">Check accounts now</button><button type="button" class="ghost small" id="reviewImports">Review games not in Masterlog</button><button type="button" class="ghost small" id="showHidden">Hidden games</button></div>`;
 }
 function familyRowHTML() {
@@ -438,7 +442,7 @@ async function syncTrophies() {
   if (todo.length) { render(); toast(todo.length === 1 ? `${todo[0].name}: every achievement unlocked. Badge earned!` : `${todo.length} games just earned their 100% badge.`, "party"); }
 }
 /* ---------- games on your accounts: pick the ones you care about, by cover ---------- */
-const SRC_LABEL = { steam: "Steam", psn: "PlayStation", xbox: "Xbox", heroic: "Heroic", itch: "itch.io" };
+const SRC_LABEL = { steam: "Steam", psn: "PlayStation", xbox: "Xbox", heroic: "Heroic", itch: "itch.io", ea: "EA app", ubisoft: "Ubisoft Connect" };
 function openImport(sources, opts = {}) {
   const fresh = new Set((opts.fresh || []).map(c => c.id));
   const owned_ = state.candidates.filter(c => !sources || sources.includes(c.source));

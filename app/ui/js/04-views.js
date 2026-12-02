@@ -392,7 +392,7 @@ function applyScale(v, save) {
   state.settings.scale = v;
   if (save) { clearTimeout(applyScale.t); applyScale.t = setTimeout(() => api?.set_pref("scale", v), 400); }
 }
-const modeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${state.mode === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${state.mode === "list"}" data-v="list" title="List">☰ List</button></div>`;
+const modeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${state.mode === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${state.mode === "list"}" data-v="list" title="List">☰ List</button>${isBooks() ? "" : `<button aria-pressed="${state.mode === "side"}" data-v="side" title="Sidebar: names on the left, the game on the right">▤ Sidebar</button>`}</div>`;
 /* where you play: PC (Steam, Heroic, Exiled, itch.io, Xbox PC), Consoles, Handhelds; pick as many as you like */
 const PLAT_TREE = [
   { group: "PC", items: [
@@ -468,8 +468,8 @@ function backlogHTML() {
       <p class="fine">Give any game a priority (right-click → Priority) and it lands here. Finishing it takes it off. Reruns you line up (right-click → Line up a rerun) land here too, marked ↻.</p>
     </section>
     ${!list.length ? `<p class="empty">${all.length ? "Nothing matches these filters." : "No games with a priority yet. Right-click a game in your Library and set its Priority."}</p>` : ""}
-    ${playing.length ? lane("Playing now", playing, "#5BD38A", "On the go") : ""}
-    ${lanes.map(([p, items]) => lane(p, items, PRIO_LANE[p].c, PRIO_LANE[p].say)).join("")}`;
+    ${state.mode === "side" && list.length ? sideHTML(list) : `${playing.length ? lane("Playing now", playing, "#5BD38A", "On the go") : ""}
+    ${lanes.map(([p, items]) => lane(p, items, PRIO_LANE[p].c, PRIO_LANE[p].say)).join("")}`}`;
 }
 function libraryHTML() {
   const f = state.filter;
@@ -495,7 +495,7 @@ function libraryHTML() {
       ${pinned ? `<div class="line">${pinned}</div>` : ""}
     </div>
     ${!list.length ? `<p class="empty">No games match these filters. Clear the search or pick another platform.</p>`
-      : state.view === "wishlist" ? wishLanesHTML(list) : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
+      : state.mode === "side" ? sideHTML(list) : state.view === "wishlist" ? wishLanesHTML(list) : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
 }
 /* the wishlist in priority rows, like the backlog */
 const WISH_SAY = { Extreme: "Buy these first", High: "Next to buy", Medium: "When it's on sale", Low: "Someday", None: "No priority yet" };
