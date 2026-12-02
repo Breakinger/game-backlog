@@ -16,6 +16,8 @@ function sheetDialog(id, cls = "") {
 const sum = (a, f = x => x) => a.reduce((s, x) => s + (+f(x) || 0), 0);
 const avgOf = a => (a.length ? sum(a) / a.length : null);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "Assassin's Creed II", "Assassin's Creed: Origins" → "assassin's creed"
+const seriesKey = n => String(n || "").toLowerCase().replace(/[™®©]/g, "").split(/\s*[:\-–(]|\s+(?:\d+|[ivx]+)\b/)[0].trim();
 const genresOf = g => String(g.genre || "").split(/\s*[,/;|]\s*/).map(x => x.trim()).filter(Boolean);
 
 /* ---------- Year in review: your year in games (and books), from the History numbers ---------- */
@@ -125,7 +127,7 @@ const MOODS = {
   challenge: { label: "A challenge", re: /souls|roguelike|roguelite|strategy|tactic|metroidvania|platform|fighting/i },
   new: { label: "Something different", re: null },
 };
-const TIMES = { short: { label: "A short one (under 15 h)", max: 15 }, mid: { label: "A weekend or two (15–40 h)", min: 10, max: 40 }, long: { label: "Something big (40 h+)", min: 35 }, any: { label: "Any length" } };
+const TIMES = { any: { label: "Any length" }, short: { label: "A short one (under 15 h)", max: 15 }, mid: { label: "A weekend or two (15–40 h)", min: 10, max: 40 }, long: { label: "Something big (40 h+)", min: 35 } };
 /* rough lengths by genre (main story), used when IGDB hasn't given one */
 function guessLength(g) {
   const k = genresOf(g).join(" ").toLowerCase();
@@ -138,7 +140,7 @@ function tasteProfile() {
   const done = state.games.filter(g => g.score != null && ["Completed", "Dropped"].includes(g.status));
   const all = avgOf(done.map(g => g.score)) ?? 7;
   const by = (keyOf) => { const m = {}; done.forEach(g => keyOf(g).forEach(k => { (m[k] = m[k] || []).push(g.score); })); return m; };
-  return { all, genre: by(genresOf), dev: by(g => [g.developer].filter(Boolean)), series: by(g => [baseTitle(g.name).split(/[:\-–]/)[0].trim().toLowerCase()]), plat: by(g => [groupOf(g.platform)]) };
+  return { all, genre: by(genresOf), dev: by(g => [g.developer].filter(Boolean)), series: by(g => [seriesKey(g.name)]), plat: by(g => [groupOf(g.platform)]) };
 }
 function nextPicks(mood = "any", time = "any", seed = 0) {
   const taste = tasteProfile(), T = TIMES[time] || TIMES.any;
@@ -150,14 +152,15 @@ function nextPicks(mood = "any", time = "any", seed = 0) {
     if (g.priority === "Extreme" || g.priority === "High") why.push(`${g.priority} priority`);
     const gScores = gen.map(x => taste.genre[x]).filter(Boolean).flat();
     if (gScores.length >= 2) { const a = avgOf(gScores); s += (a - taste.all) * 1.2; if (a >= taste.all + 0.3) why.push(`you rate ${esc(gen[0])} games ${a.toFixed(1)} on average`); }
-    const ser = taste.series[baseTitle(g.name).split(/[:\-–]/)[0].trim().toLowerCase()];
+    const ser = taste.series[seriesKey(g.name)];
     if (ser?.length) { const a = avgOf(ser); s += (a - taste.all) * 1.5 + 0.5; if (a >= 7) why.push(`you gave the series ${a.toFixed(1)}`); }
     const dv = taste.dev[g.developer];
     if (dv?.length) { const a = avgOf(dv); s += (a - taste.all); if (a >= 7.5) why.push(`from ${esc(g.developer)}, who you rate ${a.toFixed(1)}`); }
-    const len = guessLength(g), left = Math.max(1, len - (g.hours || 0));
+    const len = guessLength(g), left = g.hours && g.hours >= len * 0.9 ? null : Math.max(1, Math.round(len - (g.hours || 0)));
     if (g.status === "Paused" || g.status === "Playing") { s += 1.2; why.push(g.hours ? `you're ${Math.round(g.hours)} h in` : "already started"); }
     if (g.status === "Dropped") { s -= 0.8; why.push("waiting for its second chance"); }
-    if (T.max && left > T.max * 1.3) s -= 3; else if (T.min && left < T.min * 0.7) s -= 2.5; else if (T.max || T.min) s += 0.8;
+    const l = left ?? 5;   // well into a game you've played longer than usual: treat it as nearly done
+    if (T.max && l > T.max * 1.3) s -= 3; else if (T.min && l < T.min * 0.7) s -= 2.5; else if (T.max || T.min) s += 0.8;
     const M = MOODS[mood];
     if (M?.re) { if (M.re.test(gen.join(" ")) || M.re.test(g.type || "")) s += 2; else s -= 1.5; }
     if (mood === "new") { if (gen.some(x => recentGenres.has(x))) s -= 1.5; else { s += 1; why.push("a change from what you played lately"); } }
@@ -174,8 +177,8 @@ function nextHTML() {
   const chip = (group, k, label) => `<button type="button" class="chip ${nextState[group] === k ? "on" : ""}" data-np="${group}:${k}">${label}</button>`;
   return `<h2>What should I play?</h2>
     <div class="npchips"><small>In the mood for</small>${chip("mood", "any", "Anything")}${Object.entries(MOODS).map(([k, m]) => chip("mood", k, m.label)).join("")}</div>
-    <div class="npchips"><small>Time</small>${Object.entries(TIMES).reverse().map(([k, t]) => chip("time", k, t.label)).join("")}</div>
-    ${picks.length ? `<div class="nppicks">${picks.map(({ g, why, left }) => `<div class="nppick">${caseHTML(g, { sub: `about ${left} h ${g.hours ? "left" : "to finish"}` })}
+    <div class="npchips"><small>Time</small>${Object.entries(TIMES).map(([k, t]) => chip("time", k, t.label)).join("")}</div>
+    ${picks.length ? `<div class="nppicks">${picks.map(({ g, why, left }) => `<div class="nppick">${caseHTML(g, { sub: left == null ? `${Math.round(g.hours)} h in` : `about ${left} h ${g.hours ? "left" : "to finish"}` })}
       <div><b>${esc(g.name)}</b><ul>${(why.length ? why : ["fits what you asked for"]).slice(0, 3).map(w => `<li>${w}</li>`).join("")}</ul>
       <div class="row">${typeof playButton === "function" ? playButton(g) : ""}<button type="button" class="ghost small" data-open="${g.id}" data-kind="game">Details</button></div></div></div>`).join("")}</div>`
     : `<p class="muted">Nothing in your backlog fits that. Try another mood or length.</p>`}

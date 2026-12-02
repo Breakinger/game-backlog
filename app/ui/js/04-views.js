@@ -190,7 +190,8 @@ function homeHTML() {
   // the hero and the shelf right under it belong together; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
-  return `<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
+  const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${reviewBanner()}</section>`;
+  return `${bar}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
 }
 
 function updateHero(g, force) {
@@ -543,7 +544,7 @@ function yearsHTML() {
       </button>
       <div class="detail ${yearGotyHTML(y.year) ? "with-goty" : ""}">
         <div class="ymain">
-        <div class="best">${top ? `Best of the year: <b>${esc(top.name)}</b>, ${scoreText(top.score)}` : "Nothing rated yet."}${main ? `  ·  Mostly on ${esc(main[0])}` : ""}${y.replays.length ? `  ·  ${y.replays.length} replay${y.replays.length > 1 ? "s" : ""}` : ""}</div>
+        <div class="best"><button class="ghost small yrev" data-review="${y.year}">Year in review</button>${top ? `Best of the year: <b>${esc(top.name)}</b>, ${scoreText(top.score)}` : "Nothing rated yet."}${main ? `  ·  Mostly on ${esc(main[0])}` : ""}${y.replays.length ? `  ·  ${y.replays.length} replay${y.replays.length > 1 ? "s" : ""}` : ""}</div>
         ${list.length ? `<div class="shelf-row">${list.map(g => caseHTML(g, { sub: fmtDate(g.completed) })).join("")}</div>` : `<p class="intro">No games finished yet this year. Set a game to Completed and it shows up here.</p>`}
         </div>${yearGotyHTML(y.year)}
       </div></div>`;
@@ -571,12 +572,13 @@ function yearsHTML() {
   return `<div class="years">
     <div>
       <section class="gotyhist" id="gotyHistory" hidden></section>
-      <h2>History</h2>
+      <div class="hhead"><h2>History</h2><button class="primary small" data-review="${now}">${now} in review</button></div>
       <p class="intro">Every game you finished, year by year. Click a year to see the games. Replays come from the Playthroughs tab.</p>
       <div class="legend"><span><i style="background:#66C0F4"></i>First finishes</span><span><i style="background:#5BD38A"></i>Replays</span></div>
       ${rows}
     </div>
     <aside class="side">
+      ${goalHTML()}${forecastHTML()}
       <section><h3>Owned by platform</h3>${platCounts.map(([p, n]) => split(p, n, pmax, PLAT[p].accent)).join("")}</section>
       <section><h3>By status</h3>${sts.map(([s, n]) => split(s, n, smax, STATUS_COLOR[s])).join("")}</section>
       <section><h3>Where you'll play the rest</h3>${dev.map(([d, c, n]) => split(d, n, dmax, c)).join("")}<p class="fine">PS4 discs count toward PlayStation 5, Switch 1 games toward Switch 2, PS1 discs toward PlayStation 2 and Wii games toward Wii U, since that's where you play them.</p></section>
