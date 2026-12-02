@@ -264,6 +264,17 @@
     "v": "1.0.60.3",
     "date": "2026-12-02",
     "notes": [
+     "Leaks and rumors: when Reddit turns away its post listing, Masterlog now reads the subreddit's own feed (the one feed readers use) instead of giving up",
+     "If that's refused too, Masterlog opens the subreddit in a hidden window, as a visitor would, and reads it from there",
+     "Masterlog remembers which way in works and goes straight there next time, so it asks Reddit less",
+     "Reddit only rests after every way in is refused, for 15 minutes at first and never more than 2 hours (it was up to 6)",
+     "When Reddit still says no, the tab shows what it answered and the time Masterlog tries again"
+    ]
+   },
+   {
+    "v": "1.0.60.6",
+    "date": "2026-12-02",
+    "notes": [
      "The platform filters show only platforms you own a game on: wishlist games don't count, and Xbox and Xbox PC no longer always show",
      "A group (PC, Consoles, Handhelds) or a launcher (Heroic, Exiled) with nothing you own is hidden too"
     ]

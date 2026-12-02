@@ -452,7 +452,8 @@ function paintNews(sec) {
   const seenBefore = newsState.seen[sec] || 0;
   const blocked = (d.errors || []).filter(e => / blocked$/.test(e)).map(e => e.split(":")[0]);
   const other = (d.errors || []).filter(e => !/ blocked$/.test(e)).map(e => e.split(":")[0]);
-  const errs = (blocked.length ? `<p class="fine nerr">Reddit isn't letting Masterlog read ${esc(blocked.join(", "))} right now. It tries again in a few minutes.</p>` : "")
+  const again = d.retry ? `at ${new Date(d.retry * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : "in a few minutes";
+  const errs = (blocked.length ? `<p class="fine nerr">Reddit isn't letting Masterlog read ${esc(blocked.join(", "))} right now. It tries again ${again}.${d.why ? `<br><span class="muted">What Reddit said: ${esc(d.why)}</span>` : ""}</p>` : "")
     + (other.length ? `<p class="fine nerr">Couldn't reach ${esc(other.join(", "))} just now. Showing the rest.</p>` : "");
   const hidden = leaks ? d.items.length - pool.length : 0;
   const hid = hidden ? `<p class="fine nhid">${hidden} ${hidden === 1 ? "post" : "posts"} with flairs you've turned off (discussion and the like) are hidden. <button class="linkish" id="subsOpen2">Choose flairs</button></p>` : "";

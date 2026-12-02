@@ -304,6 +304,19 @@ def test_older_platforms(page):
     page.evaluate("go('home'); 1")
 
 
+def test_leaks_blocked_says_what_reddit_said(page):
+    """When Reddit turns every way in away, the tab says what it answered and the time it tries again."""
+    page.evaluate("switchCatalog('news'); go('leaks'); 1")
+    page.wait_for_selector("#newsBody .nitem", timeout=5000)
+    page.evaluate("""newsState.data.leaks = { subs: newsState.data.leaks.subs, items: [], errors: ['r/DCULeaks: blocked'],
+                     why: 'json: HTTP 403; rss: HTTP 429', retry: Math.floor(new Date(2026, 11, 2, 21, 40).getTime() / 1000) };
+                     paintNews('leaks'); 1""")
+    msg = page.locator("#newsBody .nerr").inner_text()
+    assert "r/DCULeaks" in msg and "What Reddit said: json: HTTP 403; rss: HTTP 429" in msg
+    assert "tries again at" in msg and "40" in msg and "few minutes" not in msg
+    page.evaluate("newsState.data.leaks = null; go('home'); 1")
+
+
 def test_leaks_and_rumors(page):
     """Your subreddits: posts only, discussion hidden, flair chips filter, the reader opens inside Masterlog."""
     page.evaluate("switchCatalog('news'); go('leaks'); 1")
