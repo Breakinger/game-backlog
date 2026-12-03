@@ -344,6 +344,16 @@
    "Settings: Close and Save sit at the top",
    "The game page's buttons no longer overlap long names"
   ],
-  "hotfixes": []
+  "hotfixes": [
+   {
+    "v": "2.0.1",
+    "date": "2026-12-03",
+    "notes": [
+     "A window that stays blank at startup fixes itself: after 30 seconds Masterlog starts again with a fresh web profile, and if that's blank too, without the graphics card drawing the page",
+     "If the page itself fails to start, it now says why with a Try again button, instead of an empty screen",
+     "What went wrong is kept in Settings → Source status → Copy diagnostics"
+    ]
+   }
+  ]
  }
 ]

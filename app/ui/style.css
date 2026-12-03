@@ -2751,3 +2751,9 @@ body[data-catalog="books"] #towers.dream { background: radial-gradient(140% 70% 
 .asstuse { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 16px 0 4px; padding: 10px 12px; border-radius: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
 .asstuse span { font-size: 22px; font-weight: 700; color: var(--ok); }
 .asstuse small { color: var(--muted); }
+
+/* 2.0.1: a start that failed shows why */
+#bootFail { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 9999; max-width: 520px; padding: 24px 28px; border-radius: 14px;
+  background: rgba(10, 20, 48, .96); border: 1px solid rgba(150, 180, 255, .35); color: #E6ECFF; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+#bootFail h2 { margin: 0 0 8px; font-size: 20px; }
+#bootFail p { margin: 0 0 16px; opacity: .85; word-break: break-word; }
