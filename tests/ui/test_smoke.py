@@ -272,9 +272,8 @@ def test_older_platforms(page):
     """PS1, PS3 and GameCube games get their own cases, discs, filters and shelves; Wii and Wii U stay out of the
     filters until you have a game on them, but you can still pick them in Modify."""
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
-    page.wait_for_timeout(800)
-    text = page.locator("#view").inner_text().upper()
-    assert "NINTENDO GAMECUBE" in text and "PS3" in text
+    # big grids fill in while the page is idle; the platform's name on a case band gives way to cover art, so check cases
+    page.wait_for_function("['GameCube', 'PS3', 'PS1'].every(p => document.querySelector('#view .case.p-' + p))", timeout=8000)
     leaves = page.evaluate("[...document.querySelectorAll('#view [data-pleaf]')].map(b => b.dataset.pleaf)")
     assert {"ps1", "ps3", "gcn"} <= set(leaves) and not {"wii", "wiiu"} & set(leaves)
     for plat, disc in (("PS1", "ps1"), ("PS3", "ps3"), ("GameCube", "gcn")):

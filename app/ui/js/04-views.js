@@ -665,9 +665,11 @@ function bgRender(panelToo = false) {
   bgDirty = true; bgPanelDirty = bgPanelDirty || panelToo;
   clearTimeout(bgTimer);
   if (state.bg || userBusy()) { bgTimer = setTimeout(() => bgRender(), 1500); return; }
-  const v = $("#view"), y = v ? v.scrollTop : 0;
+  const v = $("#view"), y = v ? v.scrollTop : 0, a = document.activeElement;
+  const was = a?.closest?.("#view [data-id][data-kind]") ? `#view [data-kind="${a.dataset.kind}"][data-id="${a.dataset.id}"]` : null;
   bgDirty = false;
   render();
   if (v) v.scrollTop = y;
+  if (was) $(was)?.focus({ preventScroll: true });     // a controller or keyboard keeps its place through the redraw
   if (bgPanelDirty && panelItem) { bgPanelDirty = false; refreshPanelSoft(); }
 }
