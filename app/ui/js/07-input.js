@@ -75,6 +75,8 @@ function bindGlobal() {
     const hide = e.target.closest("[data-hide]"); if (hide) { e.preventDefault(); return importHide(form, +hide.dataset.hide); }
     const am = e.target.closest("[data-addmod]"); if (am) { e.preventDefault(); return addModpack(+am.dataset.addmod, am); }
     const un = e.target.closest("[data-unhide]"); if (un) { api?.hide_games([un.dataset.unhide], true).then(() => { un.remove(); pollAccounts(true); toast("It can be suggested again.", "ok"); }); return; }
+    const ip = e.target.closest("[data-ipleaf], [data-ipgroup]");
+    if (ip) { e.preventDefault(); return importPlat(form, (ip.dataset.ipleaf || ip.dataset.ipgroup).split(",")); }
     const t = e.target.closest(".itile"); if (t) return importPick(form, +t.dataset.i);
   });
   $("#bigBtn").addEventListener("click", toggleBigPicture);

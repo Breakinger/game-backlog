@@ -74,13 +74,19 @@
 
 <dialog id="settings" class="settings">
   <form method="dialog" id="settingsForm">
-    <h2>Settings</h2>
+    <div class="shead">
+      <h2>Settings</h2>
+      <span class="spacer"></span>
+      <button value="cancel" class="ghost">Close</button>
+      <button value="save" class="primary" id="saveSettings">Save</button>
+    </div>
     <div class="stabs" role="tablist" aria-orientation="vertical">
       <span class="sgroup">Your library</span>
       <button type="button" data-stab="sheet" aria-selected="true">Sheet &amp; sources</button>
       <button type="button" data-stab="accounts">Accounts</button>
       <button type="button" data-stab="keys">Keys &amp; services</button>
       <button type="button" data-stab="pcs">Your PCs</button>
+      <button type="button" data-stab="assistant">Assistant</button>
       <span class="sgroup">Look &amp; feel</span>
       <button type="button" data-stab="sound">Sound &amp; look</button>
       <button type="button" data-stab="logos">Platform logos</button>
@@ -129,6 +135,7 @@
           <option value="10">10 minutes</option><option value="30">30 minutes</option>
         </select>
       </label>
+      <div class="backups" id="backupsBox"></div>
     </div>
 
     <div class="spane" data-spane="keys" hidden>
@@ -198,12 +205,16 @@
       <p class="fine">Prices are checked every few hours and when you open Deals. The Steam Winter Sale and Summer Sale get a little celebration when they start.</p>
     </div>
 
+    <div class="spane" data-spane="assistant" hidden><div id="assistantBox"></div></div>
+
     <div class="spane" data-spane="sound" hidden>
       <label class="check"><input type="checkbox" name="sound_on"> Sound</label>
       <div class="ambpick"><div><b>Ambience track</b><span id="ambState">None chosen.</span></div>
         <button type="button" class="ghost small" id="ambChoose">Choose file…</button><button type="button" class="ghost small" id="ambClear" hidden>Remove</button></div>
       <label>Ambience <input type="range" name="ambient_volume" min="0" max="1" step="0.05"></label>
       <label>Clicks and chimes <input type="range" name="fx_volume" min="0" max="1" step="0.05"></label>
+      <label>Background
+        <select id="backdropPick"><option value="dream">Dreamscape: drifting glass blocks in a midnight haze (new in 2.0)</option><option value="towers">Legacy: the rising light towers</option></select></label>
       <label class="check"><input type="checkbox" name="intro"> Play the startup animation</label>
       <label class="check"><input type="checkbox" name="big_picture"> Start in Big Picture mode (borderless fullscreen; F11 or the controller's Start button toggles it)</label>
       <label>Effects on covers (flames, glows, sparks)
@@ -305,11 +316,6 @@
       <div class="wavelist" id="waveList"><p class="fine">Loading…</p></div>
     </div>
 
-    <div class="row">
-      <span class="spacer"></span>
-      <button value="cancel" class="ghost">Close</button>
-      <button value="save" class="primary" id="saveSettings">Save</button>
-    </div>
   </form>
 </dialog>
 
@@ -371,7 +377,7 @@
 <dialog id="claudeDialog" class="settings wide">
   <form method="dialog" id="claudeForm">
     <h2>Ask Claude</h2>
-    <p class="fine">Free, through your Claude.ai account: Masterlog copies your request together with your library, you paste it into Claude, then paste Claude's answer back here. Nothing changes until you press Apply.</p>
+    <p class="fine">Free, through your Claude.ai account: Masterlog copies your request together with your library, you paste it into Claude, then paste Claude's answer back here. Nothing changes until you press Apply. (With your own Anthropic API key in Settings → Assistant, you can ask right inside Masterlog instead.)</p>
     <label>What do you want?
       <textarea id="claudeAsk" rows="3" placeholder="Completed Sonic Unleashed, 7/10, 10.5 hours. Recommend me something similar."></textarea></label>
     <div class="row"><button type="button" class="primary" id="claudeCopy">Copy for Claude and open Claude.ai</button><span class="muted" id="claudeCopied"></span></div>
@@ -399,6 +405,12 @@
 <script src="js/07-input.js"></script>
 <script src="js/08-home.js"></script>
 <script src="js/08b-cards.js"></script>
+<script src="js/08c-insights.js"></script>
+<script src="js/08d-reading.js"></script>
+<script src="js/08e-friends.js"></script>
+<script src="js/08f-sidebar.js"></script>
+<script src="js/08g-play.js"></script>
+<script src="js/08h-assistant.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>

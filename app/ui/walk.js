@@ -6,6 +6,7 @@
 const Walk = (() => {
   let gl, canvas, root, prog, atlasTex, coverTex, posterTex, posterCanvas, posters = [], vao, instBuf, raf = 0, active = false, dirty = true;
   let cases = [], solids = [], signs = [], instData, instCount = 0;
+  let shrine = [], beams = [], shrineTex = null, shrineCanvas = null, beamCount = 0;
   let opts = null, hover = -1, picked = null, keys = new Set(), last = 0, idleSince = 0;
   const cam = { x: 0, y: 1.55, z: 1.6, yaw: 0, pitch: -0.04 };
   const mouse = { x: 0.5, y: 0.5, locked: false, dragging: false, lx: 0, ly: 0 };
@@ -51,10 +52,19 @@ const Walk = (() => {
   const FS = `#version 300 es
   precision highp float;
   in vec3 vN; in vec2 vUv; in vec3 vW; flat in float vFace; in vec4 vColor; in vec4 vRect; in vec4 vFlags;
-  uniform sampler2D uAtlas; uniform sampler2D uCover; uniform sampler2D uPoster; uniform vec3 uEye; uniform float uCoverOn;
+  uniform sampler2D uAtlas; uniform sampler2D uCover; uniform sampler2D uPoster; uniform sampler2D uShrine; uniform vec3 uEye; uniform float uCoverOn;
   out vec4 o;
   void main() {
     vec3 base = vColor.rgb;
+    if (vColor.a > 4.5) {   // a beam of light (drawn last, added on top): bright under the lamp, fading to the floor and the edges
+      float edge = 1.0 - abs(vUv.x * 2.0 - 1.0);
+      o = vec4(base * 0.16 * edge * edge * (0.2 + 0.8 * vUv.y), 1.0); return;
+    }
+    if (vColor.a > 2.5 && (vFace == 5.0 || vFace == 4.0)) {   // the shrine: disc, case and plaques, cut out of one picture
+      vec4 sh = texture(uShrine, vRect.xy + vec2(vFace == 4.0 ? vUv.x : 1.0 - vUv.x, vUv.y) * vRect.zw);
+      if (sh.a < 0.5) discard;
+      base = sh.rgb;
+    }
     bool lit = vFlags.w < 0.5;
     if (vFace == 0.0 && vFlags.x > 0.5) base = texture(uAtlas, vRect.xy + vUv * vRect.zw).rgb;
     if (vFace == 0.0 && vColor.a > 1.5) base = texture(uPoster, vRect.xy + vUv * vRect.zw).rgb;   // a poster on the wall
@@ -150,12 +160,13 @@ const Walk = (() => {
     });
     sections.forEach((s, i) => {
       const x = (i % perRow) * SIGN_W, y = SIGN_Y + Math.floor(i / perRow) * SIGN_H;
+      s.rect = [x / ATLAS, 1 - (y + SIGN_H) / ATLAS, SIGN_W / ATLAS, SIGN_H / ATLAS];
+      if (s.plats?.length) return platformSign(g, s, x, y);
       const grd = g.createLinearGradient(x, y, x, y + SIGN_H); grd.addColorStop(0, "#1E3478"); grd.addColorStop(1, "#0D1838");
       g.fillStyle = grd; g.fillRect(x, y, SIGN_W, SIGN_H);
       g.fillStyle = s.accent || "#7FA6FF"; g.fillRect(x, y + SIGN_H - 5, SIGN_W, 5);
       g.fillStyle = "#EAF0FF"; g.font = "300 38px Bahnschrift, 'Segoe UI', sans-serif"; g.textBaseline = "middle"; g.textAlign = "center";
       g.fillText(s.title.toUpperCase(), x + SIGN_W / 2, y + SIGN_H / 2 - 2);
-      s.rect = [x / ATLAS, 1 - (y + SIGN_H) / ATLAS, SIGN_W / ATLAS, SIGN_H / ATLAS];
     });
     if (atlasTex) gl.deleteTexture(atlasTex);
     atlasTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
@@ -165,6 +176,30 @@ const Walk = (() => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     const an = gl.getExtension("EXT_texture_filter_anisotropic");
     if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  }
+  /* a platform shelf's sign looks like the top strip of its cases: the platform's colour and your own logo (or its name).
+     Two platforms on one shelf split the sign, and their names shrink to small notes underneath */
+  function platformSign(g, s, x, y) {
+    const n = s.plats.length, w = SIGN_W / n, two = n > 1, logoH = two ? SIGN_H - 22 : SIGN_H - 6;
+    s.plats.forEach((p, k) => {
+      const px = x + k * w;
+      const band = String(p.band || "#111"), cols = band.match(/#[0-9a-f]{3,8}/ig) || ["#111"];
+      const grd = g.createLinearGradient(px, y, px, y + SIGN_H); grd.addColorStop(0, cols[0]); grd.addColorStop(1, cols[cols.length - 1]);
+      g.fillStyle = grd; g.fillRect(px, y, w, SIGN_H);
+      const L = p.logo;
+      g.save(); g.beginPath(); g.rect(px, y, w, logoH); g.clip();
+      if (L && L.mode === "band") g.drawImage(L.img, px, y, w, logoH);
+      else if (L) { const r = Math.min((logoH - 14) / L.img.height, (w - 24) / L.img.width); g.drawImage(L.img, px + (w - L.img.width * r) / 2, y + (logoH - L.img.height * r) / 2, L.img.width * r, L.img.height * r); }
+      else { g.fillStyle = firstColor(p.text || "#fff"); g.font = `600 ${two ? 28 : 36}px Bahnschrift, 'Segoe UI', sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(p.label).toUpperCase().slice(0, 22), px + w / 2, y + logoH / 2); }
+      g.restore();
+      if (two) {   // the small note under each half
+        g.fillStyle = "rgba(4,8,20,.72)"; g.fillRect(px, y + SIGN_H - 22, w, 22);
+        g.fillStyle = "#C9D1DC"; g.font = "500 14px Bahnschrift, 'Segoe UI', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(String(p.label), px + w / 2, y + SIGN_H - 11);
+      }
+      if (k) { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(px - 1, y, 2, SIGN_H - (two ? 22 : 0)); }
+    });
+    g.textAlign = "start";
   }
   // the front of the case you're holding: the platform band on top and the cover below, like the cases in the grid
   function frontCanvas(c, img) {
@@ -319,7 +354,111 @@ const Walk = (() => {
     posters = spots.slice(0, POSTER_SLOTS);
     posters.forEach(sp => solids.push({ x: sp.x - Math.cos(sp.yaw) * 0.006, y: sp.y, z: sp.z + Math.sin(sp.yaw) * 0.006, sx: 0.02, sy: sp.h + 0.05, sz: sp.w + 0.05, yaw: sp.yaw, c: [0.012, 0.02, 0.05] }));   // a frame
     cam.minZ = -len + 1.2;
-    instData = new Float32Array((cases.length + solids.length + signs.length + posters.length) * 28);
+    shrine = []; beams = [];
+    if (opts.shrine) layoutShrine(-len);
+    instData = new Float32Array((cases.length + solids.length + signs.length + posters.length + shrine.length + beams.length) * 28);
+  }
+
+  /* ---------- the All Time Classic's shrine: a pedestal at the end of the aisle, its disc and case on top, a trophy,
+     plaques for the real-world awards it won, and spotlights beaming down on it ---------- */
+  const SR = (x, y, w, h) => [x / 1024, 1 - (y + h) / 1024, w / 1024, h / 1024];
+  const SHRINE = { disc: SR(0, 0, 512, 512), front: SR(512, 0, 512, 512), plate: SR(0, 960, 1024, 64), plaque: i => SR((i % 2) * 512, 512 + Math.floor(i / 2) * 88, 512, 80) };
+  function layoutShrine(wallZ) {
+    const z = wallZ + 0.95, gold = [1.0, 0.78, 0.28], marble = [0.09, 0.11, 0.2], trim = [0.36, 0.55, 1.0];
+    cam.minZ = wallZ + 2.25;
+    // the pedestal: a wide step, the column, a cap, glowing trim between them
+    solids.push({ x: 0, y: 0.06, z, sx: 1.0, sy: 0.12, sz: 0.9, c: marble });
+    solids.push({ x: 0, y: 0.125, z, sx: 1.02, sy: 0.012, sz: 0.92, c: trim, glow: true });
+    solids.push({ x: 0, y: 0.55, z, sx: 0.66, sy: 0.86, sz: 0.6, c: [0.07, 0.09, 0.17] });
+    solids.push({ x: 0, y: 1.0, z, sx: 0.82, sy: 0.05, sz: 0.74, c: marble });
+    solids.push({ x: 0, y: 0.972, z, sx: 0.85, sy: 0.012, sz: 0.77, c: gold, glow: true });
+    // the name plate on the column's front
+    shrine.push({ x: 0, y: 0.72, z: z + 0.305, sx: 0.6, sy: 0.04, sz: 0.012, rect: SHRINE.plate });
+    // the case standing at the back, the disc on a little stand in front of it
+    shrine.push({ x: 0.12, y: 1.25, z: z - 0.12, sx: 0.27, sy: 0.4, sz: 0.035, rect: SHRINE.front });
+    solids.push({ x: -0.16, y: 1.06, z: z + 0.06, sx: 0.12, sy: 0.04, sz: 0.06, c: [0.75, 0.8, 0.9] });
+    shrine.push({ x: -0.16, y: 1.22, z: z + 0.06, sx: 0.3, sy: 0.3, sz: 0.006, rect: SHRINE.disc });
+    // the trophy: base, stem, cup and handles, in gold
+    const tx = 0.32, tz = z + 0.14;
+    solids.push({ x: tx, y: 1.05, z: tz, sx: 0.12, sy: 0.04, sz: 0.12, c: [0.2, 0.14, 0.06] });
+    solids.push({ x: tx, y: 1.11, z: tz, sx: 0.03, sy: 0.09, sz: 0.03, c: gold });
+    solids.push({ x: tx, y: 1.2, z: tz, sx: 0.11, sy: 0.12, sz: 0.11, c: gold });
+    [-1, 1].forEach(sd => solids.push({ x: tx + sd * 0.07, y: 1.21, z: tz, sx: 0.025, sy: 0.07, sz: 0.02, c: gold }));
+    solids.push({ x: tx, y: 1.27, z: tz, sx: 0.125, sy: 0.015, sz: 0.125, c: [1.0, 0.9, 0.55], glow: true });
+    // the awards: plaques on the wall behind, two columns
+    const n = Math.min(10, opts.shrine.plaques || 0);
+    for (let i = 0; i < n; i++) {
+      const col = i % 2, row = Math.floor(i / 2);
+      shrine.push({ x: (col ? 1 : -1) * 0.62, y: 1.18 - row * 0.2, z: wallZ + 0.08, sx: 0.5, sy: 0.08, sz: 0.015, rect: SHRINE.plaque(i) });
+      solids.push({ x: (col ? 1 : -1) * 0.62, y: 1.18 - row * 0.2, z: wallZ + 0.07, sx: 0.53, sy: 0.1, sz: 0.01, c: [0.55, 0.42, 0.16] });
+    }
+    // three spotlights in the ceiling, their beams meeting on the pedestal
+    [[-0.9, 0.2], [0.9, 0.2], [0, 1.1]].forEach(([lx, dz]) => {
+      const top = { x: lx, y: 2.92, z: z + dz }, bot = { x: 0, y: 1.1, z }, mx = (top.x + bot.x) / 2, my = (top.y + bot.y) / 2, mz = (top.z + bot.z) / 2;
+      const len = Math.hypot(top.x - bot.x, top.y - bot.y, top.z - bot.z);
+      solids.push({ x: top.x, y: 2.94, z: top.z, sx: 0.16, sy: 0.04, sz: 0.16, c: [1.0, 0.95, 0.8], glow: true });
+      // a long box from the lamp to the pedestal: yaw turns it toward the pedestal, roll tips it down
+      const yaw = Math.atan2(-(bot.z - top.z), bot.x - top.x), horiz = Math.hypot(bot.x - top.x, bot.z - top.z), roll = Math.atan2(top.y - bot.y, horiz) - Math.PI / 2;
+      for (const w of [0.5, 0.3]) beams.push({ x: mx, y: my, z: mz, sx: w, sy: len, sz: w, yaw: horiz < 0.01 ? 0 : yaw, roll: horiz < 0.01 ? 0 : -roll, c: [1.0, 0.92, 0.7] });
+    });
+  }
+  function buildShrine(sh) {
+    shrineCanvas = shrineCanvas || document.createElement("canvas"); shrineCanvas.width = shrineCanvas.height = 1024;
+    const g = shrineCanvas.getContext("2d"), token = buildShrine.token = {};
+    const paint = img => {
+      g.clearRect(0, 0, 1024, 1024);
+      // the disc: silver rim, the art on its label, a clear ring and the hole (left see-through)
+      g.save(); g.beginPath(); g.arc(256, 256, 250, 0, Math.PI * 2); g.arc(256, 256, 34, 0, Math.PI * 2, true); g.clip("evenodd");
+      const rim = g.createRadialGradient(256, 256, 30, 256, 256, 250); rim.addColorStop(0, "#E8EDF5"); rim.addColorStop(1, "#9AA6BC");
+      g.fillStyle = rim; g.fillRect(0, 0, 512, 512);
+      if (img) { const r = Math.max(460 / img.width, 460 / img.height); g.save(); g.beginPath(); g.arc(256, 256, 232, 0, Math.PI * 2); g.arc(256, 256, 70, 0, Math.PI * 2, true); g.clip("evenodd"); g.drawImage(img, 256 - img.width * r / 2, 256 - img.height * r / 2, img.width * r, img.height * r); g.restore(); }
+      else { g.fillStyle = "#1F4BFF"; g.beginPath(); g.arc(256, 256, 232, 0, Math.PI * 2); g.fill(); }
+      const shine = g.createConicGradient ? g.createConicGradient(0.6, 256, 256) : null;
+      if (shine) { ["#ff8ad855", "#8affe655", "#fff27a44", "#8aa8ff55", "#ff8ad855"].forEach((c, i) => shine.addColorStop(i / 4, c)); g.fillStyle = shine; g.globalCompositeOperation = "screen"; g.fillRect(0, 0, 512, 512); g.globalCompositeOperation = "source-over"; }
+      g.fillStyle = "#D8DEE8"; g.beginPath(); g.arc(256, 256, 70, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#B9C3D3"; g.beginPath(); g.arc(256, 256, 48, 0, Math.PI * 2); g.fill();
+      g.restore();
+      // the case front: the art, with a slim band on top
+      g.fillStyle = "#0B1124"; g.fillRect(512, 0, 512, 512);
+      if (img) { const r = Math.max(512 / img.width, 470 / img.height); g.save(); g.beginPath(); g.rect(512, 42, 512, 470); g.clip(); g.drawImage(img, 768 - img.width * r / 2, 42 + 235 - img.height * r / 2, img.width * r, img.height * r); g.restore(); }
+      if (!img) {   // no cover yet: the name, big, on a deep blue front
+        const bg = g.createLinearGradient(512, 42, 1024, 512); bg.addColorStop(0, "#1F4BFF"); bg.addColorStop(1, "#0A1440"); g.fillStyle = bg; g.fillRect(512, 42, 512, 470);
+        g.fillStyle = "#EAF0FF"; g.font = "600 44px Bahnschrift, 'Segoe UI', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        String(sh.name || "").split(/\s+/).reduce((lines, w) => { const l = lines[lines.length - 1]; if (l && (l + " " + w).length <= 14) lines[lines.length - 1] = l + " " + w; else lines.push(w); return lines; }, []).slice(0, 5)
+          .forEach((l, i, a) => g.fillText(l, 768, 277 + (i - (a.length - 1) / 2) * 54));
+        g.textAlign = "start";
+      }
+      g.fillStyle = sh.band || "#050505"; g.fillRect(512, 0, 512, 42);
+      g.fillStyle = "#FFFFFF"; g.font = "600 24px Bahnschrift, 'Segoe UI', sans-serif"; g.textBaseline = "middle"; g.fillText(String(sh.label || "").slice(0, 28), 528, 22);
+      // plaques: brass with dark engraving
+      (sh.awards || []).slice(0, 10).forEach((a, i) => {
+        const x = (i % 2) * 512, y = 512 + Math.floor(i / 2) * 88;
+        const br = g.createLinearGradient(x, y, x, y + 80); br.addColorStop(0, "#E9C46A"); br.addColorStop(1, "#A9822F");
+        g.fillStyle = br; g.fillRect(x, y, 512, 80);
+        g.fillStyle = "#3A2A0A"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.font = "700 22px Bahnschrift, 'Segoe UI', sans-serif"; g.fillText(String(a.top || "").slice(0, 38), x + 256, y + 26);
+        g.font = "400 19px Bahnschrift, 'Segoe UI', sans-serif"; g.fillText(String(a.sub || "").slice(0, 44), x + 256, y + 56);
+        g.textAlign = "start";
+      });
+      // the name plate
+      g.fillStyle = "#0A0F22"; g.fillRect(0, 960, 1024, 64); g.fillStyle = "#E9C46A"; g.fillRect(0, 960, 1024, 3); g.fillRect(0, 1021, 1024, 3);
+      g.fillStyle = "#F2E3B5"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "600 30px Bahnschrift, 'Segoe UI', sans-serif";
+      g.fillText(`ALL TIME CLASSIC · ${String(sh.name || "").toUpperCase()}`.slice(0, 52), 512, 992); g.textAlign = "start";
+      if (!shrineTex) shrineTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, shrineTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shrineCanvas);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      dirty = true; wake();
+    };
+    paint(null);
+    let img = null;
+    Promise.resolve(sh.cover?.()).then(url => {
+      if (!url || token !== buildShrine.token) return;
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => { if (gl && token === buildShrine.token) { img = im; paint(img); } };
+      im.src = url;
+    }).catch(() => {});
+    Promise.resolve(sh.awardsList?.()).then(list => { if (list?.length && token === buildShrine.token) { sh.awards = list; paint(img); } }).catch(() => {});
   }
 
   function writeInstances() {
@@ -328,6 +467,7 @@ const Walk = (() => {
     for (const s of solids) put(m4.model(s.x, s.y, s.z, s.sx, s.sy, s.sz, s.yaw || 0), [...s.c, 1], [0, 0, 0, 0], [0, 0, 0, s.glow ? 1 : 0]);
     posters.forEach((sp, i) => put(m4.model(sp.x, sp.y, sp.z, 0.02, sp.h, sp.w, sp.yaw), [0.5, 0.5, 0.5, 2], posterRect(sp.same ?? i), [0, 0, 0, 0]));
     for (const s of signs) put(m4.model(s.x, s.y, s.z, 0.02, 0.18, 1.16, s.side > 0 ? Math.PI : 0), [0.1, 0.15, 0.3, 1], s.sec.rect, [1, 0, 0, 1]);
+    for (const p of shrine) put(m4.model(p.x, p.y, p.z, p.sx, p.sy, p.sz, p.yaw || 0), [0.6, 0.6, 0.6, 3], p.rect, [0, 0, 0, 0]);
     cases.forEach((c, i) => {
       const P = picked && picked.i === i ? picked : null;
       let x = c.home.x - c.side * c.out * 0.07, y = c.home.y, z = c.home.z, yaw = c.side > 0 ? Math.PI : 0, roll = -c.side * c.out * 0.05;
@@ -337,7 +477,11 @@ const Walk = (() => {
       put(m4.model(x, y, z, D.d, D.h, D.t, yaw, roll), [...col, 1], c.rect || [0, 0, 0, 0], [c.rect ? 1 : 0, i === hover ? 1 : 0, P ? 1 : 0, 0]);
     });
     instCount = n;
+    for (const b of beams) put(m4.model(b.x, b.y, b.z, b.sx, b.sy, b.sz, b.yaw, b.roll), [...b.c, 5], [0, 0, 0, 0], [0, 0, 0, 1]);
+    beamCount = n - instCount;
   }
+  const IS = 28 * 4;
+  function pointInstances(from) { gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); for (let i = 0; i < 7; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, IS, from * IS + i * 16); }
 
   /* ---------- drawing ---------- */
   function frame(t) {
@@ -362,7 +506,16 @@ const Walk = (() => {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(gl.getUniformLocation(prog, "uAtlas"), 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, coverTex); gl.uniform1i(gl.getUniformLocation(prog, "uCover"), 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, posterTex); gl.uniform1i(gl.getUniformLocation(prog, "uPoster"), 2);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, shrineTex || posterTex); gl.uniform1i(gl.getUniformLocation(prog, "uShrine"), 3);
+      pointInstances(0);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, instCount);
+      if (beamCount) {   // light adds up: no depth writes, both sides, after everything solid
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+        pointInstances(instCount);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, beamCount);
+        gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE);
+        pointInstances(0);
+      }
     }
     // keep ticking while something can change; otherwise sleep until input wakes us
     if (moving || keys.size || padActive() || t - idleSince < 400) raf = requestAnimationFrame(frame);
@@ -523,6 +676,7 @@ const Walk = (() => {
     buildAtlas(list, sections);
     layout(sections);
     buildPosters(o.posters ? o.posters() : []);
+    if (o.shrine) buildShrine(o.shrine);
     cam.x = 0; cam.z = 1.6; cam.yaw = 0; cam.pitch = -0.04; picked = null; hover = -1;
     active = true; root.hidden = false; root.classList.remove("dim");
     requestAnimationFrame(() => root.classList.add("in"));
@@ -545,5 +699,5 @@ const Walk = (() => {
     try { FX.play.back(); } catch {}
     opts?.closed?.();
   }
-  return { open, close, resume, get active() { return active; }, get hovered() { return hover >= 0 ? cases[hover].g.name : null; } };
+  return { open, close, resume, _cam: cam, _wake: () => wake(), get active() { return active; }, get hovered() { return hover >= 0 ? cases[hover].g.name : null; } };
 })();

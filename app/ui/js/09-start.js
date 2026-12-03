@@ -25,13 +25,22 @@ function watchApi(raw) {
 }
 window.addEventListener("error", e => noteError(`${(e.filename || "").split("/").pop()}:${e.lineno || 0}`, e.error || e.message));
 window.addEventListener("unhandledrejection", e => noteError("promise", e.reason));
+/* slow moments: when the page freezes for a while, note which tab it was on, so a "it lags" report says where */
+const slowLog = [];
+function noteSlow(kind, ms) {
+  if (ms < 250) return;
+  slowLog.push({ at: new Date().toISOString().slice(11, 19), where: `${state.catalog}/${state.view}${panelItem ? `+panel:${currentPanelTab || ""}` : ""}`, kind, ms: Math.round(ms) });
+  if (slowLog.length > 30) slowLog.shift();
+}
+try { new PerformanceObserver(l => l.getEntries().forEach(e => noteSlow("freeze", e.duration))).observe({ type: "longtask", buffered: false }); } catch {}
 /* what the window looks like from the inside: no names, no keys */
 function uiDiag() {
   let pads = [];
   try { pads = [...(navigator.getGamepads?.() || [])].filter(Boolean).map(p => p.id.replace(/\(.*?\)/g, "").trim().slice(0, 40)); } catch {}
   const ua = navigator.userAgent.match(/(Edg|Chrome|QtWebEngine)\/[\d.]+/g) || [];
   return { view: state.view, window: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`, dpr: devicePixelRatio, scale: state.settings?.scale || 1,
-    engine: ua.join(" "), pads, games: state.games?.length || 0, books: state.books?.length || 0, big_picture: document.body.classList.contains("bigpic"), online: navigator.onLine };
+    engine: ua.join(" "), pads, games: state.games?.length || 0, books: state.books?.length || 0, big_picture: document.body.classList.contains("bigpic"), online: navigator.onLine,
+    layers_hint: document.querySelectorAll("#view .case").length, slow: slowLog.slice(-15) };
 }
 async function copyDiagnostics(show) {
   const out = $("#diagText"), b = $("#diagCopy");
@@ -79,7 +88,7 @@ async function start() {
   else $("#intro")?.remove();
   try { FX.startAmbient(false); } catch {}
   towers();
-  state.mode = state.settings.view_mode === "list" ? "list" : "covers";
+  state.mode = ["list", "side"].includes(state.settings.view_mode) ? state.settings.view_mode : "covers";
   const cached = await api.cached();
   if (cached?.games?.length) applyData(cached);
   render(); syncLabel(); scheduleRefresh();
@@ -92,6 +101,8 @@ async function start() {
   setTimeout(() => loadDeals(false), 6000); every(30 * 60 * 1000, () => loadDeals(false));
   every(60 * 1000, pollRenames);
   setTimeout(loadFamily, 3000); every(10 * 60 * 1000, loadFamily);
+  setTimeout(loadInstalled, 2500); every(5 * 60 * 1000, () => loadInstalled());
+  setTimeout(loadFriends, 5000); every(10 * 60 * 1000, () => loadFriends());
   setTimeout(setupChrome, 600);
   every(5000, async () => { const a = await Promise.resolve(api?.itch_added()).catch(() => []); if (a?.length) { toast(`Added to your wishlist from itch.io: ${a.join(", ")}.`, "party"); sync(true); } });
   every(15 * 60 * 1000, () => { if (state.catalog === "news") loadNews(state.view, true); });

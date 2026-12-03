@@ -27,7 +27,8 @@ function updateBookHero(b, force) {
   $("#heroCase").innerHTML = bookHTML(b, { noLabel: true });
   activateArt($("#heroCase"));
   const t = $("#heroText"); t.dataset.id = b.id;
-  const kicker = b.status === "Reading" ? "Reading now" : b.status === "Read" ? "Read" : b.status === "Wishlist" ? "On your wishlist" : "On your shelf";
+  const rd = readingOf(b), away = relDays(rd.t);
+  const kicker = b.status === "Reading" && rd.page && away >= AWAY_DAYS ? `Welcome back: you stopped on page ${rd.page}, ${away} days ago` : b.status === "Reading" && rd.page ? `Reading now · page ${rd.page}${rd.pages ? ` of ${rd.pages}` : ""}` : b.status === "Reading" ? "Reading now" : b.status === "Read" ? "Read" : b.status === "Wishlist" ? "On your wishlist" : "On your shelf";
   t.innerHTML = `<div class="hero-kicker">${kicker}</div><h1>${esc(b.name)}</h1>
     <div class="facts"><span>by <b>${esc(b.author)}</b></span>${b.series ? `<span>${esc(b.series)}${b.number ? ` · book ${b.number}` : ""}</span>` : ""}${b.finished ? `<span>Finished <b>${fmtDate(b.finished)}</b></span>` : ""}</div>
     <div class="scores" id="heroScores"></div>
@@ -78,7 +79,10 @@ function bookYearsHTML() {
   read.forEach(b => { const y = b.finished ? b.finished.slice(0, 4) : "Earlier"; (years[y] = years[y] || []).push(b); });
   const keys = Object.keys(years).sort((a, b) => (b === "Earlier" ? -1 : a === "Earlier" ? 1 : b.localeCompare(a)));
   if (!keys.length) return `<div class="welcome"><h1>Nothing read yet</h1><p class="intro">Set a book to Read and it lands here with the date you finished it.</p></div>`;
-  return `<div class="years one">${keys.map(y => `<div class="year open"><button><span class="y">${y}</span><span></span><span class="num"><b>${years[y].length}</b><small>books</small></span></button>
+  // pages and re-reads come from your reading runs and bookmarks (08d-reading.js)
+  const extra = y => { const r = y === "Earlier" ? null : readingYear(+y); return r ? `<span class="num"><b>${r.pages ? r.pages.toLocaleString() : "–"}</b><small>pages</small></span><span class="num"><b>${r.rereads}</b><small>re-reads</small></span>` : "<span></span><span></span>"; };
+  const goal = goalFor(new Date().getFullYear()).books;
+  return `<div class="years one">${goal ? `<p class="intro">${new Date().getFullYear()} goal: ${(years[new Date().getFullYear()] || []).length} of ${goal} books.</p>` : ""}${keys.map(y => `<div class="year open books"><button><span class="y">${y}</span><span></span><span class="num"><b>${years[y].length}</b><small>books</small></span>${extra(y)}</button>
     <div class="detail"><div class="shelf-row books-row">${years[y].map(b => bookHTML(b, { sub: b.finished ? fmtDate(b.finished) : b.author })).join("")}</div></div></div>`).join("")}</div>`;
 }
 
@@ -319,7 +323,9 @@ function showPanelTab(tab) {
   $("#panel").querySelectorAll("video").forEach(v => v.pause()); $("#panel").querySelectorAll("#wPlayer, #gMain iframe").forEach(x => x.remove()); try { FX.duck(false); } catch {}
   const body = $("#pbody");
   body.dataset.tab = tab;
-  const still = () => body.isConnected && body.dataset.tab === tab && panelItem && findItem(panelItem.kind, panelItem.id) === item;
+  // a slow answer for a tab you already left (even if you came back to it since) never lands on top of the newer one
+  const seq = showPanelTab.seq = (showPanelTab.seq || 0) + 1;
+  const still = () => body.isConnected && body.dataset.tab === tab && showPanelTab.seq === seq && panelItem && findItem(panelItem.kind, panelItem.id) === item;
   const loading = text => `<p class="loading"><span class="spinner"></span>${text}</p>`;
   if (panelItem.kind === "book") {
     if (tab === "overview") body.innerHTML = bookOverviewHTML(item);
@@ -395,7 +401,7 @@ function gameOverviewHTML(g) {
   const others = dupsOf.get(g) || withCopies(state.games).filter(x => x !== g && (dupsOf.get(x) || []).includes(g));
   const copies = (g.virtual ? `<div class="copiesbar"><span>Owned on ${esc(plat(g.platform).label)} (from your ${esc(g.from)} account); your sheet lists it on ${esc(plat(state.games.find(x => x.row === g.row)?.platform).label)}.</span></div>` : "")
     + (others.length ? `<div class="copiesbar"><span>Also in your library:</span>${others.map(o => `<button class="chip" data-open="${o.id}" data-kind="game">${esc(o.name)} · ${esc(plat(o.platform).label)}${o.format === "Physical" ? " (disc)" : ""} · ${esc(statusOf(o))}</button>`).join("")}</div>` : "");
-  return `${fresh ? `<div class="freshbar" data-url="${esc(fresh.url || "")}"><b>Newly updated!</b> ${esc(fresh.title)} · ${ago(fresh.date)}</div>` : ""}${copies}
+  return `${fresh ? `<div class="freshbar" data-url="${esc(fresh.url || "")}"><b>Newly updated!</b> ${esc(fresh.title)} · ${ago(fresh.date)}</div>` : ""}${copies}${playButtonHTML(g)}
     <div class="gallery" id="gallery"><div class="g-main" id="gMain"><div class="g-empty"><span class="spinner"></span></div></div><div class="g-strip" id="gStrip"></div></div>
     <div class="links" id="links"><button class="ghost" disabled>Finding links…</button></div>
     <div class="scores" id="ovScores"><span class="muted">Fetching scores…</span></div>
@@ -754,13 +760,16 @@ function walkSections() {
   const own = G.filter(g => g.status !== "Wishlist"), taken = new Set(), shelves = [];
   // PS5 and PS4 games share a shelf: they run on the same console
   // so do Xbox Series and Xbox One games, PS2 and PS1 discs, and Wii U and Wii games
-  const order = [["PlayStation", ["PS5", "PS4"], "PS5"], ["Switch 2", ["Switch 2"], "Switch 2"], ["Switch", ["Switch"], "Switch"], ["Steam", ["Steam"], "Steam"],
+  // and Switch 2 and Switch 1 games
+  const order = [["PlayStation", ["PS5", "PS4"], "PS5"], ["Switch 2 & Switch", ["Switch 2", "Switch"], "Switch 2"], ["Steam", ["Steam"], "Steam"],
     ["Xbox", ["Xbox Series", "Xbox One"], "Xbox Series"], ["Xbox PC", ["Xbox PC"], "Xbox PC"], ["PS2 & PS1", ["PS2", "PS1"], "PS2"], ["PS3", ["PS3"], "PS3"],
     ["Xbox 360", ["Xbox 360"], "Xbox 360"], ["Wii U & Wii", ["Wii U", "Wii"], "Wii U"], ["GameCube", ["GameCube"], "GameCube"]];
   for (const [title, keys, look] of order) {
     const items = own.filter(g => keys.includes(ALIAS[g.platform] || g.platform)).sort(byName);
     items.forEach(g => taken.add(g));
-    if (items.length) shelves.push({ title, accent: firstHex(plat(look).accent), items: items.map(item) });
+    // the sign wears the platforms' own case colours and your uploaded logos (Settings → Logos)
+    const here = keys.filter(k => items.some(g => (ALIAS[g.platform] || g.platform) === k));
+    if (items.length) shelves.push({ title, accent: firstHex(plat(look).accent), items: items.map(item), plats: here.map(k => ({ key: k, label: GROUP_LABEL[k] || plat(k).label, band: plat(k).band, text: plat(k).text })) });
   }
   for (const grp of ["Heroic", "Exiled"]) {
     const items = own.filter(g => !taken.has(g) && GROUPS[g.platform] === grp).sort(byName);
@@ -769,8 +778,7 @@ function walkSections() {
   }
   const other = own.filter(g => !taken.has(g)).sort(byName);
   if (other.length) shelves.push({ title: "Everything else", accent: "#ADB5BD", items: other.map(item) });
-  const wish = G.filter(g => g.status === "Wishlist").sort((a, b) => (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority] ?? 9) || byName(a, b));
-  if (wish.length) shelves.push({ title: "Wishlist", accent: "#7FA6FF", items: wish.map(item) });
+  // the shelves hold what you own: wishlist games aren't on them
   return shelves;
 }
 // books stand like books: their own height and a thickness that varies a little from one to the next
@@ -787,17 +795,40 @@ function bookWalkSections() {
   const series = [...new Set(B.filter(b => b.status !== "Wishlist").map(b => b.series).filter(Boolean))].sort();
   for (const sr of series) add(sr, B.filter(b => b.series === sr && b.status !== "Wishlist" && b.status !== "Reading").sort(bySeries), "#C9A45C");
   add("Standalone", B.filter(b => !b.series && !["Wishlist", "Reading"].includes(b.status)).sort((a, b) => (a.author || "").localeCompare(b.author || "") || a.name.localeCompare(b.name)), "#C9A45C");
-  add("Wishlist", B.filter(b => b.status === "Wishlist").sort(byPrio), "#7FA6FF");
   return shelves;
 }
 const firstHex = c => (String(c).match(/#[0-9a-f]{3,8}/i) || ["#4A8CFF"])[0];
-function openWalk() {
+/* your uploaded platform logos, as pictures the shelf signs can draw */
+async function walkLogos() {
+  if (!Object.keys(logoState.items || {}).length) { const r = await Promise.resolve(api?.logos?.()).catch(() => null); if (r) { logoState.items = r.items || {}; logoState.spec = r.spec; } }
+  const out = {};
+  await Promise.all(Object.entries(logoState.items || {}).map(([k, l]) => new Promise(res => { const im = new Image(); im.onload = () => { out[k] = { img: im, mode: l.mode }; res(); }; im.onerror = res; im.src = l.uri; })));
+  return out;
+}
+/* the All Time Classic's shrine at the end of the aisle: its disc and case, a trophy, and plaques for what it won */
+function walkShrine() {
+  const g = classicGame();
+  if (!g) return null;
+  const p = plat(g.platform);
+  return { name: g.name, label: p.label, band: firstHex(p.band), plaques: 10,
+    cover: () => loadCover(g),
+    awardsList: () => Promise.resolve(api?.awards?.(g)).then(r => {
+      const out = [];
+      for (const c of r?.ceremonies || []) for (const w of c.wins || []) out.push({ top: `${c.name}${w.year ? ` ${w.year}` : ""}`, sub: w.category || "Winner", goty: /game of the year/i.test(w.category || "") });
+      out.sort((a, b) => b.goty - a.goty);
+      if (!out.length) for (const c of r?.ceremonies || []) for (const n of c.noms || []) out.push({ top: `${c.name}${n.year ? ` ${n.year}` : ""}`, sub: `Nominated: ${n.category || ""}` });
+      return out.slice(0, 10);
+    }).catch(() => []) };
+}
+async function openWalk() {
   const books = isBooks();
+  const logos = books ? {} : await walkLogos().catch(() => ({}));
   if (state.catalog === "news") switchCatalog("games");
   if (books ? !state.books.length : !state.games.length) return toast(books ? "No books yet, so the shelves are empty." : "Your library is empty, so there's nothing on the shelves yet.");
   closePanel();
   const ok = Walk.open({
-    sections: books ? bookWalkSections : walkSections,
+    sections: books ? bookWalkSections : () => walkSections().map(sec => ({ ...sec, plats: (sec.plats || []).map(p => ({ ...p, logo: logos[p.key] || null })) })),
+    shrine: books ? null : walkShrine(),
     // posters on the walls: your Top 100 for games, your best-rated reads for books
     posters: () => books
       ? state.books.filter(b => b.status === "Read" || b.score != null).sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 40).map(b => ({ name: b.name, url: () => loadCover(b) }))

@@ -23,8 +23,9 @@ function focusKey(el) {
   return null;
 }
 function render() {
-  const fk = focusKey(document.activeElement);
+  const fk = focusKey(document.activeElement), t0 = performance.now();
   renderView();
+  try { noteSlow("draw", performance.now() - t0); } catch {}
   if (selection.size) paintSelection();
   if (fk && (!document.activeElement || document.activeElement === document.body)) {
     const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero"));
@@ -45,6 +46,7 @@ function renderView() {
   else if (state.view === "ranking") { v.innerHTML = rankingHTML(); activateArt(v); loadVirtualArt(v); fillClassicAwards(); return; }
   else if (state.view === "deals") { v.innerHTML = dealsHTML(); activateArt(v); loadDeals(false); return; }
   else if (state.view === "backlog") v.innerHTML = backlogHTML();
+  else if (state.view === "friends") v.innerHTML = friendsHTML();
   else if (state.view === "shelf") v.innerHTML = bookShelfHTML();
   else if (state.view === "books") v.innerHTML = bookLibraryHTML();
   else if (state.view === "bookyears") v.innerHTML = bookYearsHTML();
@@ -53,6 +55,8 @@ function renderView() {
   drainLazy(v);
   if (state.view === "home") { updateHero(heroGame(), true); fillWhatsNew(); fillGotyHome(); loadEvents(); }
   if (state.view === "stats") { fillGotyHistory(); loadVirtualArt(v); }
+  if (state.view === "friends" || state.view === "home") loadFriends();
+  if (state.view === "friends" && !familyState.data) loadFamily().then(() => { if (state.view === "friends" && familyState.data?.linked) bgRender(); });
   if (state.view === "shelf") updateBookHero(bookHero(), true);
 }
 
@@ -189,7 +193,8 @@ function homeHTML() {
   // the hero and the shelf right under it belong together; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
-  return `<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
+  const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
+  return `${bar}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
 }
 
 function updateHero(g, force) {
@@ -288,7 +293,7 @@ function gameListHTML(list) {
       const p = plat(g.platform);
       const canCheck = state.canEdit && owned(g) && g.status !== "Completed" && g.type !== "Live service";
       return `<tr data-id="${g.id}" data-kind="game" tabindex="0" class="${g.status === "Wishlist" ? "unowned" : ""}">
-        <td class="name ${g.status === "Completed" ? "done" : ""}">${esc(g.name)}${state.updated[g.name] ? ` <span class="fresh-dot" title="Newly updated">NEW</span>` : ""}${canCheck ? `<button class="rowcheck" data-qc="${g.id}" data-qkind="game" title="Mark as completed">✓</button>` : ""}</td>
+        <td class="name ${g.status === "Completed" ? "done" : ""}">${playTag(g, "row")}${esc(g.name)}${drmTag(g, "row")}${state.updated[g.name] ? ` <span class="fresh-dot" title="Newly updated">NEW</span>` : ""}${canCheck ? `<button class="rowcheck" data-qc="${g.id}" data-qkind="game" title="Mark as completed">✓</button>` : ""}</td>
         <td>${selectCell("games", "status", g)}</td><td>${selectCell("games", "priority", g)}</td>
         ${td("Finished", `<td class="date">${g.completed ? "✓ " + g.completed : g.status === "Completed" ? "unknown" : g.dropped ? "✗ " + g.dropped : ""}</td>`)}
         <td><span class="platpill" style="background:${p.chip};color:${p.chipText}">${esc(g.platform)}</span></td>
@@ -387,7 +392,7 @@ function applyScale(v, save) {
   state.settings.scale = v;
   if (save) { clearTimeout(applyScale.t); applyScale.t = setTimeout(() => api?.set_pref("scale", v), 400); }
 }
-const modeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${state.mode === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${state.mode === "list"}" data-v="list" title="List">☰ List</button></div>`;
+const modeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${state.mode === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${state.mode === "list"}" data-v="list" title="List">☰ List</button>${isBooks() ? "" : `<button aria-pressed="${state.mode === "side"}" data-v="side" title="Sidebar: names on the left, the game on the right">▤ Sidebar</button>`}</div>`;
 /* where you play: PC (Steam, Heroic, Exiled, itch.io, Xbox PC), Consoles, Handhelds; pick as many as you like */
 const PLAT_TREE = [
   { group: "PC", items: [
@@ -418,15 +423,19 @@ const PLAT_LEAVES = PLAT_TREE.flatMap(t => t.items.flatMap(i => i.sub ? i.items.
 function platPicker(f) {
   // a platform shows only once you own a game on it (wishlist games don't count); one you're filtering by stays so you can turn it off
   const mine = state.games.filter(owned).concat(accountCopies().filter(owned));
-  const has = new Set([...PLAT_LEAVES.filter(l => mine.some(l.match)).map(l => l.key), ...f.plats]);
-  const leaf = (l, c) => `<button type="button" class="pleaf" data-pleaf="${l.key}" aria-pressed="${f.plats.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
-  const allOn = keys => keys.length && keys.every(k => f.plats.has(k));
+  return platTreeHTML(f.plats, new Set([...PLAT_LEAVES.filter(l => mine.some(l.match)).map(l => l.key), ...f.plats]));
+}
+/* the platform pills, grouped (PC, Consoles, Handhelds): only the platforms in `has`; `sel` are the ones turned on.
+   `pre` keeps two pickers apart (the import dialog's are data-ipleaf / data-ipgroup) */
+function platTreeHTML(sel, has, pre = "p") {
+  const leaf = (l, c) => `<button type="button" class="pleaf" data-${pre}leaf="${l.key}" aria-pressed="${sel.has(l.key)}" style="--c:${c || l.c}">${esc(l.label)}</button>`;
+  const allOn = keys => keys.length && keys.every(k => sel.has(k));
   return `<div class="plats" role="group" aria-label="Where you play">${PLAT_TREE.map(t => {
     const items = t.items.map(i => i.sub ? { ...i, items: i.items.filter(x => has.has(x.key)) } : i).filter(i => i.sub ? i.items.length : has.has(i.key));
     if (!items.length) return "";
     const keys = items.flatMap(i => i.sub ? i.items.map(x => x.key) : [i.key]);
-    return `<div class="pgroup"><button type="button" class="phead" data-pgroup="${keys.join(",")}" aria-pressed="${allOn(keys)}">${t.group}</button>${items.map(i => i.sub
-      ? `<span class="psub" style="--c:${i.c}"><button type="button" class="psubhead" data-pgroup="${i.items.map(x => x.key).join(",")}" aria-pressed="${allOn(i.items.map(x => x.key))}">${i.sub}</button>${i.items.map(x => leaf(x, i.c)).join("")}</span>`
+    return `<div class="pgroup"><button type="button" class="phead" data-${pre}group="${keys.join(",")}" aria-pressed="${allOn(keys)}">${t.group}</button>${items.map(i => i.sub
+      ? `<span class="psub" style="--c:${i.c}"><button type="button" class="psubhead" data-${pre}group="${i.items.map(x => x.key).join(",")}" aria-pressed="${allOn(i.items.map(x => x.key))}">${i.sub}</button>${i.items.map(x => leaf(x, i.c)).join("")}</span>`
       : leaf(i)).join("")}</div>`;
   }).join("")}</div>`;
 }
@@ -459,8 +468,8 @@ function backlogHTML() {
       <p class="fine">Give any game a priority (right-click → Priority) and it lands here. Finishing it takes it off. Reruns you line up (right-click → Line up a rerun) land here too, marked ↻.</p>
     </section>
     ${!list.length ? `<p class="empty">${all.length ? "Nothing matches these filters." : "No games with a priority yet. Right-click a game in your Library and set its Priority."}</p>` : ""}
-    ${playing.length ? lane("Playing now", playing, "#5BD38A", "On the go") : ""}
-    ${lanes.map(([p, items]) => lane(p, items, PRIO_LANE[p].c, PRIO_LANE[p].say)).join("")}`;
+    ${state.mode === "side" && list.length ? sideHTML(list) : `${playing.length ? lane("Playing now", playing, "#5BD38A", "On the go") : ""}
+    ${lanes.map(([p, items]) => lane(p, items, PRIO_LANE[p].c, PRIO_LANE[p].say)).join("")}`}`;
 }
 function libraryHTML() {
   const f = state.filter;
@@ -486,7 +495,7 @@ function libraryHTML() {
       ${pinned ? `<div class="line">${pinned}</div>` : ""}
     </div>
     ${!list.length ? `<p class="empty">No games match these filters. Clear the search or pick another platform.</p>`
-      : state.view === "wishlist" ? wishLanesHTML(list) : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
+      : state.mode === "side" ? sideHTML(list) : state.view === "wishlist" ? wishLanesHTML(list) : state.mode === "list" ? gameListHTML(list) : lazyCases(list)}`;
 }
 /* the wishlist in priority rows, like the backlog */
 const WISH_SAY = { Extreme: "Buy these first", High: "Next to buy", Medium: "When it's on sale", Low: "Someday", None: "No priority yet" };
@@ -538,7 +547,7 @@ function yearsHTML() {
       </button>
       <div class="detail ${yearGotyHTML(y.year) ? "with-goty" : ""}">
         <div class="ymain">
-        <div class="best">${top ? `Best of the year: <b>${esc(top.name)}</b>, ${scoreText(top.score)}` : "Nothing rated yet."}${main ? `  ·  Mostly on ${esc(main[0])}` : ""}${y.replays.length ? `  ·  ${y.replays.length} replay${y.replays.length > 1 ? "s" : ""}` : ""}</div>
+        <div class="best"><button class="ghost small yrev" data-review="${y.year}">Year in review</button>${top ? `Best of the year: <b>${esc(top.name)}</b>, ${scoreText(top.score)}` : "Nothing rated yet."}${main ? `  ·  Mostly on ${esc(main[0])}` : ""}${y.replays.length ? `  ·  ${y.replays.length} replay${y.replays.length > 1 ? "s" : ""}` : ""}</div>
         ${list.length ? `<div class="shelf-row">${list.map(g => caseHTML(g, { sub: fmtDate(g.completed) })).join("")}</div>` : `<p class="intro">No games finished yet this year. Set a game to Completed and it shows up here.</p>`}
         </div>${yearGotyHTML(y.year)}
       </div></div>`;
@@ -566,12 +575,13 @@ function yearsHTML() {
   return `<div class="years">
     <div>
       <section class="gotyhist" id="gotyHistory" hidden></section>
-      <h2>History</h2>
+      <div class="hhead"><h2>History</h2><button class="primary small" data-review="${now}">${now} in review</button></div>
       <p class="intro">Every game you finished, year by year. Click a year to see the games. Replays come from the Playthroughs tab.</p>
       <div class="legend"><span><i style="background:#66C0F4"></i>First finishes</span><span><i style="background:#5BD38A"></i>Replays</span></div>
       ${rows}
     </div>
     <aside class="side">
+      ${goalHTML()}${forecastHTML()}
       <section><h3>Owned by platform</h3>${platCounts.map(([p, n]) => split(p, n, pmax, PLAT[p].accent)).join("")}</section>
       <section><h3>By status</h3>${sts.map(([s, n]) => split(s, n, smax, STATUS_COLOR[s])).join("")}</section>
       <section><h3>Where you'll play the rest</h3>${dev.map(([d, c, n]) => split(d, n, dmax, c)).join("")}<p class="fine">PS4 discs count toward PlayStation 5, Switch 1 games toward Switch 2, PS1 discs toward PlayStation 2 and Wii games toward Wii U, since that's where you play them.</p></section>
@@ -655,9 +665,11 @@ function bgRender(panelToo = false) {
   bgDirty = true; bgPanelDirty = bgPanelDirty || panelToo;
   clearTimeout(bgTimer);
   if (state.bg || userBusy()) { bgTimer = setTimeout(() => bgRender(), 1500); return; }
-  const v = $("#view"), y = v ? v.scrollTop : 0;
+  const v = $("#view"), y = v ? v.scrollTop : 0, a = document.activeElement;
+  const was = a?.closest?.("#view [data-id][data-kind]") ? `#view [data-kind="${a.dataset.kind}"][data-id="${a.dataset.id}"]` : null;
   bgDirty = false;
   render();
   if (v) v.scrollTop = y;
+  if (was) $(was)?.focus({ preventScroll: true });     // a controller or keyboard keeps its place through the redraw
   if (bgPanelDirty && panelItem) { bgPanelDirty = false; refreshPanelSoft(); }
 }

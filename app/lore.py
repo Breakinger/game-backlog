@@ -253,7 +253,18 @@ def pcgw(appid, name):
     return {"title": p.get("title") or title, "url": url,
             "fixes": children("essential improvements"), "issues": children("issues fixed"), "unresolved": children("issues unresolved"),
             "video": _facts(_template(wt, "Video"), VIDEO), "input": _facts(_template(wt, "Input"), INPUT),
-            "saves": _data_paths(wt, "saves"), "config": _data_paths(wt, "config")}
+            "saves": _data_paths(wt, "saves"), "config": _data_paths(wt, "config"), "drm_free": drm_free_stores(wt)}
+
+
+def drm_free_stores(wt):
+    """The stores PCGamingWiki's Availability table lists as selling the game DRM-free (GOG, itch.io, Humble…)."""
+    out = []
+    for m in re.finditer(r"\{\{\s*Availability/row\s*\|([^\n]*)", wt or ""):
+        row = m.group(1)
+        store = row.split("|", 1)[0].strip()
+        if store and re.search(r"\bDRM-free\b", row, re.I) and store not in out:
+            out.append(store)
+    return out
 
 
 # ---------------- Steam Deck and Proton ----------------

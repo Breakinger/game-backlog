@@ -1,4 +1,4 @@
-"""Linked accounts: Steam, PlayStation, Xbox, Heroic (Epic + GOG) and itch.io.
+"""Linked accounts: Steam, PlayStation, Xbox, Heroic (Epic + GOG), itch.io, and the EA app and Ubisoft Connect (games installed on this PC).
 
 Every call here is read-only. Keys and tokens live in the encrypted vault and only ever travel to the
 service they belong to, over HTTPS.
@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -20,7 +21,8 @@ from art import similar, same_title, _norm
 import saver
 import xbox
 
-SOURCES = ("steam", "psn", "xbox", "heroic", "itch")
+SOURCES = ("steam", "psn", "xbox", "heroic", "itch", "ea", "ubisoft")
+LOCAL = ("heroic", "ea", "ubisoft")   # read from this PC, nothing to sign in to
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Masterlog/1.0"
 # things in a library that aren't games: soundtracks, tools, servers, demos, add-ons, bonus extras
@@ -342,13 +344,14 @@ class Accounts:
             out[src] = {"linked": self.linked(src), "who": s.get("who"), "games": len(s.get("games") or []),
                         "synced": s.get("synced"), "error": s.get("error")}
         out["heroic"]["found"] = bool(Heroic.folder())
+        out["ea"]["found"] = out["ubisoft"]["found"] = sys.platform == "win32"
         out["xbox"]["pending"] = bool(self._xbox_pending)
         out["running"] = self.running
         return out
 
     def linked(self, src):
-        if src == "heroic":
-            return bool(self.settings.get("heroic_linked"))
+        if src in LOCAL:
+            return bool(self.settings.get(f"{src}_linked"))
         return self.vault.has(src)
 
     def link_steam(self, key, who):
@@ -378,6 +381,17 @@ class Accounts:
         self.state["sources"]["heroic"] = {"who": folder, "games": [], "synced": None}
         self._save()
         return {"who": "Heroic", "games": len(games)}
+
+    def link_local(self, src):
+        """EA app or Ubisoft Connect: the games installed on this PC through it (neither has a free way to read your
+        whole account, so games you own but haven't installed can't be found)."""
+        if sys.platform != "win32":
+            raise OSError("EA app and Ubisoft Connect only run on Windows, so there's nothing to read on this PC.")
+        games = self._fetch(src)
+        self.settings[f"{src}_linked"] = True
+        self.state["sources"][src] = {"who": "This PC", "games": [], "synced": None}
+        self._save()
+        return {"who": "This PC", "games": len(games)}
 
     def link_itch(self, key):
         user = Itch.me(key.strip())
@@ -413,8 +427,8 @@ class Accounts:
         return {"who": auth["gamertag"], "games": None}
 
     def unlink(self, src):
-        if src == "heroic":
-            self.settings["heroic_linked"] = False
+        if src in LOCAL:
+            self.settings[f"{src}_linked"] = False
         else:
             self.vault.set(src, None)
         self.state["sources"].pop(src, None)
@@ -535,6 +549,11 @@ class Accounts:
             return [{"id": f"heroic:{g['runner']}:{g['app']}", "name": g["name"], "platform": "GOG" if g["runner"] == "gog" else "Epic Games",
                      "minutes": g["minutes"], "last_played": g["last_played"], "runner": g["runner"], "app": g["app"], "complete": False}
                     for g in Heroic.library(Heroic.folder() or "")]
+        if src in ("ea", "ubisoft"):
+            import launch
+            found = launch.ea_installed() if src == "ea" else launch.ubisoft_installed()
+            return [{"id": f"{src}:{g['id']}", "name": g["name"], "platform": "EA" if src == "ea" else "Ubisoft Connect", "minutes": 0,
+                     "complete": False, "installed": True} for g in found]
         if src == "itch":
             c = self.vault.get("itch")
             return [{"id": f"itch:{g.get('id')}", "name": g.get("title"), "platform": "itch.io", "minutes": 0, "url": g.get("url"),
@@ -585,7 +604,7 @@ class Accounts:
                 if len(w) > 2:
                     words.setdefault(w, []).append(g)
         black = set(self.state["blacklist"])
-        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS3", "PS2", "PS1"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",),
+        PLATS = {"steam": ("Steam",), "psn": ("PS5", "PS4", "PS3", "PS2", "PS1"), "heroic": ("GOG", "Epic Games"), "itch": ("itch.io",), "ea": ("EA", "EA App"), "ubisoft": ("Ubisoft Connect",),
                  "xbox": xbox.PLATFORMS}
 
         def find(a, src):

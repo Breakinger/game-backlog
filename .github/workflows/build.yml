@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  IMPORTS: "import sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
+  IMPORTS: "import anthropic, alerts, recap, friends, launch, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
 
 jobs:
   tests:
@@ -24,18 +24,24 @@ jobs:
         id: ver
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, subprocess
+          import json, re, subprocess
           n = ${{ github.run_number }}
           tags = set(l.rsplit("/", 1)[-1] for l in subprocess.run(["git", "ls-remote", "--tags", "origin"], capture_output=True, text=True).stdout.split())
           waves = json.load(open("app/waves.json"))
-          version, title, points = f"1.0.{n}", None, []
+          version, title, points = None, None, []
           for w in waves:
               for k, h in enumerate(w.get("hotfixes") or [], 1):
-                  if "v" + h["v"] not in tags and version == f"1.0.{n}":
+                  if "v" + h["v"] not in tags and title is None:
                       version, title, points = h["v"], f"Masterlog {h['v']} · Wave {w['n']}: {w['title']} · Hotfix {k}", h.get("notes") or []
           if title is None:
               w = next((w for w in waves if w["from"] <= n <= (w["to"] or 10**9)), waves[-1])
-              title, points = f"Masterlog 1.0.{n} · Wave {w['n']}: {w['title']}", w.get("highlights") or []
+              if w.get("major"):
+                  # a major wave counts its own builds: 2.0.0 first, then 2.0.1, 2.0.2…
+                  done = [int(t.rsplit(".", 1)[1]) for t in tags if re.fullmatch(r"v" + re.escape(w["major"]) + r"\.\d+", t)]
+                  version = f"{w['major']}.{max(done) + 1 if done else 0}"
+              else:
+                  version = f"1.0.{n}"
+              title, points = f"Masterlog {version} · Wave {w['n']}: {w['title']}", w.get("highlights") or []
           msg = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout.split("Co-Authored-By")[0].strip()
           body = "## " + title.split(" · ", 1)[1] + "\n\n" + "".join(f"- {p}\n" for p in points) + (f"\n### In this build\n{msg}\n\n" if msg else "\n")
           print(f"version={version}"); print(f"title={title}")
@@ -82,7 +88,7 @@ jobs:
         run: python -c "import sys; sys.path.insert(0, 'app'); ${IMPORTS}; print('imports ok', version.VERSION)"
 
       - name: Build the exe
-        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --paths app app/main.py
+        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --collect-submodules anthropic --paths app app/main.py
 
       - name: Check the exe has everything inside (tray, waves, Top 100)
         shell: pwsh
@@ -127,7 +133,7 @@ jobs:
       - name: Build the app
         run: |
           pyinstaller --noconfirm --onedir --windowed --name Masterlog --add-data "app/ui:ui" --add-data "app/top100.txt:." --add-data "app/waves.json:." --add-data "assets/icon.png:." --paths app \
-            --collect-data webview --hidden-import webview.platforms.qt --hidden-import qtpy --hidden-import linuxpad app/main.py
+            --collect-data webview --hidden-import webview.platforms.qt --hidden-import qtpy --hidden-import linuxpad --collect-submodules anthropic app/main.py
 
       - name: Check the built app starts its toolkit
         env:

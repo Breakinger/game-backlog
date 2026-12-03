@@ -100,6 +100,8 @@ function showSettingsTab(t) {
   document.querySelectorAll("[data-stab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.stab === t)));
   document.querySelectorAll("[data-spane]").forEach(p => { p.hidden = p.dataset.spane !== t; });
   if (t === "accounts") renderAccounts();
+  if (t === "sheet") renderBackups();
+  if (t === "assistant") renderAssistantSettings();
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();
@@ -148,6 +150,7 @@ function openSettings(showHowTo, tab = "sheet") {
   f.sound_on.checked = st.sound_on !== false;
   f.ambient_volume.value = st.ambient_volume ?? 0.35;
   f.fx_volume.value = st.fx_volume ?? 0.5;
+  if ($("#backdropPick")) $("#backdropPick").value = st.backdrop === "towers" ? "towers" : "dream";
   f.intro.checked = st.intro !== false;
   f.big_picture.checked = !!st.big_picture;
   f.smooth_scroll.checked = st.smooth_scroll !== false;
@@ -323,6 +326,10 @@ const ACCOUNTS = {
     help: `<p class="fine">Reads Heroic's library files on this PC. No password, nothing leaves your computer. Open Heroic at least once first.</p>` },
   itch: { name: "itch.io", color: "#FA5C5C", fields: [["a", "itch.io API key", "password"]],
     help: `<ol><li>Create a key at <button type="button" class="linkish" data-url="https://itch.io/user/settings/api-keys">itch.io/user/settings/api-keys</button>.</li><li>Paste it here.</li></ol>` },
+  ea: { name: "EA app", color: "#FF4747", fields: [], exiled: true,
+    help: `<p class="fine">Reads the games installed on this PC through the EA app. EA has no free way to read your whole account, so games you own but haven't installed can't be found. No password, nothing leaves your computer. Windows only.</p>` },
+  ubisoft: { name: "Ubisoft Connect", color: "#0070FF", fields: [], exiled: true,
+    help: `<p class="fine">Reads the games installed on this PC through Ubisoft Connect. Ubisoft has no free way to read your whole account, so games you own but haven't installed can't be found. No password, nothing leaves your computer. Windows only.</p>` },
   nintendo: { name: "Nintendo", color: "#E60012", soon: true },
 };
 async function renderAccounts() {
@@ -332,10 +339,10 @@ async function renderAccounts() {
     const s = st[k] || {};
     if (a.soon) return `<div class="acct"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b><span class="st">Experimental, coming in a later update. Nintendo doesn't share libraries, so this will use the Parental Controls app's play time.</span></div></div>`;
     const state_ = s.error ? `<span class="st err">${esc(s.error)}</span>` : s.linked ? `<span class="st ok">Linked${s.who ? ` as ${esc(s.who)}` : ""}${s.games ? ` · ${s.games} games` : ""}${s.synced ? ` · synced ${ago(s.synced)}` : ""}</span>` : `<span class="st">${k === "heroic" && !s.found ? "Heroic not found on this PC" : "Not linked"}</span>`;
-    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${state_}<span class="spacer"></span>
+    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${a.exiled ? `<span class="exiletag" title="Launchers you're phasing out">Exiled</span>` : ""}${state_}<span class="spacer"></span>
       ${s.linked ? `<button type="button" class="ghost small" data-unlink="${k}">Unlink</button>` : `<button type="button" class="primary small" data-linkopen="${k}">Link</button>`}</div>
       <div class="form" data-linkform="${k}" hidden>${a.help}${a.fields.map(([n, l, t]) => `<label>${l}<input name="acct_${k}_${n}" type="${t}" autocomplete="off"></label>`).join("")}
-        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
+        <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : a.exiled ? "Read this PC" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
   }).join("") + familyRowHTML() + `<div class="row"><button type="button" class="ghost small" id="syncAccounts">Check accounts now</button><button type="button" class="ghost small" id="reviewImports">Review games not in Masterlog</button><button type="button" class="ghost small" id="showHidden">Hidden games</button></div>`;
 }
 function familyRowHTML() {
@@ -438,7 +445,7 @@ async function syncTrophies() {
   if (todo.length) { render(); toast(todo.length === 1 ? `${todo[0].name}: every achievement unlocked. Badge earned!` : `${todo.length} games just earned their 100% badge.`, "party"); }
 }
 /* ---------- games on your accounts: pick the ones you care about, by cover ---------- */
-const SRC_LABEL = { steam: "Steam", psn: "PlayStation", xbox: "Xbox", heroic: "Heroic", itch: "itch.io" };
+const SRC_LABEL = { steam: "Steam", psn: "PlayStation", xbox: "Xbox", heroic: "Heroic", itch: "itch.io", ea: "EA app", ubisoft: "Ubisoft Connect" };
 function openImport(sources, opts = {}) {
   const fresh = new Set((opts.fresh || []).map(c => c.id));
   const owned_ = state.candidates.filter(c => !sources || sources.includes(c.source));
@@ -452,14 +459,20 @@ function openImport(sources, opts = {}) {
       <button type="button" class="ihide" data-hide="${i}" title="Never suggest this game">Never</button>
       <div class="iname">${esc(c.name)}</div><small>${esc(c.platform)} · ${esc(SRC_LABEL[c.source] || c.source)}${c.minutes ? ` · ${Math.round(c.minutes / 6) / 10} h` : ""}</small></div>`;
   const wStart = owned_.length;
+  // platform pills: only the platforms these games are on, same colours as the Library's
+  const pleaves = all.map(c => PLAT_LEAVES.filter(l => l.match(c)).map(l => l.key));
+  const pkeys = new Set(pleaves.flat());
   $("#importForm").innerHTML = `<h2>${opts.fresh?.length ? `New on your accounts` : `Games on your accounts`}</h2>
     <p class="fine">Pick only the ones you're interested in; nothing is added until you say so. "Never" hides a game for good (you can bring it back in Settings → Accounts).</p>
     <p class="fine">Only games are listed: soundtracks, artbooks, demos, servers, editors and other tools from your libraries are left out.</p>
-    ${owned_.length ? `<div class="ihead"><h3>You own these (${owned_.length})</h3><label class="iall"><input type="checkbox" data-impall="own"> Select all</label></div><div class="igrid" data-sec="own">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
-    ${wish.length ? `<div class="ihead"><h3>On your Steam wishlist (${wish.length})</h3><label class="iall"><input type="checkbox" data-impall="wish"> Select all</label></div><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid" data-sec="wish">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
+    ${pkeys.size > 1 ? `<div class="iplats" id="impPlats"></div>` : ""}
+    ${owned_.length ? `<div class="ihead"><h3>You own these (<span class="icount">${owned_.length}</span>)</h3><label class="iall"><input type="checkbox" data-impall="own"> Select all</label></div><div class="igrid" data-sec="own">${owned_.map((c, i) => tile(c, i)).join("")}</div>` : ""}
+    ${wish.length ? `<div class="ihead"><h3>On your Steam wishlist (<span class="icount">${wish.length}</span>)</h3><label class="iall"><input type="checkbox" data-impall="wish"> Select all</label></div><p class="fine">Picked ones go to your Masterlog wishlist.</p><div class="igrid" data-sec="wish">${wish.map((c, i) => tile({ ...c, wishlist: true }, wStart + i)).join("")}</div>` : ""}
     <div class="row sticky"><label class="iall"><input type="checkbox" data-impall="all"> Select everything</label><span id="impCount" class="muted">Nothing picked</span><span class="spacer"></span><button value="later" class="ghost">Not now</button><button value="add" class="primary" id="impAdd" disabled>Add picked</button></div>`;
   const form = $("#importForm");
   form._list = all; form._picked = new Set();
+  form._leaves = pleaves; form._pkeys = pkeys; form._plats = new Set();
+  importFilter(form);
   $("#importDialog").showModal();
   // covers load as they scroll into view
   const io = new IntersectionObserver(es => es.forEach(e => {
@@ -477,20 +490,41 @@ function importPick(form, i, on) {
   t.setAttribute("aria-checked", String(want));
   if (on === undefined) { importCount(form); try { FX.play.tab(); } catch {} }
 }
+/* only the games on the platforms you picked (none picked: all of them) */
+function importFilter(form) {
+  const sel = form._plats || new Set(), box = form.querySelector("#impPlats");
+  if (box) box.innerHTML = platTreeHTML(sel, form._pkeys, "ip");
+  form.querySelectorAll(".itile").forEach(t => { t.hidden = !!sel.size && !(form._leaves[+t.dataset.i] || []).some(k => sel.has(k)); });
+  form.querySelectorAll(".igrid").forEach(g => {
+    const shown = g.querySelectorAll(".itile:not([hidden])").length, total = g.querySelectorAll(".itile").length;
+    const head = g.previousElementSibling?.matches(".ihead") ? g.previousElementSibling : g.previousElementSibling?.previousElementSibling;
+    g.hidden = !shown;
+    if (head?.matches(".ihead")) { head.hidden = !shown; const n = head.querySelector(".icount"); if (n) n.textContent = sel.size ? `${shown} of ${total}` : total; }
+    const note = g.previousElementSibling?.matches("p.fine") ? g.previousElementSibling : null;
+    if (note) note.hidden = !shown;
+  });
+  importCount(form);
+}
+function importPlat(form, keys) {
+  const P = form._plats, on = keys.every(k => P.has(k));
+  keys.forEach(k => on ? P.delete(k) : P.add(k));
+  try { FX.play.tab(); } catch {}
+  importFilter(form);
+}
 function importCount(form) {
   const n = form._picked.size;
   $("#impCount").textContent = n ? `${n} picked` : "Nothing picked";
   $("#impAdd").disabled = !n;
   // the select-all boxes follow what's picked: ticked when all, half when some
   form.querySelectorAll("[data-impall]").forEach(b => {
-    const tiles = [...form.querySelectorAll(b.dataset.impall === "all" ? ".itile" : `.igrid[data-sec="${b.dataset.impall}"] .itile`)];
+    const tiles = [...form.querySelectorAll(b.dataset.impall === "all" ? ".itile:not([hidden])" : `.igrid[data-sec="${b.dataset.impall}"] .itile:not([hidden])`)];
     const on = tiles.filter(t => t.getAttribute("aria-checked") === "true").length;
     b.checked = !!tiles.length && on === tiles.length; b.indeterminate = on > 0 && on < tiles.length;
   });
 }
-/* Select all / Deselect all, for one section or everything */
+/* Select all / Deselect all, for one section or everything: only the games the platform filter shows */
 function importAll(form, sec, on) {
-  const tiles = form.querySelectorAll(sec === "all" ? ".itile" : `.igrid[data-sec="${sec}"] .itile`);
+  const tiles = form.querySelectorAll(sec === "all" ? ".itile:not([hidden])" : `.igrid[data-sec="${sec}"] .itile:not([hidden])`);
   tiles.forEach(t => importPick(form, +t.dataset.i, on));
   importCount(form);
   try { FX.play.tab(); } catch {}
@@ -500,7 +534,7 @@ async function importHide(form, i) {
   await Promise.resolve(api?.hide_games([c.id])).catch(() => null);
   form._picked.delete(i);
   form.querySelector(`.itile[data-i="${i}"]`)?.remove();
-  importCount(form);
+  importFilter(form);
   state.candidates = state.candidates.filter(x => x.id !== c.id);
   state.steamWish = (state.steamWish || []).filter(x => x.id !== c.id);
   toast(`${c.name} won't be suggested again.`, "", { label: "Undo", run: () => api?.hide_games([c.id], true).then(() => pollAccounts(true)) });
@@ -523,7 +557,7 @@ async function showHidden() {
   $("#importForm").innerHTML = `<h2>Hidden from suggestions (${list.length})</h2><p class="fine">Click a game to let Masterlog suggest it again.</p>
     <div class="hiddenlist">${list.map(c => `<button type="button" class="chip" data-unhide="${esc(c.id)}">${esc(c.name)} · ${esc(SRC_LABEL[c.source] || c.source)}</button>`).join("")}</div>
     <div class="row"><span class="spacer"></span><button value="close" class="ghost">Close</button></div>`;
-  $("#importForm")._list = []; $("#importForm")._picked = new Set();
+  $("#importForm")._list = []; $("#importForm")._picked = new Set(); $("#importForm")._plats = new Set();
   $("#importDialog").showModal();
 }
 
@@ -538,16 +572,35 @@ function tick() {
 /* ---------- PS2 boot towers ----------
    Each tower rises and falls on the graphics card (a transform animation), so the background moves smoothly at the
    screen's own refresh rate and costs the page nothing; it rests with every other animation when Masterlog isn't in front. */
-function towers() {
+function towers(force) {
   const c = $("#towers");
-  if (!c || c.childElementCount) return;
-  const n = 26, rnd = (a, b) => a + Math.random() * (b - a);
-  c.innerHTML = Array.from({ length: n }, (_, i) => {
-    const base = rnd(0.25, 0.8), depth = rnd(0.35, 1), top = Math.min(0.98, base + 0.12), low = Math.max(0.05, base - 0.12);
-    const half = rnd(10, 26);
-    return `<i style="left:${((i / n) * 100 + rnd(0, 3.3)).toFixed(2)}%;width:${(rnd(8, 30) * depth).toFixed(1)}px;height:${(top * 100).toFixed(1)}%;--lo:${(low / top).toFixed(3)};--d:${depth.toFixed(2)};animation-duration:${half.toFixed(1)}s;animation-delay:-${rnd(0, half * 2).toFixed(1)}s"></i>`;
+  if (!c || (c.childElementCount && !force)) return;
+  const rnd = (a, b) => a + Math.random() * (b - a), kind = state.settings.backdrop === "towers" ? "towers" : "dream";
+  c.className = kind;
+  if (kind === "towers") {
+    const n = 26;
+    c.innerHTML = Array.from({ length: n }, (_, i) => {
+      const base = rnd(0.25, 0.8), depth = rnd(0.35, 1), top = Math.min(0.98, base + 0.12), low = Math.max(0.05, base - 0.12);
+      const half = rnd(10, 26);
+      return `<i style="left:${((i / n) * 100 + rnd(0, 3.3)).toFixed(2)}%;width:${(rnd(8, 30) * depth).toFixed(1)}px;height:${(top * 100).toFixed(1)}%;--lo:${(low / top).toFixed(3)};--d:${depth.toFixed(2)};animation-duration:${half.toFixed(1)}s;animation-delay:-${rnd(0, half * 2).toFixed(1)}s"></i>`;
+    }).join("");
+    return;
+  }
+  /* Dreamscape (2.0): a midnight haze with a faint horizon, glass blocks drifting up and turning slowly, and dust.
+     Every piece moves by transform and opacity only, so it all runs on the graphics card like the towers do. */
+  const blocks = Array.from({ length: 16 }, () => {
+    const d = rnd(0.3, 1), s = (rnd(28, 120) * d).toFixed(0), dur = rnd(60, 140) / (0.6 + d * 0.4);
+    return `<b style="left:${rnd(-4, 100).toFixed(1)}%;width:${s}px;height:${s}px;--d:${d.toFixed(2)};--r0:${rnd(0, 90).toFixed(0)}deg;--r1:${rnd(120, 300).toFixed(0)}deg;--x:${rnd(-80, 80).toFixed(0)}px;animation-duration:${dur.toFixed(0)}s;animation-delay:-${rnd(0, dur).toFixed(0)}s"></b>`;
   }).join("");
+  const dust = Array.from({ length: 70 }, () => `${rnd(0, 100).toFixed(1)}vw ${rnd(0, 200).toFixed(1)}vh 0 ${rnd(0, 1.2).toFixed(1)}px rgba(var(--tint), ${rnd(0.15, 0.6).toFixed(2)})`).join(",");
+  c.innerHTML = `<div class="haze h1"></div><div class="haze h2"></div><div class="horizon"></div><div class="floor"></div>${blocks}<div class="dust" style="box-shadow:${dust}"></div><div class="dust d2" style="box-shadow:${dust}"></div><div class="scan"></div>`;
 }
+document.addEventListener("change", e => {
+  if (e.target.id !== "backdropPick") return;
+  state.settings.backdrop = e.target.value;
+  api?.set_pref("backdrop", e.target.value);
+  towers(true);
+});
 
 /* ---------- your own platform logos on the cases' top strip (the Python side is logos.py) ---------- */
 const logoState = { items: {}, spec: null };
@@ -608,3 +661,28 @@ async function paintWaves() {
     ${(w.hotfixes || []).slice().reverse().map(h => `<div class="hotfix ${h.current ? "now" : ""}"><b>Hotfix ${h.n}</b><small>${esc(h.v)} · ${esc(fmtDate(h.date))}${h.current ? " · you're here" : ""}</small>
       <ul>${(h.notes || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</details>`).join("");
 }
+
+/* ---------- weekly backups of the sheet, on this PC (backup.py) ---------- */
+async function renderBackups() {
+  const box = $("#backupsBox");
+  if (!box || !api?.backups) return;
+  const d = await Promise.resolve(api.backups()).catch(() => null);
+  if (!d) return;
+  const last = d.list[0];
+  box.innerHTML = `<label class="check"><input type="checkbox" id="backupsOn" ${d.on ? "checked" : ""}> Back up the sheet to this PC every week</label>
+    <p class="fine">${last ? `Last backup ${ago(new Date(last.t * 1000).toISOString())} (${d.list.length} kept, ${Math.max(1, Math.round(last.size / 1024))} KB).` : "No backup yet."} Each one is a zip with every tab as a CSV file and the whole thing as JSON; the last 8 are kept.
+    <button type="button" class="linkish" data-backupnow>Back up now</button> · <button type="button" class="linkish" data-backupopen>Open the folder</button></p>`;
+}
+document.addEventListener("click", async e => {
+  if (e.target.closest("[data-backupnow]")) {
+    const r = await Promise.resolve(api?.backup_now()).catch(err => ({ error: String(err) }));
+    toast(r?.error || `Backed up: ${r.file}.`, r?.error ? "err" : "ok");
+    return renderBackups();
+  }
+  if (e.target.closest("[data-backupopen]")) return api?.open_backups();
+});
+document.addEventListener("change", e => {
+  if (e.target.id !== "backupsOn") return;
+  state.settings.backups = e.target.checked;
+  api?.set_pref("backups", e.target.checked);
+});

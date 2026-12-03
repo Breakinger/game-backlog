@@ -272,9 +272,8 @@ def test_older_platforms(page):
     """PS1, PS3 and GameCube games get their own cases, discs, filters and shelves; Wii and Wii U stay out of the
     filters until you have a game on them, but you can still pick them in Modify."""
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
-    page.wait_for_timeout(800)
-    text = page.locator("#view").inner_text().upper()
-    assert "NINTENDO GAMECUBE" in text and "PS3" in text
+    # big grids fill in while the page is idle; the platform's name on a case band gives way to cover art, so check cases
+    page.wait_for_function("['GameCube', 'PS3', 'PS1'].every(p => document.querySelector('#view .case.p-' + p))", timeout=8000)
     leaves = page.evaluate("[...document.querySelectorAll('#view [data-pleaf]')].map(b => b.dataset.pleaf)")
     assert {"ps1", "ps3", "gcn"} <= set(leaves) and not {"wii", "wiiu"} & set(leaves)
     for plat, disc in (("PS1", "ps1"), ("PS3", "ps3"), ("GameCube", "gcn")):
@@ -299,7 +298,7 @@ def test_older_platforms(page):
     assert page.evaluate("CONSOLES.has('Wii U') && PLAT_RANK.indexOf('PS1') === PLAT_RANK.indexOf('PS2') + 1")
     page.evaluate("go('stats'); 1")
     page.wait_for_timeout(600)
-    side = page.locator("#view .side section:nth-of-type(3)").inner_text().split("PS4 discs")[0]
+    side = page.locator("#view .side section", has_text="Where you'll play the rest").inner_text().split("PS4 discs")[0]
     assert "PlayStation 3" in side and "GameCube" in side and "Wii U" not in side
     page.evaluate("go('home'); 1")
 
@@ -489,4 +488,150 @@ def test_change_the_day_you_finished_a_game(page):
     assert page.evaluate("__edits[2][4]") == ["completed"]
     page.evaluate("closePanel(); go('home'); 1")
     page.wait_for_timeout(400)
+    ok(page)
+
+
+def test_import_platform_filter(page):
+    """Games on your accounts: platform pills narrow the list, and Select all / Select everything pick only what's shown."""
+    page.evaluate("""document.querySelectorAll('dialog[open]').forEach(d => d.close()); state.steamWish = [];
+      state.candidates = [{id:'steam:1',name:'Hollow Knight',platform:'Steam',source:'steam'},{id:'xbox:1',name:'Halo Infinite',platform:'Xbox Series',source:'xbox'},
+        {id:'xbox:2',name:'Forza Horizon 5',platform:'Xbox PC',source:'xbox'},{id:'heroic:epic:1',name:'Alan Wake 2',platform:'Epic Games',source:'heroic'},
+        {id:'psn:1',name:'Astro Bot',platform:'PS5',source:'psn'}]; openImport(null); 1""")
+    page.wait_for_selector("#importDialog[open] #impPlats .pleaf")
+    labels = page.locator("#impPlats .pleaf").all_inner_texts()
+    assert set(labels) == {"Steam", "Epic", "Xbox PC", "PlayStation 5", "Xbox Series X|S"}   # only platforms these games are on
+    assert page.locator("#impPlats .pleaf[data-ipleaf=gog]").count() == 0
+    page.click("#impPlats [data-ipleaf=xbox]")
+    assert page.locator(".itile:not([hidden])").count() == 1
+    assert page.locator(".ihead .icount").inner_text() == "1 of 5"
+    page.click("#impPlats [data-ipleaf=xboxpc]")
+    assert page.locator(".itile:not([hidden])").count() == 2
+    page.check("[data-impall=own]")
+    picked = page.evaluate("[...$('#importForm')._picked].map(i => $('#importForm')._list[i].name).sort()")
+    assert picked == ["Forza Horizon 5", "Halo Infinite"]
+    assert page.locator("#impCount").inner_text() == "2 picked"
+    # group pill: every console at once
+    page.click("#impPlats .phead:has-text('Consoles')")
+    assert page.locator(".itile:not([hidden])").count() == 3
+    page.check("[data-impall=all]")
+    assert page.locator("#impCount").inner_text() == "3 picked"
+    page.uncheck("[data-impall=all]")
+    assert page.locator("#impCount").inner_text() == "Nothing picked"
+    page.evaluate("$('#importDialog').close(); 1")
+    ok(page)
+
+
+def test_settings_close_and_save_at_the_top(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); openSettings(false, 'about'); 1")
+    page.wait_for_selector("#settings[open] .shead #saveSettings", state="visible")
+    page.evaluate("$('#settingsForm').scrollTop = 99999; 1")
+    page.wait_for_timeout(200)
+    box, dlg = page.evaluate("[$('#saveSettings').getBoundingClientRect().top, $('#settings').getBoundingClientRect().top]")
+    assert box - dlg < 60                      # still at the top after scrolling down
+    assert page.locator("#settingsForm button[value=save]").count() == 1
+    page.click("#settings .shead button[value=cancel]")
+    assert page.locator("#settings[open]").count() == 0
+    ok(page)
+
+
+def test_panel_header_buttons_dont_overlap(page):
+    """A long title used to push Modify under the refresh ↻ and close ✕ buttons."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(400)
+    gid = page.evaluate("const g = state.games.find(g => g.status === 'Library'); g.name = 'The Elder Scrolls V: Skyrim Special Edition Anniversary'; g.id")
+    page.evaluate(f"openPanel('game', {gid}); 1")
+    page.wait_for_timeout(1300)          # the panel slides in
+    hits = page.evaluate("""(() => { const R = s => document.querySelector(s).getBoundingClientRect();
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const x = R('#panel .close'), f = R('#panel .refreshinfo');
+      return ['#panel .modbtn', '#panel .cv-head h2'].filter(s => hit(R(s), x) || hit(R(s), f)); })()""")
+    assert hits == []
+    assert page.evaluate("document.querySelector('#panel .refreshinfo').getBoundingClientRect().right") <= page.evaluate("document.querySelector('#panel .close').getBoundingClientRect().left")
+    page.evaluate("closePanel(); go('home'); 1")
+    page.wait_for_timeout(400)
+    ok(page)
+
+
+# ---------- Masterlog 2.0 ----------
+def test_friends_tab_and_family_by_owner(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('friends'); 1")
+    page.wait_for_selector(".fcard.playing", timeout=5000)
+    assert "Playing" in page.inner_text(".fcard.playing")
+    page.wait_for_selector(".famlane", timeout=6000)
+    assert "Nika" in page.inner_text(".famsec")
+    ok(page)
+
+
+def test_play_button_starts_an_installed_game(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); loadInstalled(true); go('library'); 1")
+    page.wait_for_selector(".case .playtag", timeout=5000)
+    page.locator(".case .playtag").first.click()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__played && window.__played[0]")
+    assert page.locator("#panel.open").count() == 0          # ▶ starts the game instead of opening its page
+    ok(page)
+
+
+def test_drm_free_badge_and_modify_switch(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(300)
+    assert page.locator(".case .drmtag").count() > 0           # GOG copies on their own
+    gid = page.evaluate("state.games.find(g => g.platform === 'Steam' && g.status !== 'Wishlist').id")
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("[data-drmset=yes]", timeout=5000)
+    page.click("[data-drmset=yes]")
+    assert page.evaluate(f"!!drmFree(findItem('game', {gid}))")
+    page.click("[data-drmset=auto]")
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
+def test_sidebar_view(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
+    page.wait_for_timeout(300)
+    page.click("[data-mode] [data-v=side]")
+    page.wait_for_selector(".sidev .srow", timeout=5000)
+    rows = page.locator(".srow")
+    rows.nth(2).click()
+    name = page.inner_text(".srow.on .sname")
+    assert page.inner_text("#sideDetail h2") == name
+    page.keyboard.press("ArrowDown")
+    assert page.inner_text("#sideDetail h2") != name
+    page.select_option("#sideGroup", "platform")
+    page.wait_for_selector(".sgrp", timeout=3000)
+    page.click("[data-mode] [data-v=covers]")
+    ok(page)
+
+
+def test_backgrounds(page):
+    page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")
+    assert page.locator("#towers.dream b").count() == 16
+    page.evaluate("state.settings.backdrop = 'towers'; towers(true); 1")
+    assert page.locator("#towers.towers i").count() > 10
+    page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")
+    ok(page)
+
+
+def test_assistant_confirms_before_changing(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__asstOn = true; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    page.click("#claudeBtn")
+    page.wait_for_selector("#asstDialog[open]", timeout=3000)
+    before = page.evaluate("findGame('Hades')?.status")
+    page.fill("#asstText", "mark Hades as completed")
+    page.click("#asstSend")
+    page.wait_for_selector("[data-aconfirm]", timeout=3000)
+    assert page.evaluate("findGame('Hades')?.status") == before      # nothing changes before Confirm
+    page.click("[data-acancel]")
+    page.wait_for_selector(".amsg.confirm.done", timeout=3000)
+    assert page.evaluate("findGame('Hades')?.status") == before      # nor after Cancel
+    page.evaluate("$('#asstDialog').close(); window.__asstOn = false; loadAssistant(); 1")
+    ok(page)
+
+
+def test_backups_row(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); openSettings(false, 'sheet'); 1")
+    page.wait_for_selector("#backupsBox [data-backupnow]", timeout=3000)
+    page.click("#backupsBox [data-backupnow]")
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
     ok(page)

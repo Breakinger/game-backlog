@@ -45,7 +45,7 @@ function caseHTML(g, o = {}) {
       <div class="box"><div class="shell"></div>
         <div class="band">${emblem(g.platform)}<span class="wm">${esc(bandLabel(g.platform, p))}</span>${deck}${up}</div>
         <div class="art" data-kind="game" data-id="${g.id}">${art}</div>
-        <div class="hinge"></div><div class="sheen"></div>${g.rerun ? runTag(g.rerun) : typeTag}${quick}
+        <div class="hinge"></div><div class="sheen"></div>${g.rerun ? runTag(g.rerun) : typeTag}${quick}${drmTag(g)}${o.noLabel ? "" : playTag(g)}
       </div>
     </div>
     ${o.noLabel ? "" : `<div class="label"><div class="ltop"><div class="name">${esc(g.name)}</div>${medals}</div><div class="sub">${badge}${esc(o.sub ?? subline(g))}</div>${g.status === "Wishlist" ? priceTag(g) : ""}</div>`}

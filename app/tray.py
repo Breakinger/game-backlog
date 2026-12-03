@@ -167,6 +167,16 @@ class Tray:
         self.icon.run_detached()
         return True
 
+    def notify(self, text, title="Masterlog"):
+        """A desktop notification from the tray icon (price alerts while Masterlog is in the tray)."""
+        if self.icon:
+            try:
+                self.icon.notify(text, title)
+                return True
+            except Exception:
+                pass
+        return False
+
     def tell_once(self):
         """The first time Masterlog hides itself, say where it went."""
         if self.icon and not self.told:

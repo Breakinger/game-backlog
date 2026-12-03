@@ -108,7 +108,7 @@ def clear():
         _save()
 
 
-_UI_KEYS = ("view", "window", "screen", "dpr", "scale", "engine", "pads", "games", "books", "big_picture", "online")
+_UI_KEYS = ("view", "window", "screen", "dpr", "scale", "engine", "pads", "games", "books", "big_picture", "online", "layers_hint")
 
 
 def report(version, info, settings, sources, ui=None):
@@ -120,9 +120,13 @@ def report(version, info, settings, sources, ui=None):
              + (" · Steam Deck" if info.get("deck") else "") + (" · Game Mode" if info.get("game_mode") else "")
              + (" · AppImage" if info.get("appimage") else ""),
              f"Python {platform.python_version()}" + _webview()]
+    slow = []
     if ui:
+        slow = [x for x in (ui.get("slow") or []) if isinstance(x, dict)][-15:]
         ui = {k: ui[k] for k in _UI_KEYS if k in ui}
         lines.append("Window: " + ", ".join(f"{k} {scrub(json.dumps(v) if not isinstance(v, str) else v)[:120]}" for k, v in ui.items()))
+    if slow:   # moments the window froze, and which tab it was on (from the page)
+        lines.append("Slow moments: " + "; ".join(f"{scrub(str(x.get('at', '')))[:8]} {scrub(str(x.get('where', '')))[:40]} {scrub(str(x.get('kind', '')))[:8]} {int(x.get('ms') or 0)} ms" for x in slow))
     flags = {k: v for k, v in (settings or {}).items() if isinstance(v, (bool, int, float)) and not re.search(r"(?i)key|token|secret|pass|id$", k)}
     if flags:
         lines.append("Settings: " + ", ".join(f"{k}={v}" for k, v in sorted(flags.items())))

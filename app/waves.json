@@ -225,7 +225,7 @@
   "n": 13,
   "title": "Off the Record",
   "from": 59,
-  "to": null,
+  "to": 69,
   "date": "2026-11-30",
   "highlights": [
    "Leaks and rumors: a new News tab with the subreddits you follow, so you don't have to open Reddit",
@@ -315,5 +315,35 @@
     ]
    }
   ]
+ },
+ {
+  "n": 14,
+  "title": "Disc Two",
+  "major": "2.0",
+  "from": 70,
+  "to": null,
+  "date": "2026-12-03",
+  "highlights": [
+   "Faster all round: the library draws about ten times fewer layers, scrolling is smoother, History opens quicker, and Diagnostics now names any slow moment",
+   "Year in review: your year in games, Steam Replay style, from History or the December banner",
+   "What should I play? Picks by mood and the time you have, from your backlog and what you rated highly",
+   "Backlog forecast and yearly goals for games and books",
+   "Price alerts: set the price you'd pay for a wishlist game and Masterlog tells you when any store gets there",
+   "Books: reading runs and re-reads, pages read per year, a bookmark, notes, and a spoiler-free recap of what you read when you come back",
+   "Friends: your Steam and PlayStation friends, who's online and playing what, and which of your games they have",
+   "Steam Family by owner: see who shares what",
+   "Play: start games installed on this PC through Steam, Heroic, Epic, GOG Galaxy, the Xbox app, the EA app or Ubisoft Connect",
+   "DRM-free badges on covers, lists and game pages (GOG and itch.io copies on their own, PCGamingWiki for others, or set it yourself)",
+   "EA app and Ubisoft Connect linking (games installed on this PC), under Exiled",
+   "Sidebar view: a third way to browse, with favourites and foldable groups, the game large beside them",
+   "Walk the shelves: Switch 1 and 2 share a shelf, no wishlist shelf, platform-coloured signs with your logos, and a lit pedestal for your All Time Classic",
+   "Dreamscape: a new, calmer PS2-style background (the old towers are under Settings → Sound & look → Background)",
+   "Weekly backups of your sheet on this PC, as CSV files and JSON",
+   "Optional Claude assistant: ask in plain words with your own Anthropic API key; it asks before changing anything",
+   "Import from accounts: platform pills like the Library's, and Select all picks only the games you can see",
+   "Settings: Close and Save sit at the top",
+   "The game page's buttons no longer overlap long names"
+  ],
+  "hotfixes": []
  }
 ]
