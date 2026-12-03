@@ -108,5 +108,17 @@ async function start() {
   every(15 * 60 * 1000, () => { if (state.catalog === "news") loadNews(state.view, true); });
   pollAccounts(false);
 }
-if (window.pywebview?.api) start();
-else window.addEventListener("pywebviewready", start, { once: true });
+/* a start that fails says so on screen, with the reason and a way to try again, instead of leaving an empty window */
+function bootFailed(err) {
+  noteError("start", err);
+  if ($("#bootFail")) return;
+  const box = document.createElement("div");
+  box.id = "bootFail";
+  box.innerHTML = `<h2>Masterlog couldn't start</h2><p>${esc(String(err?.message || err || "Unknown error")).slice(0, 400)}</p>
+    <div class="row"><button type="button" class="primary" onclick="location.reload()">Try again</button></div>`;
+  document.body.append(box);
+  $("#intro")?.remove();
+}
+const boot = () => start().catch(bootFailed);
+if (window.pywebview?.api) boot();
+else window.addEventListener("pywebviewready", boot, { once: true });

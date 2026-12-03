@@ -432,6 +432,9 @@ class Api:
 
     # ----- settings -----
     def get_settings(self):
+        g = getattr(self, "_guard", None)
+        if g and not g.ready:
+            g.loaded()          # the page drew and made its first call: this start worked
         s = {k: v for k, v in self._settings.items() if k not in PRIVATE}
         s["has_sgdb_key"] = bool(self._settings.get("sgdb_key"))
         s["has_igdb"] = self._igdb.configured()
@@ -2850,6 +2853,10 @@ def main():
     # let the startup sound and ambience play without waiting for a click; scroll smoothly on the graphics card
     flags = ["--autoplay-policy=no-user-gesture-required",
              "--disable-smooth-scrolling" if api._settings.get("smooth_scroll") is False else "--enable-smooth-scrolling"]
+    import startguard
+    guard = api._guard = startguard.Guard(api._dir)
+    if guard.safe_drawing():
+        flags.append("--disable-gpu")     # two starts in a row never drew the page: leave the graphics card out of it
     os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", " ".join(flags))
     if platforms.LINUX:
         # Qt WebEngine (Chromium) draws the page; the controller is read straight from the system (linuxpad)
@@ -2884,8 +2891,40 @@ def main():
         api._window.events.shown += api._setup_chrome
     # served over http://127.0.0.1 rather than file://, so embedded YouTube trailers know where they're playing
     # windows remember sign-ins (Steam Family, Reddit) between runs, in a profile inside the app's own data folder
+    if not api._start_hidden:
+        threading.Thread(target=_watch_start, args=(api, guard), daemon=True).start()
     webview.start(gui="edgechromium" if platforms.WINDOWS else "qt" if platforms.LINUX else None, http_server=not ui_url,
-                  private_mode=False, storage_path=os.path.join(api._dir, "webview"))
+                  private_mode=False, storage_path=guard.profile())
+
+
+def _watch_start(api, guard):
+    """A window that stays blank (its page never loads) restarts itself one step safer (startguard.py)."""
+    import startguard
+    end = time.time() + startguard.WAIT
+    while time.time() < end:
+        if guard.ready:
+            threading.Thread(target=_tidy_profiles, args=(api._dir, guard.profile()), daemon=True).start()
+            return
+        time.sleep(0.5)
+    if guard.ready:
+        return
+    try:
+        import diag
+        diag.note("startup", f"The window didn't load its page within {startguard.WAIT} s (try {int(guard.state.get('fails') or 0) + 1}).")
+    except Exception:
+        pass
+    if guard.failed() and platforms.relaunch():
+        api._quit()
+
+
+def _tidy_profiles(data_dir, keep):
+    """Web profiles set aside after a blank start are deleted once a start works."""
+    import shutil
+    time.sleep(60)
+    for n in os.listdir(data_dir):
+        p = os.path.join(data_dir, n)
+        if n.startswith("webview-") and n.endswith("-old") and p != keep and os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
 
 
 if __name__ == "__main__":

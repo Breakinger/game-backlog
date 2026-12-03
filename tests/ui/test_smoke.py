@@ -635,3 +635,11 @@ def test_backups_row(page):
     page.click("#backupsBox [data-backupnow]")
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
     ok(page)
+
+
+def test_failed_start_says_why(page):
+    page.evaluate("bootFailed(new Error('Test failure')); 1")
+    assert "Test failure" in page.inner_text("#bootFail")
+    assert page.locator("#bootFail button").count() == 1
+    page.evaluate("$('#bootFail').remove(); 1")
+    ok(page)
