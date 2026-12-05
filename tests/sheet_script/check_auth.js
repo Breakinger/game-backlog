@@ -80,6 +80,18 @@ assert.ok(locked.key);
 assert.strictEqual(call3({ action: "state_get", key: laptop.key }).code, "auth");
 assert.strictEqual(call3({ action: "state_get", key: main.key }).code, "auth");
 assert.ok(call3({ action: "state_get", key: locked.key }).state);
+// a device that isn't your first one can't rewrite the script without a code
+T += 30000;
+const phone2 = call3({ action: "pair", name: "Phone", pub: "z", code: totp(secret) });
+assert.ok(phone2.key && phone2.device !== "main");
+assert.strictEqual(call3({ action: "self_update", key: phone2.key, source: "x" }).code, "not_main");
+// after resetConnection in the editor, even the first device back needs a code (nobody can grab the main key)
+gs3.resetConnection();
+assert.strictEqual(call3({ action: "pair", name: "Stranger", pub: "s" }).need_code, true);
+assert.strictEqual(call3({ action: "pair", name: "Stranger", pub: "s", code: "000000" }).code, "bad_code");
+T += 30000;
+const back = call3({ action: "pair", name: "Main PC", pub: "x", code: totp(secret) });
+assert.ok(back.key && back.device === "main");
 
 // a script from before 2.1 kept keys as they were: moved to hashes, and they keep working
 const old = { KEY: "a".repeat(64), DEVICES: JSON.stringify({ d1: { key: "b".repeat(64), name: "Deck" } }) };

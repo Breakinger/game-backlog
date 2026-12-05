@@ -43,7 +43,8 @@ function doPost(e) {
 }
 const SCRIPT_GET_READ_ = true;
 
-/** Run this from the editor to disconnect every device at once (they'll need a code to connect again). */
+/** Run this from the editor to disconnect every device at once. With authenticator codes on, every device
+    (the first one back too) needs a code to connect again. */
 function resetConnection() {
   const props = PropertiesService.getScriptProperties();
   ['KEY', 'KEY_HASH', 'DEVICES', 'PENDING'].forEach(k => props.deleteProperty(k));
@@ -68,6 +69,10 @@ function route_(p) {
   if (p.action === 'too_big') return { error: 'That\'s too much to send at once.' };
   if (p.action === 'pair') {
     if (hasMain) return withLock_(() => pairDevice_(p));   // another device: needs your authenticator code (or you allow it in the sheet)
+    if (props.getProperty('TOTP')) {          // after resetConnection, the first device back needs a code too
+      const checked = withLock_(() => joinCode_(props, p));
+      if (checked.error || checked.need_code) return checked;
+    }
     const fresh = newKey_();
     props.setProperty('KEY_HASH', hash_(fresh));
     try { devicesSheet_(); } catch (err) {}
@@ -92,7 +97,10 @@ function route_(p) {
   if (p.action === 'update') return withLock_(() => update_(p));
   if (p.action === 'add') return withLock_(() => add_(p));
   if (p.action === 'delete') return withLock_(() => delete_(p));
-  if (p.action === 'self_update') return withLock_(() => selfUpdate_(p));
+  if (p.action === 'self_update') {        // rewriting this script: only your first device (or with a code)
+    if (device !== 'main' && !(props.getProperty('TOTP') && codeOk_(props, p.code))) return { error: 'Only your first device can update this script.', code: 'not_main' };
+    return withLock_(() => selfUpdate_(p));
+  }
   if (p.action === 'restore') return withLock_(() => restore_(p));
   if (p.action === 'rank') return withLock_(() => rank_(p));
   if (p.action === 'state_get') return stateGet_(p.device);
@@ -489,22 +497,29 @@ function deviceRow_(sh, id) {
   return 0;
 }
 
-/* a new device: with authenticator codes on, the right code (or a recovery code) lets it in at once */
-function pairDevice_(p) {
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('TOTP')) return requestDevice_(p);
+/* the code a joining device gives: the newest authenticator code, or one of the recovery codes (used up) */
+function joinCode_(props, p) {
   if (!p.code) return { need_code: true, title: title_() };
   const limit = tries_('PAIR_TRIES', PAIR_TRIES, 15);
   if (limit.over) return { error: 'Too many wrong codes. Wait 15 minutes and try again.', code: 'locked' };
   const used = String(p.code).replace(/[\s-]/g, '').toUpperCase();
-  let ok = /^\d{6}$/.test(used) && totpCheck_(props, used);
-  let recovery = false;
-  if (!ok && /^[A-Z2-7]{10}$/.test(used)) {
+  if (/^\d{6}$/.test(used) && totpCheck_(props, used)) return { ok: true };
+  if (/^[A-Z2-7]{10}$/.test(used)) {
     const codes = JSON.parse(props.getProperty('RECOVERY') || '[]'), h = hash_(used);
     const at = codes.findIndex(x => same_(x, h));
-    if (at >= 0) { codes.splice(at, 1); props.setProperty('RECOVERY', JSON.stringify(codes)); ok = true; recovery = true; }
+    if (at >= 0) { codes.splice(at, 1); props.setProperty('RECOVERY', JSON.stringify(codes)); return { ok: true, recovery: true }; }
   }
-  if (!ok) { limit.add(); return { error: 'That code isn\'t right. Use the newest code in your authenticator app.', code: 'bad_code' }; }
+  limit.add();
+  return { error: 'That code isn\'t right. Use the newest code in your authenticator app.', code: 'bad_code' };
+}
+
+/* a new device: with authenticator codes on, the right code (or a recovery code) lets it in at once */
+function pairDevice_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('TOTP')) return requestDevice_(p);
+  const checked = joinCode_(props, p);
+  if (checked.error || checked.need_code) return checked;
+  const recovery = checked.recovery;
   const id = Utilities.getUuid().replace(/-/g, ''), key = newKey_();
   const devices = devicesRead_();
   if (Object.keys(devices).length >= 30) return { error: 'You have 30 devices connected. Disconnect one in Settings → Sync first.' };
