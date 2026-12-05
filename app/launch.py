@@ -119,7 +119,8 @@ def steam_installed(root=None):
                 continue
             if re.search(r"Steamworks Common|Proton|Steam Linux Runtime|Redistributable", name, re.I):
                 continue
-            out.append({"store": "steam", "id": appid, "name": name, "launch": f"steam://rungameid/{appid}",
+            last = (vdf_values(t, "LastPlayed") or ["0"])[0]
+            out.append({"store": "steam", "id": appid, "name": name, "launch": f"steam://rungameid/{appid}", "last": int(last) if last.isdigit() else 0,
                         "path": os.path.join(lib, "common", (vdf_values(t, "installdir") or [""])[0])})
     return out
 

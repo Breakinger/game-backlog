@@ -168,7 +168,8 @@ function shelves() {
   const G = collapse(withCopies(state.games)), year = new Date().getFullYear(), RUNS = rerunItems();
   const fresh = G.filter(g => state.updated[g.name] && owned(g) && g.status !== "Completed");
   return [
-    { title: "Continue playing", items: G.filter(g => g.status === "Playing" && g.type !== "Live service").concat(RUNS.filter(r => r.rerun.state === "Playing"), G.filter(g => g.status === "Paused").sort(byPrio), RUNS.filter(r => r.rerun.state === "Paused")), view: "library", preset: { status: "Playing" } },
+    recentShelf(G, RUNS),   // Recent games, then Continue playing (part 8i)
+    installedShelf(G),
     { title: "Reruns lined up", items: RUNS.filter(r => r.rerun.state === "Planned").sort(byPrio), view: "backlog" },
     { title: "Your live games", items: G.filter(g => g.type === "Live service" && g.status !== "Dropped"), view: "library", preset: { status: "Live service" } },
     { title: "Modpacks", items: G.filter(g => g.type === "Modded"), view: "library", preset: { status: "Modpacks" } },

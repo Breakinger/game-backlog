@@ -184,17 +184,18 @@ function pairSummary(s) {
 }
 
 function homeHTML() {
-  const rows = shelves().filter(s => s.items.length).map((s, i) => `
+  const rows = shelves().map((s, i) => !s.items.length ? "" : s.recent ? recentShelfHTML(s, i) : `
     <section class="shelf">
       <div class="shelf-head"><h2>${esc(s.title)}</h2><span class="count">${s.items.length}</span>
         <button class="more" data-go="${s.view}" data-shelf="${i}">See all</button>${s.title === "Modpacks" ? `<button class="more" data-modpacks>Find modpacks on this PC</button>` : ""}</div>
       ${lazyCases(s.items, "shelf-row", 10)}
     </section>`).join("");
-  // the hero and the shelf right under it belong together; Game of the Year comes after them
+  // the slim hero and Recent games sit at the top, then events and what's new; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
   const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
-  return `${bar}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section><section class="hero"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${cut > 20 ? rows.slice(0, cut) + goty + rows.slice(cut) : goty + rows}`;
+  const top = rows.startsWith("<section class=\"shelf recentshelf") ? rows.slice(0, cut) : "", rest = top ? rows.slice(cut) : rows;
+  return `${bar}<section class="hero slim"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${top}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
 }
 
 function updateHero(g, force) {
@@ -346,6 +347,7 @@ const SPECIAL = {
   "Reruns": g => !!g.rerun,
   "Plan to migrate": g => migrating(g) || (groupOf(g.platform) === "Exiled" && owned(g)) || (g.platform === "Epic Games" && owned(g)),
   "Steam Family": g => !!g.family,
+  "Installed": g => installedOf(g).length > 0,
 };
 function asSet(v) { return v instanceof Set ? v : new Set(!v || v === "All" ? [] : [v]); }
 function filtered() {
@@ -375,6 +377,7 @@ function filtered() {
     priority: byPrio, name: (a, b) => a.name.localeCompare(b.name),
     score: (a, b) => (b.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b.name),
     recent: (a, b) => byDone(a, b) || a.name.localeCompare(b.name),
+    played: (m => (a, b) => { for (const g of [a, b]) if (!m.has(g)) m.set(g, playedAt(g)); return m.get(b) - m.get(a) || byPrio(a, b); })(new Map()),
     hours: (a, b) => (b.hours ?? -1) - (a.hours ?? -1),
     newest: (a, b) => (releaseOf(b) ?? -1) - (releaseOf(a) ?? -1) || a.name.localeCompare(b.name),
     oldest: (a, b) => (releaseOf(a) ?? 9e12) - (releaseOf(b) ?? 9e12) || a.name.localeCompare(b.name),
@@ -473,7 +476,7 @@ function backlogHTML() {
 }
 function libraryHTML() {
   const f = state.filter;
-  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : ["Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
+  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : [...(Object.keys(installState.games).length ? ["Installed"] : []), "Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
   const list = filtered();
   const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio + !!f.related;
   const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : "",
@@ -482,7 +485,7 @@ function libraryHTML() {
       <div class="line">
         <input class="search" id="search" type="search" placeholder="Search games, genres, studios" value="${esc(f.q)}">
         ${scaleSlider()}
-        <select class="pick" id="sort">${[["priority", "Sort by priority"], ["name", "Sort by name"], ["score", "Sort by score"], ["recent", "Recently finished"], ["hours", "Most hours"], ["newest", "Newest release"], ["oldest", "Oldest release"], ["platform", "Sort by platform"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select class="pick" id="sort">${[["priority", "Sort by priority"], ["name", "Sort by name"], ["score", "Sort by score"], ["played", "Recently played"], ["recent", "Recently finished"], ["hours", "Most hours"], ["newest", "Newest release"], ["oldest", "Oldest release"], ["platform", "Sort by platform"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${modeSwitch()}
         <button class="ghost small walkbtn" data-walk title="Walk through your library (Ctrl+L)">Walk the shelves</button>
         <span class="total">${list.length} ${list.length === 1 ? "game" : "games"}</span>

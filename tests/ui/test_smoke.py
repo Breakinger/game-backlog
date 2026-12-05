@@ -643,3 +643,63 @@ def test_failed_start_says_why(page):
     assert page.locator("#bootFail button").count() == 1
     page.evaluate("$('#bootFail').remove(); 1")
     ok(page)
+
+
+def test_recent_games_row_and_installed_filter(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); uiSet('launched', {}); loadInstalled(true); 1")
+    page.wait_for_timeout(400)
+    # one game played yesterday on Steam (28 minutes in the last two weeks), whatever earlier tests changed
+    name = page.evaluate("""(() => { const g = collapse(withCopies(state.games)).find(g => g.status !== 'Wishlist' && !g.family && !installedOf(g).length && g.type !== 'Modded' && !g.rerun);
+      const fact = { recent_minutes: 28, minutes: 600, last_played: Math.floor(Date.now() / 1000 - 26 * 3600) };
+      window.__accountData = api.account_data;
+      api.account_data = async () => { const d = await __accountData(); d.facts[g.name] = { ...d.facts[g.name], ...fact }; return d; };
+      state.facts[g.name] = { ...factsOf(g), ...fact }; return g.name; })()""")
+    page.evaluate("go('home'); 1")
+    page.wait_for_timeout(600)
+    # slim hero, then Recent games before the events banner
+    assert page.evaluate("document.querySelector('.hero').classList.contains('slim')")
+    assert page.evaluate("!!(document.querySelector('.recentshelf').compareDocumentPosition(document.querySelector('#eventsHome')) & 4)")
+    labels = page.eval_on_selector_all(".recentshelf .rlabel", "els => els.map(e => e.textContent.trim())")
+    assert labels[0] == "Yesterday" and "This week" in labels and labels[-1] == "Continue playing", labels
+    feat = page.inner_text(".recentshelf .rfeat")
+    assert name in feat and "Last two weeks: 28 min" in feat and "Total: 10 hrs" in feat
+    # newest first; a game started from Masterlog jumps to the front
+    page.evaluate("noteLaunch('Hades'); go('home'); 1")
+    page.wait_for_timeout(500)
+    assert page.inner_text(".recentshelf .rlabel") == "Today"
+    assert "Hades" in page.inner_text(".recentshelf .rfeat")
+    assert page.locator(".recentshelf .rfeat .rplay").count() == 1 and not page.locator(".recentshelf .rfeat .playtag").is_visible()
+    # See all opens the Library sorted by Recently played; the Installed pill shows only installed games
+    page.click(".recentshelf .shelf-head .more")
+    page.wait_for_timeout(500)
+    assert page.evaluate("state.view === 'library' && state.filter.sort === 'played'")
+    page.click('[data-multi="status"] button[data-v="Installed"]')
+    page.wait_for_timeout(500)
+    names = page.evaluate("filtered().map(g => g.name)")
+    assert names == ["Hades", "Hollow Knight"], names
+    page.evaluate("state.filter.status = new Set(); state.filter.sort = 'priority'; uiSet('launched', {}); api.account_data = __accountData; go('home'); 1")
+    ok(page)
+
+
+def test_oled_care_dims_when_idle_and_wakes(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); go('home'); OLED.t = Date.now() - 6 * 60000; oledTick(); 1")
+    assert page.evaluate("document.body.classList.contains('oled-dim') && !document.body.classList.contains('oled-idle')")
+    page.evaluate("OLED.t = Date.now() - 11 * 60000; oledTick(); 1")
+    assert page.evaluate("document.body.classList.contains('oled-idle')")
+    # the key that wakes it is swallowed, so it doesn't press anything behind the dark screen
+    page.evaluate("window.__keys = 0; window.__k = () => __keys++; addEventListener('keydown', __k); 1")
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("!document.body.classList.contains('oled-dim') && __keys === 0")
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("__keys === 1")
+    # a controller press only wakes it too
+    page.evaluate("dispatchEvent(new Event('gamepadconnected')); OLED.t = Date.now() - 6 * 60000; oledTick(); window.__before = document.activeElement; 1")
+    page.evaluate("tap(15)"); page.wait_for_timeout(200)
+    assert page.evaluate("!document.body.classList.contains('oled-dim') && document.activeElement === __before")
+    # the top bar moves a little; with OLED care off it stays put and never dims
+    page.evaluate("oledShift(); 1")
+    assert page.evaluate("document.body.classList.contains('oled-on')")
+    page.evaluate("state.settings.oled_care = false; oledShift(); OLED.t = Date.now() - 60 * 60000; oledTick(); 1")
+    assert page.evaluate("!document.body.classList.contains('oled-on') && !document.body.classList.contains('oled-dim')")
+    page.evaluate("removeEventListener('keydown', __k); delete state.settings.oled_care; oledPoke(); oledShift(); 1")
+    ok(page)

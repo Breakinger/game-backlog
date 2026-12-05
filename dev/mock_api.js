@@ -7,6 +7,7 @@
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   };
   let i = 0;
+  const T0 = Date.now();   // fixed, so account data doesn't change (and redraw) on every poll
   const wait = (v, ms = 250) => new Promise(r => setTimeout(() => r(v), ms));
   function mockLeaks() {
     const subs = (window.__ml_subs = window.__ml_subs || ["GamingLeaksAndRumours", "LeaksAndRumors", "DCULeaks", "MarvelStudiosSpoilers"].map(sub => ({ sub, flairs: {} })));
@@ -25,7 +26,7 @@
     get_settings: async () => ({ intro: !window.SKIP_INTRO, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
     save_settings: async s => s, set_pref: async () => true,
     book_recap: async (b, page, pages) => ({ source: "Wikipedia", url: "https://en.wikipedia.org/wiki/x", share: page / (pages || 1), parts: page ? [{ title: "Book one", text: "The hero arrives on a desert planet.\n\nA betrayal follows." }] : [], previously: [], none: page ? null : "Add the page you're on." }),
-    installed: async () => wait({ found: 3, stores: ["steam", "gog"], games: { "Hollow Knight": [{ store: "steam", platform: "Steam", id: "367520", via: "steam" }, { store: "gog", platform: "GOG", id: "1", via: "heroic" }], "Hades": [{ store: "steam", platform: "Steam", id: "1145360", via: "steam" }] } }),
+    installed: async () => wait({ found: 3, stores: ["steam", "gog"], games: { "Hollow Knight": [{ store: "steam", platform: "Steam", id: "367520", via: "steam", last: Math.floor(Date.now() / 1000 - 3 * 86400) }, { store: "gog", platform: "GOG", id: "1", via: "heroic" }], "Hades": [{ store: "steam", platform: "Steam", id: "1145360", via: "steam", last: Math.floor(Date.now() / 1000 - 4 * 86400) }] } }),
     play: async (name, store) => (window.__played = [name, store], { ok: true, store }),
     backups: async () => wait({ on: true, folder: "C:/x/backups", list: [{ file: "masterlog-2026-11-28.zip", t: Date.now() / 1000 - 4 * 86400, size: 48000 }] }),
     backup_now: async () => wait({ ok: true, file: "masterlog-2026-12-02.zip" }),
@@ -153,7 +154,7 @@
     set_igdb: async () => ({ ok: true }), toggle_big_picture: async () => true,
     set_cover: async () => null, clear_cover: async n => art(n, 1),
     accounts_status: async () => ({ steam: { linked: true, who: "Breakinger", games: 412, synced: Date.now() / 1000 - 300 }, psn: { linked: false }, xbox: { linked: false, pending: false }, heroic: { linked: false, found: true }, itch: { linked: false } }),
-    account_data: async () => ({ facts: { "Assassin's Creed II": { sources: ["steam"], copies: [{ src: "steam", platform: "Steam", id: "steam:33230" }], minutes: 900 }, "Elden Ring": { sources: ["steam"], minutes: 10600, achievements: { done: 42, total: 42 }, complete: "100%" }, "Astro Bot": { sources: ["psn"], minutes: 1020, complete: "Platinum", trophies: { progress: 100, platinum: true } }, "Baldur's Gate 3": { sources: ["steam"], minutes: 5400, achievements: { done: 21, total: 54 } } },
+    account_data: async () => ({ facts: { "Assassin's Creed II": { sources: ["steam"], copies: [{ src: "steam", platform: "Steam", id: "steam:33230" }], minutes: 900 }, "Elden Ring": { sources: ["steam"], minutes: 10600, recent_minutes: 28, last_played: Math.floor(T0 / 1000 - 26 * 3600), achievements: { done: 42, total: 42 }, complete: "100%" }, "Astro Bot": { sources: ["psn"], minutes: 1020, last_played: new Date(T0 - 20 * 864e5).toISOString(), complete: "Platinum", trophies: { progress: 100, platinum: true } }, "Baldur's Gate 3": { sources: ["steam"], minutes: 5400, achievements: { done: 21, total: 54 } } },
       candidates: [{ id: "steam:1", name: "Hollow Knight", platform: "Steam", minutes: 1800, source: "steam" }, { id: "steam:2", name: "Celeste", platform: "Steam", minutes: 0, source: "steam" }],
       wishlist: [{ id: "steamwish:9", name: "Hollow Knight: Silksong", platform: "Steam", source: "steam", appid: 9 }], wish_appids: [9], new: [], unreviewed: window.MOCK_IMPORT ? ["steam"] : [] }),
     accounts_seen: async () => true, accounts_sync: async () => true, import_games: async l => wait({ added: l.map(x => x.name), failed: [] }),
