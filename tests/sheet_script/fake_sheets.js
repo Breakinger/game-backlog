@@ -74,18 +74,35 @@ class Range {
   }
 }
 
-function load(book, source) {
-  const props = {};
+function load(book, source, opts = {}) {
+  const props = opts.props || {};
+  const cache = {};
+  const crypto = require("crypto");
+  const signed = buf => [...buf].map(b => (b > 127 ? b - 256 : b));
+  const bytes = x => Buffer.from(Array.isArray(x) ? x.map(b => (b + 256) % 256) : String(x), Array.isArray(x) ? undefined : "utf8");
   const ctx = {
     console,
+    Date: opts.Date || Date,
+    Utilities: {
+      DigestAlgorithm: { SHA_256: "sha256" }, MacAlgorithm: { HMAC_SHA_1: "sha1" }, Charset: { UTF_8: "utf8" },
+      getUuid: () => crypto.randomUUID(),
+      computeDigest: (alg, text) => signed(crypto.createHash(alg).update(String(text), "utf8").digest()),
+      computeHmacSignature: (alg, value, key) => signed(crypto.createHmac(alg, bytes(key)).update(bytes(value)).digest()),
+      formatDate: d => d.toISOString().slice(0, 10), sleep: () => { ctx.slept = (ctx.slept || 0) + 1; },
+      base64Encode: b => bytes(b).toString("base64"), base64Decode: s => signed(Buffer.from(s, "base64")),
+    },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); }, remove: k => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Session: { getScriptTimeZone: () => "UTC" },
     SpreadsheetApp: {
       DataValidationCriteria: T,
       CopyPasteType: { PASTE_FORMAT: "f", PASTE_DATA_VALIDATION: "v" },
-      getActive: () => ({ getName: () => "Backlog", getSheetByName: n => book[n] || null }),
+      getActive: () => (book ? { getName: () => "Backlog", getSheetByName: n => book[n] || null } : null),
       newDataValidation: () => { let rule = null; const b = { requireCheckbox() { rule = new Rule(T.CHECKBOX, []); return b; }, requireValueInRange(r) { rule = new Rule(T.VALUE_IN_RANGE, [r, true]); return b; }, requireValueInList(l) { rule = new Rule(T.VALUE_IN_LIST, [l, true]); return b; }, setAllowInvalid() { return b; }, build() { return rule; } }; return b; },
       flush() {},
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty(k, v) { props[k] = String(v); }, deleteProperty(k) { delete props[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty(k, v) { props[k] = String(v); }, deleteProperty(k) { delete props[k]; }, getProperties: () => ({ ...props }), setProperties(o) { Object.assign(props, o); } }) },
+    ContentService: { MimeType: { JSON: "json" }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
   };
   vm.createContext(ctx);
   vm.runInContext(source || fs.readFileSync(__dirname + "/../../app/ui/connect.gs", "utf8"), ctx);

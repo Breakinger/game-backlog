@@ -1,5 +1,13 @@
 /**
- * Masterlog connection (version 10: updates itself). When Masterlog gets a newer connection script, the app
+ * Masterlog connection (version 11: guards your data with authenticator codes; updates itself).
+ *
+ * Version 11 (Masterlog 2.1): your library now lives on your devices and syncs through this script into your Drive,
+ * sealed so that only your devices can read it. Adding a device needs the 6-digit code from your authenticator app
+ * (or one of your recovery codes); every device gets its own key, which you can disconnect from Masterlog's
+ * Settings → Sync. Keys are stored only as hashes and checked in constant time; wrong codes and keys are limited.
+ * It also works on its own, without a sheet: script.google.com → New project, paste, deploy (that's how a friend
+ * gets their own, separate Masterlog sync in their own Google account).
+ * When Masterlog gets a newer connection script, the app
  * sends it here and this script replaces its own code and moves its web app link to the new version, so you
  * never paste it again. Only your connected Masterlog can do that (it must carry the secret key), and the code
  * comes from the app you already trust to update itself. Needs, once: the Apps Script API switched on
@@ -20,20 +28,26 @@
 const TABS = { games: 'Games', plays: 'Playthroughs', books: 'Books' };
 const FIRST_HEADERS = ['Game', 'Book'];
 
+/* keys and codes only ever come in a request's body, never in a link (links end up in logs and histories) */
 function doGet(e) {
-  return respond_(e && e.parameter ? e.parameter : {});
+  const p = (e && e.parameter) || {};
+  if (p.action === 'read' && p.key && SCRIPT_GET_READ_) return respond_(p);   // only for Masterlog before 2.1
+  return respond_({ action: 'hello' });
 }
 
 function doPost(e) {
   let body = {};
+  if (e && e.postData && String(e.postData.contents || '').length > 45 * 1024 * 1024) return respond_({ action: 'too_big' });
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
-  const params = Object.assign({}, (e && e.parameter) || {}, body);
-  return respond_(params);
+  return respond_(body && typeof body === 'object' ? body : {});
 }
+const SCRIPT_GET_READ_ = true;
 
-/** Run this from the editor if you want to disconnect the app (or connect it again). */
+/** Run this from the editor to disconnect every device at once (they'll need a code to connect again). */
 function resetConnection() {
-  PropertiesService.getScriptProperties().deleteProperty('KEY');
+  const props = PropertiesService.getScriptProperties();
+  ['KEY', 'KEY_HASH', 'DEVICES', 'PENDING'].forEach(k => props.deleteProperty(k));
+  Object.keys(props.getProperties()).forEach(k => { if (k.indexOf('WRAP_') === 0) props.deleteProperty(k); });
 }
 
 function respond_(p) {
@@ -48,20 +62,29 @@ function respond_(p) {
 
 function route_(p) {
   const props = PropertiesService.getScriptProperties();
-  const key = props.getProperty('KEY');
+  migrateKeys_(props);
+  const hasMain = !!props.getProperty('KEY_HASH');
+  if (p.action === 'hello') return { masterlog: true, script: 11, totp: !!props.getProperty('TOTP'), sheet: !!ss_() };
+  if (p.action === 'too_big') return { error: 'That\'s too much to send at once.' };
   if (p.action === 'pair') {
-    if (key) return withLock_(() => requestDevice_(p));   // another PC: wait for you to allow it in the sheet
+    if (hasMain) return withLock_(() => pairDevice_(p));   // another device: needs your authenticator code (or you allow it in the sheet)
     const fresh = newKey_();
-    props.setProperty('KEY', fresh);
+    props.setProperty('KEY_HASH', hash_(fresh));
     try { devicesSheet_(); } catch (err) {}
-    return { key: fresh, device: 'main', title: SpreadsheetApp.getActive().getName() };
+    return { key: fresh, device: 'main', title: title_() };
   }
   if (p.action === 'device_poll') return withLock_(() => pollDevice_(p));
-  const device = whoIs_(p.key, key, p.action === 'read');
+  const device = whoIs_(p.key, p.action === 'read');
   if (!device) {
-    return { error: 'The app isn\'t connected to this sheet. Paste the Web app link in Settings again.', code: 'auth' };
+    return { error: 'This device isn\'t connected (or was disconnected). Connect it again in Masterlog\'s Settings.', code: 'auth' };
   }
   p.device = device;
+  if (p.action === 'devices') return devicesList_(p);
+  if (p.action === 'device_revoke') return withLock_(() => revokeDevice_(p));
+  if (p.action === 'totp_setup') return withLock_(() => totpSetup_(p));
+  if (p.action === 'totp_confirm') return withLock_(() => totpConfirm_(p));
+  if (p.action === 'lockdown') return withLock_(() => lockdown_(p));
+  if (p.action === 'sheet_write') return withLock_(() => sheetWrite_(p));
   if (p.action === 'device_wrap') return withLock_(() => wrapFor_(p));
   if (p.action === 'file_put') return withLock_(() => filePut_(p));
   if (p.action === 'file_get') return fileGet_(p);
@@ -92,9 +115,10 @@ function withLock_(fn) {
 /* ---------- reading ---------- */
 
 function sheetFor_(tab) {
+  if (!ss_()) throw new Error('This connection has no sheet (it only syncs). Export as a file instead.');
   const name = TABS[tab];
   if (!name) throw new Error('Unknown tab: ' + tab);
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  const sh = ss_().getSheetByName(name);
   if (!sh) throw new Error('The sheet has no "' + name + '" tab.');
   return sh;
 }
@@ -124,7 +148,7 @@ function options_(sh, headerRow, cols) {
 }
 
 function table_(tab) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(TABS[tab]);
+  const sh = ss_() && ss_().getSheetByName(TABS[tab]);
   if (!sh) return null;
   const h = headerRow_(sh);
   const cols = sh.getLastColumn();
@@ -162,7 +186,7 @@ const COLUMN_RULES_ = { games: { 'release date': 'none', 'upgrade owned': 'check
 function repairColumns_() {
   const CB = SpreadsheetApp.DataValidationCriteria.CHECKBOX;
   Object.keys(COLUMN_RULES_).forEach(tab => {
-    const sh = SpreadsheetApp.getActive().getSheetByName(TABS[tab]);
+    const sh = ss_().getSheetByName(TABS[tab]);
     if (!sh) return;
     const h = headerRow_(sh), n = sh.getMaxRows() - h;
     if (n < 1) return;
@@ -192,7 +216,7 @@ function repairColumns_() {
   // replay; once, open it up to the whole column
   const props = PropertiesService.getScriptProperties();
   if (props.getProperty('PLAYS_GAME_RULE') === '10') return;
-  const plays = SpreadsheetApp.getActive().getSheetByName(TABS.plays), games = SpreadsheetApp.getActive().getSheetByName(TABS.games);
+  const plays = ss_().getSheetByName(TABS.plays), games = ss_().getSheetByName(TABS.games);
   if (!plays || !games) return;
   const ph = headerRow_(plays), gh = headerRow_(games), pn = plays.getMaxRows() - ph;
   if (pn >= 1 && String(plays.getRange(ph, 1).getDisplayValue()).trim() === 'Game') {
@@ -209,21 +233,23 @@ function repairColumns_() {
 }
 
 function read_() {
+  if (!ss_()) return { title: '', games: null, plays: null, books: null, ranking: [], script: 11, nosheet: true };
   try { ensureReleaseColumn_(); } catch (e) {}
   try { repairColumns_(); } catch (e) {}
   return {
-    title: SpreadsheetApp.getActive().getName(),
+    title: title_(),
     games: table_('games'),
     plays: table_('plays'),
     books: table_('books'),
     ranking: ranking_(),
-    script: 10,
+    script: 11,
   };
 }
 
 /* ---------- your ranking (Ranking tab: Rank | Game | Note) ---------- */
 function rankingSheet_(create) {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
+  if (!ss) return null;
   let sh = ss.getSheetByName('Ranking');
   if (!sh && create) { sh = ss.insertSheet('Ranking'); sh.getRange(1, 1, 1, 3).setValues([['Rank', 'Game', 'Note']]).setFontWeight('bold'); sh.setFrozenRows(1); }
   return sh;
@@ -241,6 +267,7 @@ function ranking_() {
 function rank_(p) {
   const list = (p.list || []).map(x => typeof x === 'string' ? { game: x, note: '' } : x).filter(x => x && String(x.game).trim());
   const sh = rankingSheet_(true);
+  if (!sh) return { error: 'This connection has no sheet.' };
   const last = sh.getLastRow();
   if (last > 1) sh.getRange(2, 1, last - 1, 3).clearContent();
   if (list.length) sh.getRange(2, 1, list.length, 3).setValues(list.map((x, i) => [i + 1, String(x.game).trim(), x.note || (i < 10 ? 'All-time favourite' : '')]));
@@ -401,30 +428,60 @@ function statePut_(p) {
   return { ok: true };
 }
 
-/* ---------- more PCs: each asks, you allow it in the "Masterlog PCs" tab ---------- */
+/* ---------- your devices: each has its own key, kept here only as a hash ---------- */
 const DEVICES_TAB = 'Masterlog PCs';
+const PAIR_TRIES = 5;          // wrong authenticator codes allowed per 15 minutes, for all devices together
+const KEY_TRIES = 50;          // wrong keys per 10 minutes before every answer slows down
 
+function ss_() { try { return SpreadsheetApp.getActive(); } catch (err) { return null; } }
+function title_() { const ss = ss_(); return ss ? ss.getName() : 'Masterlog'; }
 function newKey_() { return Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); }
 function devicesRead_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('DEVICES') || '{}'); } catch (err) { return {}; } }
 function devicesWrite_(d) { PropertiesService.getScriptProperties().setProperty('DEVICES', JSON.stringify(d)); }
+function hex_(bytes) { return bytes.map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join(''); }
+function hash_(text) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8)); }
+
+/* the same time whether two strings differ in the first letter or the last */
+function same_(a, b) {
+  a = String(a || ''); b = String(b || '');
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+/* scripts before 11 kept keys as they are; from 11 only their hashes */
+function migrateKeys_(props) {
+  const raw = props.getProperty('KEY');
+  if (raw) { props.setProperty('KEY_HASH', hash_(raw)); props.deleteProperty('KEY'); }
+  const devices = devicesRead_();
+  let moved = false;
+  Object.keys(devices).forEach(id => { if (devices[id].key) { devices[id].hash = hash_(devices[id].key); delete devices[id].key; moved = true; } });
+  if (moved) devicesWrite_(devices);
+}
+
+function tries_(name, limit, minutes) {
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get(name) || 0);
+  return { over: n >= limit, add: () => cache.put(name, String(n + 1), minutes * 60) };
+}
 
 function devicesSheet_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
+  if (!ss) return null;
   let sh = ss.getSheetByName(DEVICES_TAB);
   if (!sh) {
     sh = ss.insertSheet(DEVICES_TAB);
-    sh.getRange(3, 1, 1, 5).setValues([['PC', 'Code', 'Asked', 'Allow', 'Status']]).setFontWeight('bold');
+    sh.getRange(3, 1, 1, 5).setValues([['Device', 'Code', 'Asked', 'Allow', 'Status']]).setFontWeight('bold');
     sh.setFrozenRows(3);
     sh.setColumnWidth(1, 220); sh.setColumnWidth(5, 320);
   }
-  let url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (err) {}
-  sh.getRange(1, 1, 1, 2).setValues([['Link for a new PC', url ? url : 'Deploy the script as a web app to see the link here']]);
-  sh.getRange(2, 1).setValue('Paste the link in Masterlog on the new PC, then tick Allow next to the code it shows. Untick to disconnect a PC.');
+  sh.getRange(1, 1, 1, 2).setValues([['Adding a device', 'Masterlog asks for the code from your authenticator app (Settings → Sync)']]);
+  sh.getRange(2, 1).setValue('Without authenticator codes: tick Allow next to the code a new device shows. Untick to disconnect a device.');
   return sh;
 }
 
 function deviceRow_(sh, id) {
+  if (!sh) return 0;
   const last = sh.getLastRow();
   if (last < 4) return 0;
   const notes = sh.getRange(4, 6, last - 3, 1).getValues();
@@ -432,68 +489,205 @@ function deviceRow_(sh, id) {
   return 0;
 }
 
+/* a new device: with authenticator codes on, the right code (or a recovery code) lets it in at once */
+function pairDevice_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('TOTP')) return requestDevice_(p);
+  if (!p.code) return { need_code: true, title: title_() };
+  const limit = tries_('PAIR_TRIES', PAIR_TRIES, 15);
+  if (limit.over) return { error: 'Too many wrong codes. Wait 15 minutes and try again.', code: 'locked' };
+  const used = String(p.code).replace(/[\s-]/g, '').toUpperCase();
+  let ok = /^\d{6}$/.test(used) && totpCheck_(props, used);
+  let recovery = false;
+  if (!ok && /^[A-Z2-7]{10}$/.test(used)) {
+    const codes = JSON.parse(props.getProperty('RECOVERY') || '[]'), h = hash_(used);
+    const at = codes.findIndex(x => same_(x, h));
+    if (at >= 0) { codes.splice(at, 1); props.setProperty('RECOVERY', JSON.stringify(codes)); ok = true; recovery = true; }
+  }
+  if (!ok) { limit.add(); return { error: 'That code isn\'t right. Use the newest code in your authenticator app.', code: 'bad_code' }; }
+  const id = Utilities.getUuid().replace(/-/g, ''), key = newKey_();
+  const devices = devicesRead_();
+  if (Object.keys(devices).length >= 30) return { error: 'You have 30 devices connected. Disconnect one in Settings → Sync first.' };
+  devices[id] = { hash: hash_(key), name: String(p.name || 'Device').slice(0, 60), pub: String(p.pub || '').slice(0, 100),
+                  kind: String(p.kind || 'pc').slice(0, 10), t: Date.now(), last: Date.now() };
+  devicesWrite_(devices);
+  const left = JSON.parse(props.getProperty('RECOVERY') || '[]').length;
+  return { key: key, device: id, title: title_(), recovery_left: recovery ? left : undefined };
+}
+
+/* without authenticator codes (scripts set up before 2.1): you tick Allow in the sheet */
 function requestDevice_(p) {
+  const sh = devicesSheet_();
+  if (!sh) return { error: 'Turn on authenticator codes on your first device (Settings → Sync), then add this one with a code.', code: 'need_totp' };
   const props = PropertiesService.getScriptProperties();
   const pending = JSON.parse(props.getProperty('PENDING') || '{}');
   const now = Date.now();
-  Object.keys(pending).forEach(k => { if (now - pending[k].t > 86400000) delete pending[k]; });
-  if (Object.keys(pending).length >= 5) return { error: 'Too many PCs are waiting to be allowed. Allow or delete them in the Masterlog PCs tab first.' };
+  Object.keys(pending).forEach(k => { if (now - pending[k].t > 3600000) delete pending[k]; });   // a request lasts an hour
+  if (Object.keys(pending).length >= 5) return { error: 'Too many devices are waiting to be allowed. Allow or delete them in the Masterlog PCs tab first.' };
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i++) code += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
   code = code.slice(0, 3) + '-' + code.slice(3);
   const id = Utilities.getUuid().replace(/-/g, '');
-  const name = String(p.name || 'New PC').slice(0, 60);
-  pending[id] = { name: name, code: code, pub: String(p.pub || '').slice(0, 100), t: now };
+  const name = String(p.name || 'New device').slice(0, 60);
+  pending[id] = { name: name, code: code, pub: String(p.pub || '').slice(0, 100), kind: String(p.kind || 'pc').slice(0, 10), t: now };
   props.setProperty('PENDING', JSON.stringify(pending));
-  const sh = devicesSheet_();
   const row = Math.max(sh.getLastRow() + 1, 4);
-  sh.getRange(row, 1, 1, 6).setValues([[name, code, new Date(), false, 'Waiting: tick Allow if this is your PC', id]]);
+  sh.getRange(row, 1, 1, 6).setValues([[name, code, new Date(), false, 'Waiting: tick Allow if this is your device', id]]);
   sh.getRange(row, 4).insertCheckboxes();
   sh.hideColumns(6);
-  return { pending: id, code: code, title: SpreadsheetApp.getActive().getName(), tab: DEVICES_TAB };
+  return { pending: id, code: code, title: title_(), tab: DEVICES_TAB };
 }
 
 function pollDevice_(p) {
   const props = PropertiesService.getScriptProperties();
   const pending = JSON.parse(props.getProperty('PENDING') || '{}');
   const req = pending[p.id];
-  if (!req) return { error: 'That request is gone. Start again from Masterlog on the new PC.', code: 'gone' };
+  if (!req || Date.now() - req.t > 3600000) return { error: 'That request is gone. Start again from Masterlog on the new device.', code: 'gone' };
   const sh = devicesSheet_();
   const row = deviceRow_(sh, p.id);
   if (!row) { delete pending[p.id]; props.setProperty('PENDING', JSON.stringify(pending)); return { error: 'The request was removed from the sheet.', code: 'denied' }; }
   if (sh.getRange(row, 4).getValue() !== true) return { waiting: true, code: req.code };
   const devices = devicesRead_();
   const key = newKey_();
-  devices[p.id] = { key: key, name: req.name, pub: req.pub, t: Date.now() };
+  devices[p.id] = { hash: hash_(key), name: req.name, pub: req.pub, kind: req.kind || 'pc', t: Date.now(), last: Date.now() };
   devicesWrite_(devices);
   delete pending[p.id];
   props.setProperty('PENDING', JSON.stringify(pending));
   sh.getRange(row, 5).setValue('Allowed ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'd MMM yyyy'));
-  return { key: key, device: p.id, title: SpreadsheetApp.getActive().getName() };
+  return { key: key, device: p.id, title: title_() };
 }
 
-/* which PC is asking: the first one (KEY) or one you allowed. Unticking Allow disconnects a PC at its next sync. */
-function whoIs_(given, mainKey, check) {
-  if (!given) return null;
-  if (mainKey && given === mainKey) return 'main';
+/* which device is asking: the first one or one you added. A disconnected device is refused at once. */
+function whoIs_(given, check) {
+  if (!given || String(given).length < 20 || String(given).length > 200) return failed_();
+  const props = PropertiesService.getScriptProperties();
+  const h = hash_(given);
   const devices = devicesRead_();
-  const id = Object.keys(devices).find(k => devices[k].key === given);
-  if (!id) return null;
-  if (check) {
-    const sh = SpreadsheetApp.getActive().getSheetByName(DEVICES_TAB);
-    const row = sh ? deviceRow_(sh, id) : 0;
-    if (!row || sh.getRange(row, 4).getValue() !== true) {
-      delete devices[id]; devicesWrite_(devices);
-      PropertiesService.getScriptProperties().deleteProperty('WRAP_' + id);
-      if (row) sh.getRange(row, 5).setValue('Disconnected');
-      return null;
-    }
+  let who = same_(h, props.getProperty('KEY_HASH')) ? 'main' : null;
+  Object.keys(devices).forEach(k => { if (same_(devices[k].hash, h)) who = who || k; });   // every key is compared, found or not
+  if (!who) return failed_();
+  if (who === 'main') return who;
+  const sh = ss_() && ss_().getSheetByName(DEVICES_TAB);
+  const row = sh ? deviceRow_(sh, who) : 0;
+  if (check && row && sh.getRange(row, 4).getValue() !== true) {      // unticked in the sheet
+    delete devices[who]; devicesWrite_(devices);
+    props.deleteProperty('WRAP_' + who);
+    sh.getRange(row, 5).setValue('Disconnected');
+    return failed_();
   }
-  return id;
+  if (Date.now() - (devices[who].last || 0) > 3600000) { devices[who].last = Date.now(); devicesWrite_(devices); }
+  return who;
 }
 
-/* account keys travel sealed: an allowed PC posts the sealing key wrapped for a new PC's public key */
+function failed_() {
+  const limit = tries_('KEY_TRIES', KEY_TRIES, 10);
+  limit.add();
+  if (limit.over) Utilities.sleep(2000);      // someone is guessing: every wrong try now costs them time
+  return null;
+}
+
+function devicesList_(p) {
+  const devices = devicesRead_();
+  const list = Object.keys(devices).map(id => ({ id: id, name: devices[id].name, kind: devices[id].kind || 'pc', added: devices[id].t || 0, last: devices[id].last || 0 }));
+  const props = PropertiesService.getScriptProperties();
+  return { devices: list, me: p.device, totp: !!props.getProperty('TOTP'), recovery_left: JSON.parse(props.getProperty('RECOVERY') || '[]').length };
+}
+
+/* disconnecting a device needs a code when codes are on, so a stolen device can't throw the others out */
+function revokeDevice_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TOTP') && !codeOk_(props, p.code)) return { error: 'That code isn\'t right.', code: 'bad_code' };
+  const devices = devicesRead_();
+  if (!devices[p.id]) return { error: 'That device isn\'t connected.' };
+  delete devices[p.id];
+  devicesWrite_(devices);
+  props.deleteProperty('WRAP_' + p.id);
+  const sh = ss_() && ss_().getSheetByName(DEVICES_TAB), row = deviceRow_(sh, p.id);
+  if (row) { sh.getRange(row, 4).setValue(false); sh.getRange(row, 5).setValue('Disconnected'); }
+  return { ok: true };
+}
+
+/* lock everyone out: every key stops working, and the device asking becomes the only one (with a new key) */
+function lockdown_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TOTP') && !codeOk_(props, p.code)) return { error: 'That code isn\'t right.', code: 'bad_code' };
+  Object.keys(props.getProperties()).forEach(k => { if (k.indexOf('WRAP_') === 0 || k.indexOf('STATE_') === 0) props.deleteProperty(k); });
+  ['DEVICES', 'PENDING', 'KEY'].forEach(k => props.deleteProperty(k));
+  const fresh = newKey_();
+  props.setProperty('KEY_HASH', hash_(fresh));
+  return { ok: true, key: fresh, device: 'main' };
+}
+
+/* ---------- authenticator codes (TOTP, RFC 6238: 30 seconds, 6 digits, SHA-1, like Google Authenticator) ---------- */
+function base32_(text) {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', out = [];
+  let bits = 0, value = 0;
+  String(text).replace(/=+$/, '').toUpperCase().split('').forEach(ch => {
+    const i = abc.indexOf(ch);
+    if (i < 0) throw new Error('Not a valid secret.');
+    value = (value << 5) | i; bits += 5;
+    if (bits >= 8) { out.push(((value >>> (bits - 8)) & 255) - (((value >>> (bits - 8)) & 255) > 127 ? 256 : 0)); bits -= 8; }
+  });
+  return out;
+}
+
+function totpAt_(secret, step) {
+  const msg = [0, 0, 0, 0, 0, 0, 0, 0];
+  let n = step;
+  for (let i = 7; i >= 0; i--) { const b = n % 256; msg[i] = b > 127 ? b - 256 : b; n = Math.floor(n / 256); }
+  const mac = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_1, msg, base32_(secret)).map(b => (b + 256) % 256);
+  const o = mac[19] & 15;
+  const num = ((mac[o] & 127) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];
+  return ('000000' + (num % 1000000)).slice(-6);
+}
+
+/* the code for now, or the one just before or after (clocks drift); a code works once */
+function totpCheck_(props, code, secret) {
+  secret = secret || props.getProperty('TOTP');
+  if (!secret || !/^\d{6}$/.test(String(code))) return false;
+  const now = Math.floor(Date.now() / 30000), last = Number(props.getProperty('TOTP_LAST') || 0);
+  for (let d = -1; d <= 1; d++) {
+    if (now + d > last && same_(totpAt_(secret, now + d), code)) { props.setProperty('TOTP_LAST', String(now + d)); return true; }
+  }
+  return false;
+}
+
+function codeOk_(props, code) {
+  const limit = tries_('PAIR_TRIES', PAIR_TRIES, 15);
+  if (limit.over) return false;
+  if (totpCheck_(props, String(code || '').replace(/\s/g, ''))) return true;
+  limit.add();
+  return false;
+}
+
+/* turning codes on (or moving them to a new phone): the app sends a new secret, then a code from it proves the
+   authenticator has it; changing codes that are already on also needs a code from the old ones */
+function totpSetup_(p) {
+  const props = PropertiesService.getScriptProperties();
+  if (!/^[A-Z2-7]{32}$/.test(String(p.secret || ''))) return { error: 'Not a valid secret.' };
+  if (props.getProperty('TOTP') && !codeOk_(props, p.code)) return { error: 'Enter a code from your current authenticator first.', code: 'bad_code' };
+  CacheService.getScriptCache().put('TOTP_NEW_' + p.device, String(p.secret), 900);
+  return { ok: true };
+}
+
+function totpConfirm_(p) {
+  const props = PropertiesService.getScriptProperties();
+  const secret = CacheService.getScriptCache().get('TOTP_NEW_' + p.device);
+  if (!secret) return { error: 'That took too long. Start again.' };
+  const limit = tries_('PAIR_TRIES', PAIR_TRIES, 15);
+  if (limit.over) return { error: 'Too many wrong codes. Wait 15 minutes and try again.', code: 'locked' };
+  props.deleteProperty('TOTP_LAST');
+  if (!totpCheck_(props, String(p.code || '').replace(/\s/g, ''), secret)) { limit.add(); return { error: 'That code isn\'t right. Check your phone\'s clock is set automatically.', code: 'bad_code' }; }
+  const hashes = (p.recovery || []).filter(h => /^[0-9a-f]{64}$/.test(String(h))).slice(0, 8);
+  if (hashes.length !== 8) return { error: 'Recovery codes are missing.' };
+  props.setProperty('TOTP', secret);
+  props.setProperty('RECOVERY', JSON.stringify(hashes));
+  CacheService.getScriptCache().remove('TOTP_NEW_' + p.device);
+  return { ok: true };
+}
+
+/* account keys travel sealed: a device posts the sealing key wrapped for a new device's public key */
 function stateGet_(device) {
   const props = PropertiesService.getScriptProperties();
   const devices = devicesRead_();
@@ -504,9 +698,51 @@ function stateGet_(device) {
 
 function wrapFor_(p) {
   const devices = devicesRead_();
-  if (!devices[p.id] || !p.blob) return { error: 'Unknown PC.' };
+  if (!devices[p.id] || !p.blob) return { error: 'Unknown device.' };
   PropertiesService.getScriptProperties().setProperty('WRAP_' + p.id, String(p.blob).slice(0, 2000));
   return { ok: true };
+}
+
+/* ---------- Export to sheet: your library written into the Games, Playthroughs and Books tabs ---------- */
+/* rows are matched by name; only cells that differ are written, cells the sheet fills in itself are left alone,
+   missing rows are added at the end, and nothing is deleted. */
+function sheetWrite_(p) {
+  const sh = sheetFor_(p.tab);
+  const h = headerRow_(sh);
+  const cols = sh.getLastColumn();
+  const headers = sh.getRange(h, 1, 1, cols).getDisplayValues()[0];
+  const want = (p.headers || []).map(String);
+  const last = sh.getLastRow();
+  const n = Math.max(0, last - h);
+  const shown = n ? sh.getRange(h + 1, 1, n, cols).getDisplayValues() : [];
+  const forms = n ? sh.getRange(h + 1, 1, n, cols).getFormulas() : [];
+  const where = {};
+  shown.forEach((r, i) => { const k = String(r[0]).trim().toLowerCase(); if (k && !(k in where)) where[k] = i; });
+  let changed = 0, added = 0;
+  const used = {};
+  (p.rows || []).slice(0, 20000).forEach(values => {
+    const name = String(values[0] || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    let i = p.tab === 'plays' ? undefined : where[key];
+    if (p.tab === 'plays') {       // replays share a name: the first one not matched yet
+      for (let r = 0; r < shown.length; r++) if (!used[r] && String(shown[r][0]).trim().toLowerCase() === key) { i = r; break; }
+    }
+    if (i !== undefined) used[i] = true;
+    const row = i === undefined ? null : h + 1 + i;
+    const changes = {};
+    want.forEach((header, c) => {
+      const at = headers.indexOf(header);
+      if (at < 0) return;
+      const v = values[c] === undefined || values[c] === null ? '' : String(values[c]);
+      if (row && (forms[i][at] || String(shown[i][at]) === v)) return;
+      if (!row && v === '') return;
+      changes[header] = v === 'TRUE' ? true : v === 'FALSE' ? false : v;
+    });
+    if (row) { if (Object.keys(changes).length) { write_(sh, row, h, changes, [], want); changed++; } }
+    else { add_({ tab: p.tab, values: changes, grow: want }); added++; }
+  });
+  return { ok: true, changed: changed, added: added };
 }
 
 /* your own covers and ambience track, in a private folder in your Drive */
