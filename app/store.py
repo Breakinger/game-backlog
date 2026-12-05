@@ -363,7 +363,7 @@ class Store:
     def snapshot(self):
         with self.lock:
             rows = [{"u": uid, "tab": r["tab"], "f": r["f"], "ft": r["ft"], "del": r.get("del", 0)} for uid, r in self.rows.items()]
-            meta = {k: v for k, v in self.meta.items() if isinstance(v, dict) and "t" in v}
+            meta = {k: v for k, v in self.meta.items() if k in ("ranking", "options", "title") and isinstance(v, dict) and "t" in v}
             return {"rows": rows, "meta": meta}
 
     def merge(self, snap):
@@ -413,6 +413,48 @@ class Store:
             self._changed(local=False)
         return changed
 
+    def restore_snapshot(self, snap):
+        """Back to a snapshot, as a new edit (so it wins on every device): its rows come back as they were,
+        rows added since are removed."""
+        with self.lock:
+            t = _now()
+            keep = {}
+            for item in valid_rows(snap.get("rows")):
+                if item["del"] and max((x[0] for x in item["ft"].values()), default=0) <= item["del"]:
+                    continue
+                keep[item["u"]] = item
+            self.db.execute("BEGIN")
+            try:
+                for uid, r in list(self.rows.items()):
+                    if uid not in keep and self.alive(r):
+                        r["del"] = t
+                        self._save_row(uid)
+                for uid, item in keep.items():
+                    r = self.rows.get(uid)
+                    if r is None:
+                        r = self.rows[uid] = {"tab": item["tab"], "f": {}, "ft": {}, "del": 0, "row": None}
+                    for k in set(r["f"]) | set(item["f"]):
+                        r["f"][k] = item["f"].get(k, "")
+                        r["ft"][k] = [t, self.device]
+                    r["del"] = 0
+                    self._save_row(uid)
+                for k, m in (snap.get("meta") or {}).items():
+                    if k in ("ranking", "options") and isinstance(m, dict) and valid_meta(k, m.get("v")):
+                        self.set_meta(k, m["v"])
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+            self._changed()
+            return len(keep)
+
+    def table(self, tab):
+        """A tab as the sheet lays it out (Export to sheet): headers and each row's values, formulas left out."""
+        with self.lock:
+            headers = [h for h in HEADERS[tab] if sheet.norm_header(h) not in COMPUTED[tab]]
+            keys = [sheet.norm_header(h) for h in headers]
+            return headers, [[r["f"].get(k, "") for k in keys] for r in self._live(tab)]
+
 
 # ---------- checking what another device sent before it touches your data ----------
 _FIELD = re.compile(r"^[a-z0-9%_ ]{1,40}$")
@@ -459,7 +501,7 @@ def valid_meta(k, v):
 
 def raw_from_script(client):
     """The sheet as the connection script returns it, for the import (headers, rows and dropdown lists)."""
-    out = client._call({"action": "read", "key": client.key}, timeout=120)
+    out = client._call(body={"action": "read", "key": client.key}, timeout=120)
     raw, options = {}, {}
     for tab in TABS:
         t = out.get(tab)

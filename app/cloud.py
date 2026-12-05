@@ -19,10 +19,13 @@ import os
 import threading
 import time
 
+import snapshots
+
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 LABEL = b"masterlog library v1"
 PREFIX = "sync:"
+SNAPS = PREFIX + "~snaps"
 DEBOUNCE = 3.0
 POLL = 120
 BACKOFF = (10, 30, 60, 120, 300)
@@ -116,6 +119,8 @@ class Cloud:
                 return False
             if self.pending or not (got.get("state") or {}).get(PREFIX + self.device):
                 self._push(client, key)
+            if not push_only:
+                self._daily(client, key, (got.get("state") or {}).get(SNAPS))
             self.state, self.error, self.fails = "ok", "", 0
             self.last_ok, self.last_took = time.time(), round(time.time() - t0, 1)
             return True
@@ -140,6 +145,8 @@ class Cloud:
             if not name.startswith(PREFIX) or not isinstance(sec, dict):
                 continue
             dev = name[len(PREFIX):]
+            if dev.startswith("~"):
+                continue
             info = sec.get("data") if isinstance(sec.get("data"), dict) else {}
             self.devices[dev] = {"name": str(info.get("name", ""))[:60], "t": sec.get("t", 0), "kind": str(info.get("kind", ""))[:10]}
             if dev == self.device or sec.get("t", 0) <= self.seen.get(dev, 0):
@@ -169,6 +176,24 @@ class Cloud:
         if self.store.meta.get("cloud_pending") == stamp:      # nothing new came in while it was uploading
             self.store.meta.pop("cloud_pending", None)
             self.store.db.execute("DELETE FROM meta WHERE k='cloud_pending'")
+
+    def _daily(self, client, key, remote):
+        """Once a day: a snapshot on this device and one in your Drive (the last 30 of each)."""
+        try:
+            self.api._daily_snapshot()
+        except Exception:
+            pass
+        known = dict(self.store.meta.get("drive_snaps") or {})
+        theirs = (remote or {}).get("data") if isinstance(remote, dict) else None
+        if isinstance(theirs, dict):
+            known.update({k: v for k, v in theirs.items() if isinstance(k, str) and isinstance(v, str) and k.startswith("ml-snap-")})
+        today = time.strftime("%Y-%m-%d")
+        if today not in known.values():
+            slot = snapshots.drive_slot()
+            client.file_put(slot, base64.b64encode(seal(key, self.store.snapshot())).decode(), "application/octet-stream")
+            known[slot] = today
+            client.state_put({SNAPS: {"t": int(time.time() * 1000), "data": known}})
+        self.store.set_meta("drive_snaps", known, local=True)
 
     # ---------- the background loop ----------
     def start(self):

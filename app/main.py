@@ -35,6 +35,7 @@ import backup
 import friends
 import launch
 import chrome
+import snapshots
 import cloud
 import store as storemod
 import deals
@@ -51,6 +52,7 @@ import xbox
 from version import VERSION
 
 APP_NAME = "Masterlog"
+WEB_APP = "https://breakinger.github.io/game-backlog/"   # the phone version (web/), served by GitHub Pages
 OLD_NAME = "GameBacklog"
 
 
@@ -498,6 +500,8 @@ class Api:
                     if out.get("key"):
                         self._settings["sheet_key"] = c.key
                         result["paired"] = out.get("title") or True
+                    elif out.get("need_code"):
+                        result["need_code"] = out.get("title") or True
                     elif out.get("pending"):
                         # another PC already uses this sheet: wait until you allow this one in the sheet
                         self._settings["pair_pending"] = {"id": out["pending"], "code": out.get("code"), "title": out.get("title"), "tab": out.get("tab")}
@@ -1154,6 +1158,7 @@ class Api:
         while True:
             try:
                 self._backup_if_due()
+                self._daily_snapshot()
             except Exception:
                 pass
             try:
@@ -2305,6 +2310,184 @@ class Api:
             return True
         return self.quit_app()
 
+
+    # ----- 2.1: your devices, authenticator codes, the phone, snapshots and exports -----
+    def _need_script(self, version=11):
+        client = self._script()
+        if not client:
+            raise ValueError("Connect your sync first (paste your connection link above).")
+        info = self._script_info(client) or {}
+        if (info.get("v") or 0) < version:
+            raise ValueError("This needs the new connection script (version 11). Update it once with the steps below.")
+        return client
+
+    def _call(self, body, client=None):
+        client = client or self._need_script()
+        return client._call(body={**body, "key": client.key})
+
+    def security(self):
+        """Settings → Sync: your devices, whether codes are on, how many recovery codes are left."""
+        client = self._script()
+        if not client:
+            return {"connected": False, "cloud": self._cloud.status()}
+        info = self._script_info(client) or {}
+        out = {"connected": True, "script": info.get("v"), "sheet": info.get("sheet", True), "cloud": self._cloud.status(), "phone": WEB_APP}
+        if (info.get("v") or 0) >= 11:
+            try:
+                out.update(self._call({"action": "devices"}, client))
+            except Exception as e:
+                out["error"] = str(e)
+        return out
+
+    def totp_begin(self, code=""):
+        """Turning authenticator codes on: a new secret for your authenticator app (shown once, as a QR code)."""
+        try:
+            secret = base64.b32encode(os.urandom(20)).decode()
+            out = self._call({"action": "totp_setup", "secret": secret, "code": code or ""})
+            if out.get("error"):
+                return out
+            uri = f"otpauth://totp/Masterlog?secret={secret}&issuer=Masterlog&digits=6&period=30"
+            return {"ok": True, "secret": " ".join(secret[i:i + 4] for i in range(0, 32, 4)), "qr": _qr(uri)}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def totp_finish(self, code):
+        """The first code from the app proves it's set up. Hands back 8 recovery codes, shown this once."""
+        try:
+            codes = ["".join(secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(10)) for _ in range(8)]
+            out = self._call({"action": "totp_confirm", "code": (code or "").strip(), "recovery": [hashlib.sha256(c.encode()).hexdigest() for c in codes]})
+            if out.get("error"):
+                return out
+            return {"ok": True, "codes": [c[:5] + "-" + c[5:] for c in codes]}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def save_recovery(self, codes):
+        """Save as .txt: into your Downloads folder (never the sheet, never Drive)."""
+        try:
+            folder = os.path.join(os.path.expanduser("~"), "Downloads")
+            if not os.path.isdir(folder):
+                folder = os.path.expanduser("~")
+            path = os.path.join(folder, "Masterlog recovery codes.txt")
+            text = ("Masterlog recovery codes\n\nEach code adds one device once, if your phone with the authenticator app is lost.\n"
+                    "Keep this file somewhere safe and offline (a USB stick, a password manager, or printed). Not in your sheet or Drive.\n\n"
+                    + "\n".join(str(c)[:12] for c in (codes or [])[:8]) + "\n")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def pair_code(self, code):
+        """This device asks to join with a code from your authenticator app (or a recovery code)."""
+        link = (self._settings.get("sheet_url") or "").strip()
+        try:
+            c = sheet.ScriptClient(link)
+            if not self._vault.get("device"):
+                self._vault.set("device", pair.new_device())
+            out = c._call(body={"action": "pair", "name": socket.gethostname()[:60], "pub": self._vault.get("device")["pub"],
+                                "kind": "deck" if sys.platform.startswith("linux") else "pc", "code": (code or "").strip()})
+        except Exception as e:
+            return {"error": str(e), "code": getattr(e, "code", None)}
+        if not out.get("key"):
+            return {"error": out.get("error") or "That didn't work."}
+        self._settings["sheet_key"] = out["key"]
+        self._settings["joined"] = True
+        self._settings.pop("pair_pending", None)
+        self._settings.pop("script_info", None)
+        self._client = None
+        self._write_settings()
+        self._cloud.soon(0.5)
+        return {"ok": True, "title": out.get("title"), "recovery_left": out.get("recovery_left")}
+
+    def device_revoke(self, device_id, code=""):
+        try:
+            return self._call({"action": "device_revoke", "id": device_id, "code": (code or "").strip()})
+        except Exception as e:
+            return {"error": str(e)}
+
+    def lockdown(self, code=""):
+        """Lock everyone out: every other device's key stops working, and the encryption key changes, so files
+        they already have can't open anything sent from now on. This device stays connected with a new key."""
+        try:
+            out = self._call({"action": "lockdown", "code": (code or "").strip()})
+            if out.get("error"):
+                return out
+            self._settings["sheet_key"] = out["key"]
+            self._settings["joined"] = False
+            self._settings.pop("state_meta", None)
+            self._client = None
+            self._vault.set("sync", {"key": base64.b64encode(os.urandom(32)).decode()})
+            self._store.set_meta("cloud_seen", {}, local=True)
+            self._cloud.seen = {}
+            self._write_settings()
+            self._cloud.touch()
+            return {"ok": True}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def phone_link(self):
+        """Add a phone: a QR code for the phone version. It carries only your connection link, which opens
+        nothing without a code from your authenticator app; the part after # never leaves the phone."""
+        try:
+            client = self._need_script()
+            info = self._script_info(client) or {}
+            if not info.get("totp"):
+                return {"error": "Turn on authenticator codes first: the phone joins with one."}
+            url = WEB_APP + "#c=" + base64.urlsafe_b64encode(client.url.encode()).decode().rstrip("=")
+            return {"ok": True, "url": url, "qr": _qr(url)}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _daily_snapshot(self):
+        if self._store.ready and snapshots.due(self._dir):
+            snapshots.save(self._dir, self._store.snapshot())
+
+    def snapshot_list(self):
+        return {"device": snapshots.listing(self._dir)[:40], "drive": (self._store.meta.get("drive_snaps") or {})}
+
+    def snapshot_restore(self, name, where="device"):
+        try:
+            if where == "drive":
+                client = self._script()
+                if not client or not re.fullmatch(r"ml-snap-\d\d\.bin", name or ""):
+                    raise ValueError("No such snapshot.")
+                data = (client.file_get(name) or {}).get("data")
+                snap = cloud.unseal(self._cloud.key(), base64.b64decode(data))
+            else:
+                snap = snapshots.load(self._dir, name)
+            snapshots.save(self._dir, self._store.snapshot(), "before-restore")
+            n = self._store.restore_snapshot(snap)
+            return {"ok": True, "rows": n}
+        except Exception as e:
+            return {"error": str(e) or "Couldn't restore that snapshot."}
+
+    def export_csv(self):
+        """Export: a zip with every tab as a CSV file (opens in Excel or Google Sheets), in the backups folder."""
+        try:
+            b = backup.make(self._dir, self.sync(), {k: self._settings.get(k) for k in SHARED_PREFS})
+            self.open_backups()
+            return {"ok": True, "file": b["file"]}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def export_sheet(self):
+        """Export to sheet: your library written into your sheet's tabs (changed cells only; nothing deleted)."""
+        try:
+            client = self._need_script()
+            if not (self._script_info(client) or {}).get("sheet", True):
+                raise ValueError("Your connection has no sheet. Use Save as CSV instead.")
+            done = {}
+            for tab in storemod.TABS:
+                headers, rows = self._store.table(tab)
+                out = self._call({"action": "sheet_write", "tab": tab, "headers": headers, "rows": rows}, client)
+                if out.get("error"):
+                    raise ValueError(out["error"])
+                done[tab] = {"changed": out.get("changed", 0), "added": out.get("added", 0)}
+            return {"ok": True, "tabs": done}
+        except Exception as e:
+            return {"error": str(e)}
+
     # ----- the tray (tray.py): closing hides Masterlog there when you've chosen so -----
     def _wants_tray(self):
         import tray
@@ -2838,6 +3021,13 @@ def _touching(fn):
 
 for _n in TOUCHES:
     setattr(Api, _n, _touching(getattr(Api, _n)))
+
+
+def _qr(text):
+    """A QR code as an SVG data link (segno: small, pure Python)."""
+    import segno
+    svg = segno.make(text, error="m").svg_inline(scale=5, dark="#0b1020", light="#ffffff", border=2)
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
 def _safe(fn, *a):
