@@ -70,9 +70,13 @@ def test_update_moves_an_old_copy_that_is_still_open(tmp_path, monkeypatch):
         def read(self, n): return self.d.pop(0)
         def __enter__(self): return self
         def __exit__(self, *a): pass
-    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **k: R())
+    class Sigs(R):
+        def __init__(self): self.d = [b'{"version": "1.0.54.2"}']
+        def read(self, n=-1): return self.d.pop(0)
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda req, **k: Sigs() if "signatures" in getattr(req, "full_url", req) else R())
+    monkeypatch.setattr(updater, "verify", lambda *a, **k: True)     # signing has its own tests (test_signed_updates.py)
     u = updater.Updater()
-    u.latest = {"version": "1.0.54.2", "url": "https://x/Masterlog.exe", "size": 6}
+    u.latest = {"version": "1.0.54.2", "url": "https://x/Masterlog.exe", "size": 6, "sigs": "https://x/signatures.json"}
     assert u.apply() is None, u.progress
     assert exe.read_bytes() == b"MZ new"
     assert (tmp_path / "Masterlog.old.exe").read_bytes() == b"MZ old"

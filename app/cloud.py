@@ -169,10 +169,13 @@ class Cloud:
     def _push(self, client, key):
         stamp = self.store.meta.get("cloud_pending")
         snap = self.store.snapshot()
-        snap.update(v=1, dev=self.device, name=self.name, t=int(time.time() * 1000))
+        # always later than this device's last upload, so others never skip it as already seen (two uploads in one millisecond)
+        t = max(int(time.time() * 1000), int(self.store.meta.get("cloud_t") or 0) + 1)
+        snap.update(v=1, dev=self.device, name=self.name, t=t)
         name = file_name(self.device)
         client.file_put(name, base64.b64encode(seal(key, snap)).decode(), "application/octet-stream")
-        client.state_put({PREFIX + self.device: {"t": int(time.time() * 1000), "data": {"n": name, "name": self.name, "kind": "pc"}}})
+        client.state_put({PREFIX + self.device: {"t": t, "data": {"n": name, "name": self.name, "kind": "pc"}}})
+        self.store.set_meta("cloud_t", t, local=True)
         if self.store.meta.get("cloud_pending") == stamp:      # nothing new came in while it was uploading
             self.store.meta.pop("cloud_pending", None)
             self.store.db.execute("DELETE FROM meta WHERE k='cloud_pending'")

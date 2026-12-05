@@ -50,8 +50,13 @@ MAX_TEXT = 20000           # one cell; the sheet's own limit is 50,000
 MAX_ROWS = 50000
 
 
+_last = [0]
+
+
 def _now():
-    return int(time.time() * 1000)
+    """Milliseconds, never the same twice in one run, so an edit right after a delete (Undo) always counts as later."""
+    _last[0] = max(int(time.time() * 1000), _last[0] + 1)
+    return _last[0]
 
 
 def today():
