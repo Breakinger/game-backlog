@@ -350,12 +350,11 @@ class Store:
                         self.rows[uid] = {"tab": tab, "f": f, "ft": {k: [0, "sheet"] for k in f}, "del": 0, "row": None}
                         self._save_row(uid)
                         n += 1
-                if ranking is not None and not self.shared("ranking"):
-                    self.set_meta("ranking", ranking)
-                if title:
-                    self.set_meta("title", title)
-                if options:
-                    self.set_meta("options", options)
+                # the sheet's copies count as oldest of all, so any edit made on a 2.1 device wins over them
+                for k, v in (("ranking", ranking), ("title", title), ("options", options)):
+                    if v and self.shared(k) is None:
+                        self.meta[k] = {"v": v, "t": 0, "d": "sheet"}
+                        self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", (k, json.dumps(self.meta[k], ensure_ascii=False)))
                 self.set_meta("imported", {"t": t, "rows": n}, local=True)
                 self.db.execute("COMMIT")
             except Exception:
@@ -367,7 +366,7 @@ class Store:
     # ---------- keeping devices in step (cloud.py) ----------
     def snapshot(self):
         with self.lock:
-            rows = [{"u": uid, "tab": r["tab"], "f": r["f"], "ft": r["ft"], "del": r.get("del", 0)} for uid, r in self.rows.items()]
+            rows = [{"u": uid, "tab": r["tab"], "f": dict(r["f"]), "ft": dict(r["ft"]), "del": r.get("del", 0)} for uid, r in self.rows.items()]
             meta = {k: v for k, v in self.meta.items() if k in ("ranking", "options", "title") and isinstance(v, dict) and "t" in v}
             return {"rows": rows, "meta": meta}
 

@@ -42,7 +42,9 @@ class FakeScript:
 
     def file_get(self, name):
         self._net()
-        return {"data": self.files[name]} if name in self.files else {"error": "No such file."}
+        if name not in self.files:
+            raise RuntimeError("No such file.")         # the real client turns an {error} answer into this
+        return {"data": self.files[name]}
 
 
 class FakeVault(dict):
@@ -195,3 +197,39 @@ def test_snapshots_restore_everywhere(pair_of):
     pc.store.restore_snapshot(snap)
     pc.cloud.run(); laptop.cloud.run()
     assert "Mistake" not in laptop.games() and laptop.games()["Alien: Isolation"]["status"] == "Library"
+
+
+def test_review_pass_fixes(pair_of, tmp_path):
+    script, pc, laptop = pair_of
+    # nothing goes up before the library is filled (first start), not even an empty copy or snapshot
+    assert pc.cloud.run() and not script.files
+    pc.store.import_sheet(RAW, ["Alan Wake"], "Backlog", {"games": {"Platform": ["Steam"]}})
+    # the sheet's ranking counts as oldest: a ranking changed on a 2.1 device wins over a later sheet import
+    pc.cloud.run(); laptop.cloud.run()
+    laptop.store.rank(["Alien: Isolation"])
+    laptop.cloud.run()
+    deck = Device(tmp_path, "deck", script, base64.b64decode(pc._vault["sync"]["key"]))
+    deck.store.import_sheet(RAW, ["Alan Wake"], "Backlog")
+    deck.cloud.run(); pc.cloud.run()
+    assert pc.store.shared("ranking") == deck.store.shared("ranking") == ["Alien: Isolation"]
+    # an edit made while an upload is under way still goes up
+    real = script.file_put
+    def slow(name, data, mime):
+        real(name, data, mime)
+        if name.startswith("ml-sync-pc"):
+            script.file_put = real
+            g = pc.games()["Alan Wake"]
+            pc.store.update("games", g["row"], g["name"], {"priority": "High"})
+    pc.store.update("games", 1, "Alan Wake", {"priority": "Low"})
+    script.file_put = slow
+    pc.cloud.run()
+    assert pc.cloud.pending
+    pc.cloud.run(); laptop.cloud.run()
+    assert laptop.games()["Alan Wake"]["priority"] == "High"
+    # a device whose sync file is gone doesn't stop everyone else's rounds
+    script.state["sync:lost-phone"] = {"t": 9e12, "data": {"n": "ml-sync-lost-phone.bin", "name": "Phone"}}
+    assert laptop.cloud.run() and laptop.cloud.state == "ok"
+    # with no sync set up, closing never waits or warns
+    pc.store.update("games", 1, "Alan Wake", {"priority": "Low"})
+    pc.script = None
+    assert pc.cloud.flush(1)

@@ -66,7 +66,9 @@ class Cloud:
         self.fails = 0
         self.seen = dict(store.meta.get("cloud_seen") or {})       # other device -> time of its file we merged
         self.devices = {}                                          # what the script says each device last sent
+        self.others = []                                           # other devices that already sync their library
         self.stopped = False
+        self.edits = 0                                             # changes made since this run started
         self.wake = threading.Event()
         store.on_change = self.touch
 
@@ -77,6 +79,7 @@ class Cloud:
 
     def touch(self):
         """A change on this device: it's already saved here; send it up in a few seconds."""
+        self.edits += 1           # an upload already under way doesn't carry this one
         if not self.store.meta.get("cloud_pending"):
             self.store.set_meta("cloud_pending", int(time.time()), local=True)
         self.soon(DEBOUNCE)
@@ -104,7 +107,7 @@ class Cloud:
                 return False
             self.state = "busy"
             got = client.state_get() or {}
-            key = self.key()
+            self.others = [k[len(PREFIX):] for k in (got.get("state") or {}) if k.startswith(PREFIX) and k[len(PREFIX):] not in (self.device,) and not k[len(PREFIX):].startswith("~")]
             try:
                 if self.api._state_sync(client, got):      # settings, covers, banners, logos, sealed keys
                     self.api._state_changed = True
@@ -117,6 +120,9 @@ class Cloud:
                 self.state = "nokey"      # a device you allowed waits for one of your others to send the key
                 self.error = "Waiting for one of your other devices to send the encryption key. Open Masterlog there."
                 return False
+            if not self.store.ready:      # first start: nothing to send until the library is filled
+                self.state, self.error = "ok", ""
+                return True
             if self.pending or not (got.get("state") or {}).get(PREFIX + self.device):
                 self._push(client, key)
             if not push_only:
@@ -154,21 +160,22 @@ class Cloud:
             fname = info.get("n")
             if not isinstance(fname, str) or not fname.startswith("ml-sync-"):
                 continue
-            data = (client.file_get(fname) or {}).get("data")
-            if not data:
-                continue
             try:
-                snap = unseal(key, base64.b64decode(data))
+                data = (client.file_get(fname) or {}).get("data")
+                snap = unseal(key, base64.b64decode(data)) if data else None
             except Exception:
-                continue        # sealed with a key this device doesn't have (yet), or damaged: skip it
+                continue        # missing, sealed with a key this device doesn't have (yet), or damaged: skip it
+            if not snap:
+                continue
             merged += self.store.merge(snap)
             self.seen[dev] = sec.get("t", 0)
         self.store.set_meta("cloud_seen", self.seen, local=True)
         return merged
 
     def _push(self, client, key):
-        stamp = self.store.meta.get("cloud_pending")
-        snap = self.store.snapshot()
+        with self.store.lock:
+            stamp = self.edits
+            snap = self.store.snapshot()
         # always later than this device's last upload, so others never skip it as already seen (two uploads in one millisecond)
         t = max(int(time.time() * 1000), int(self.store.meta.get("cloud_t") or 0) + 1)
         snap.update(v=1, dev=self.device, name=self.name, t=t)
@@ -176,7 +183,7 @@ class Cloud:
         client.file_put(name, base64.b64encode(seal(key, snap)).decode(), "application/octet-stream")
         client.state_put({PREFIX + self.device: {"t": t, "data": {"n": name, "name": self.name, "kind": "pc"}}})
         self.store.set_meta("cloud_t", t, local=True)
-        if self.store.meta.get("cloud_pending") == stamp:      # nothing new came in while it was uploading
+        if self.edits == stamp:      # nothing new came in while it was uploading
             self.store.meta.pop("cloud_pending", None)
             self.store.db.execute("DELETE FROM meta WHERE k='cloud_pending'")
 
@@ -218,7 +225,7 @@ class Cloud:
 
     def flush(self, timeout=10.0):
         """Before closing: send what's waiting, for at most `timeout` seconds. True when nothing is left behind."""
-        if not self.pending:
+        if not self.pending or not self.api._script():       # nothing waiting, or no sync set up: nothing to send
             return True
         if self.timer:
             self.timer.cancel()
@@ -230,6 +237,8 @@ class Cloud:
             done.set()
         threading.Thread(target=go, daemon=True).start()
         done.wait(timeout)
+        if self.state == "nokey":       # kept here; goes up once another device sends the key, nothing to do at close
+            return True
         return bool(result.get("ok")) and not self.pending
 
     def status(self):

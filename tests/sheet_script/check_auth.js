@@ -87,4 +87,40 @@ const gs4 = load(null, undefined, { props: old, Date: FakeDate }), call4 = p => 
 assert.ok(call4({ action: "state_get", key: "a".repeat(64) }).state);
 assert.ok(call4({ action: "state_get", key: "b".repeat(64) }).state);
 assert.ok(!old.KEY && !old.DEVICES.includes("b".repeat(64)) && old.KEY_HASH);
+// sync files: rewritten in place, and a stale copy in the bin is never read back
+const drive = [], gs5 = load(null, undefined, { props: {}, Date: FakeDate, drive }), call5 = p => JSON.parse(gs5.respond_(p).text);
+const k5 = call5({ action: "pair", name: "PC", pub: "x" }).key;
+drive.push({ name: "ml-sync-pc.bin", data: Buffer.from("OLD"), isTrashed: () => true, getBlob: () => ({ getDataAsString: () => "OLD" }) });
+assert.ok(call5({ action: "file_put", key: k5, name: "ml-sync-pc.bin", data: "QUJD" }).ok);
+assert.ok(call5({ action: "file_put", key: k5, name: "ml-sync-pc.bin", data: "REVG" }).ok);
+assert.strictEqual(drive.filter(f => f.name === "ml-sync-pc.bin").length, 2, "one live copy, rewritten; the old binned one untouched");
+assert.strictEqual(call5({ action: "file_get", key: k5, name: "ml-sync-pc.bin" }).data, "REVG");
+assert.ok(call5({ action: "file_put", key: k5, name: "ml-sync-pc.bin", data: "<script>" }).error);
+assert.strictEqual(call5({ action: "file_get", key: k5, name: "ml-sync-gone.bin" }).error, "No such file.");
+// other files (covers, logos) still go in as bytes and come back as base64
+assert.ok(call5({ action: "file_put", key: k5, name: "cover-1.png", data: "AAAA", mime: "image/png" }).ok);
+assert.ok(call5({ action: "file_put", key: k5, name: "cover-1.png", data: "BBBB", mime: "image/png" }).ok);
+assert.strictEqual(call5({ action: "file_get", key: k5, name: "cover-1.png" }).data, "BBBB");
+// without codes, a device you allowed in the sheet is cut off soon after you untick it, or delete its row
+{
+  const { Sheet } = require("./fake_sheets");
+  const book = {}, pcs = new Sheet(book, "Masterlog PCs", 50, 6);
+  pcs.hideColumns = () => {}; book["Masterlog PCs"] = pcs;
+ 
+  const gs6 = load(book, undefined, { props: {}, Date: FakeDate }), call6 = p => JSON.parse(gs6.respond_(p).text);
+  const tick = (row, v) => { pcs.cell(row, 4).value = v; };
+  call6({ action: "pair", name: "PC", pub: "x" });
+  for (const kind of ["untick", "delete"]) {
+    const asked = call6({ action: "pair", name: "Laptop", pub: "y" });
+    const row = pcs.getLastRow();
+    tick(row, true);
+    const key = call6({ action: "device_poll", id: asked.pending }).key;
+    assert.ok(key && call6({ action: "state_get", key }).state);
+    if (kind === "untick") tick(row, false); else for (let c = 1; c <= 6; c++) pcs.cell(row, c).value = "";
+    assert.ok(call6({ action: "state_get", key }).state, "still in for up to 5 minutes (the sheet is checked every 5)");
+    const id = Object.keys(JSON.parse(gs6.PropertiesService.getScriptProperties().getProperty("DEVICES")))[0];
+    gs6.CacheService.getScriptCache().remove("ALLOW_" + id);       // 5 minutes later
+    assert.strictEqual(call6({ action: "state_get", key }).code, "auth", kind);
+  }
+}
 console.log("script 11 guard: all good");

@@ -85,7 +85,7 @@ PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info")
+MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
@@ -634,6 +634,12 @@ class Api:
             if any(True for _ in self._store.rows):
                 self._store.set_meta("imported", {"t": time.time(), "from": "devices"}, local=True)
                 return
+            if self._cloud.state == "nokey" and self._cloud.others:
+                # your library is already in sync on other devices: wait for their key rather than import the
+                # sheet a second time (its rows wouldn't match theirs, and every game would show up twice)
+                e = RuntimeError("Waiting for one of your other devices to send the encryption key. Open Masterlog there; this fills in by itself.")
+                e.code = "nokey"
+                raise e
             raw, ranking, title, options = storemod.raw_from_script(client)
             if ranking is None and self._settings.get("ranking"):
                 ranking = self._settings["ranking"]
@@ -2393,6 +2399,7 @@ class Api:
             return {"error": out.get("error") or "That didn't work."}
         self._settings["sheet_key"] = out["key"]
         self._settings["joined"] = True
+        self._settings["take_key"] = True        # rejoining after a lockdown: the key your other devices send replaces the old one
         self._settings.pop("pair_pending", None)
         self._settings.pop("script_info", None)
         self._client = None
@@ -2943,9 +2950,10 @@ class Api:
             elif meta[name].get("hash") != h:
                 meta[name] = {"hash": h, "t": now}             # changed here since last time
         # a PC you allowed in the sheet gets the sealing key from one of your other PCs, wrapped for it alone
-        if not self._vault.get("sync") and got.get("wrapped") and self._vault.get("device"):
+        if (not self._vault.get("sync") or self._settings.get("take_key")) and got.get("wrapped") and self._vault.get("device"):
             try:
                 self._vault.set("sync", {"key": base64.b64encode(pair.unwrap(got["wrapped"], self._vault.get("device"))).decode()})
+                self._settings.pop("take_key", None)
                 local = self._state_sections()
                 meta.pop("secrets", None)
             except Exception:

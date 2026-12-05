@@ -100,7 +100,7 @@ function live(tab) {
   return Object.entries(S.lib.rows).filter(([, r]) => r.tab === tab && alive(r)).map(([u, r]) => ({ u, ...r.f }))
     .sort((a, b) => (+a._pos || 0) - (+b._pos || 0));
 }
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };   // your date, not UTC's
 const STAMPS = [["games", "completed", "status", "Completed"], ["games", "dropped", "status", "Dropped"], ["plays", "finished on", "finished", "TRUE"], ["books", "finished", "status", "Read"]];
 function edit(uid, changes) {
   const r = S.lib.rows[uid], t = Date.now(), dev = S.conf.device, before = { ...r.f };
@@ -110,7 +110,7 @@ function edit(uid, changes) {
     if (r.f[by] === when && !r.f[date]) { r.f[date] = today(); r.ft[date] = [t, dev]; }
     else if (r.f[by] !== when && before[by] === when && r.f[date] && !r.f["_m_" + date]) { r.f[date] = ""; r.ft[date] = [t, dev]; }
   }
-  S.lib.pending = S.lib.pending || t;
+  S.lib.pending = S.lib.pending || t; S.edits = (S.edits || 0) + 1;
   save(); render(); pushSoon();
 }
 
@@ -153,12 +153,14 @@ async function pull(state) {
   if (changed) render();
 }
 async function push() {
-  const stamp = S.lib.pending;
-  const snap = { v: 1, dev: S.conf.device, name: S.conf.name, t: Date.now(), rows: Object.entries(S.lib.rows).map(([u, r]) => ({ u, tab: r.tab, f: r.f, ft: r.ft, del: r.del || 0 })), meta: S.lib.meta };
+  const stamp = S.edits || 0, t = Math.max(Date.now(), (S.lib.sentT || 0) + 1);
+  const snap = { v: 1, dev: S.conf.device, name: S.conf.name, t, rows: Object.entries(S.lib.rows).map(([u, r]) => ({ u, tab: r.tab, f: r.f, ft: r.ft, del: r.del || 0 })), meta: S.lib.meta };
   const name = "ml-sync-" + S.conf.device + ".bin";
   await authed({ action: "file_put", name, data: b64(await sealFile(snap)), mime: "application/octet-stream" });
-  await authed({ action: "state_put", sections: { ["sync:" + S.conf.device]: { t: Date.now(), data: { n: name, name: S.conf.name, kind: "phone" } } } });
-  if (S.lib.pending === stamp) { S.lib.pending = 0; await save(); }
+  await authed({ action: "state_put", sections: { ["sync:" + S.conf.device]: { t, data: { n: name, name: S.conf.name, kind: "phone" } } } });
+  S.lib.sentT = t;
+  if ((S.edits || 0) === stamp) S.lib.pending = 0;      // an edit made during the upload goes up next round
+  await save();
 }
 
 /* covers: the ones you picked (links) and your own images (from your Drive); the rest show their title */

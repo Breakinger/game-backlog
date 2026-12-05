@@ -550,7 +550,7 @@ function pollDevice_(p) {
   if (sh.getRange(row, 4).getValue() !== true) return { waiting: true, code: req.code };
   const devices = devicesRead_();
   const key = newKey_();
-  devices[p.id] = { hash: hash_(key), name: req.name, pub: req.pub, kind: req.kind || 'pc', t: Date.now(), last: Date.now() };
+  devices[p.id] = { hash: hash_(key), name: req.name, pub: req.pub, kind: req.kind || 'pc', t: Date.now(), last: Date.now(), sheet: true };
   devicesWrite_(devices);
   delete pending[p.id];
   props.setProperty('PENDING', JSON.stringify(pending));
@@ -558,7 +558,8 @@ function pollDevice_(p) {
   return { key: key, device: p.id, title: title_() };
 }
 
-/* which device is asking: the first one or one you added. A disconnected device is refused at once. */
+/* which device is asking: the first one or one you added. A disconnected device is refused at once,
+   and one you unticked (or whose row you deleted) in the sheet within 5 minutes. */
 function whoIs_(given, check) {
   if (!given || String(given).length < 20 || String(given).length > 200) return failed_();
   const props = PropertiesService.getScriptProperties();
@@ -568,13 +569,18 @@ function whoIs_(given, check) {
   Object.keys(devices).forEach(k => { if (same_(devices[k].hash, h)) who = who || k; });   // every key is compared, found or not
   if (!who) return failed_();
   if (who === 'main') return who;
-  const sh = ss_() && ss_().getSheetByName(DEVICES_TAB);
-  const row = sh ? deviceRow_(sh, who) : 0;
-  if (check && row && sh.getRange(row, 4).getValue() !== true) {      // unticked in the sheet
-    delete devices[who]; devicesWrite_(devices);
-    props.deleteProperty('WRAP_' + who);
-    sh.getRange(row, 5).setValue('Disconnected');
-    return failed_();
+  const cache = CacheService.getScriptCache();
+  if (check || !cache.get('ALLOW_' + who)) {
+    const sh = ss_() && ss_().getSheetByName(DEVICES_TAB);
+    const row = sh ? deviceRow_(sh, who) : 0;
+    const unticked = row && sh.getRange(row, 4).getValue() !== true;
+    if (unticked || (sh && !row && devices[who].sheet)) {      // unticked in the sheet, or its row deleted
+      delete devices[who]; devicesWrite_(devices);
+      props.deleteProperty('WRAP_' + who);
+      if (row) sh.getRange(row, 5).setValue('Disconnected');
+      return failed_();
+    }
+    cache.put('ALLOW_' + who, '1', 300);
   }
   if (Date.now() - (devices[who].last || 0) > 3600000) { devices[who].last = Date.now(); devicesWrite_(devices); }
   return who;
@@ -746,17 +752,31 @@ function sheetWrite_(p) {
 }
 
 /* your own covers and ambience track, in a private folder in your Drive */
-function filesFolder_() {
-  const it = DriveApp.getFoldersByName('Masterlog (app files)');
-  return it.hasNext() ? it.next() : DriveApp.createFolder('Masterlog (app files)');
+function live_(it) {      // Drive also lists files (and folders) in the bin: skip those
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+  return null;
 }
+
+function filesFolder_() {
+  return live_(DriveApp.getFoldersByName('Masterlog (app files)')) || DriveApp.createFolder('Masterlog (app files)');
+}
+
+/* library sync files (ml-…) are sealed text, rewritten in place: no copy left in the bin on every save */
+function synced_(name) { return name.indexOf('ml-') === 0; }
 
 function filePut_(p) {
   const name = String(p.name || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80);
   if (!name || !p.data) return { error: 'Nothing to save.' };
   const folder = filesFolder_();
+  if (synced_(name)) {
+    const data = String(p.data);
+    if (!/^[A-Za-z0-9+/=]+$/.test(data)) return { error: 'Nothing to save.' };
+    const f = live_(folder.getFilesByName(name));
+    if (f) f.setContent(data); else folder.createFile(name, data, 'text/plain');
+    return { ok: true };
+  }
   const old = folder.getFilesByName(name);
-  while (old.hasNext()) old.next().setTrashed(true);
+  while (old.hasNext()) { const f = old.next(); if (!f.isTrashed()) f.setTrashed(true); }
   const blob = Utilities.newBlob(Utilities.base64Decode(p.data), p.mime || 'application/octet-stream', name);
   folder.createFile(blob);
   return { ok: true };
@@ -764,9 +784,9 @@ function filePut_(p) {
 
 function fileGet_(p) {
   const name = String(p.name || '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 80);
-  const files = filesFolder_().getFilesByName(name);
-  if (!files.hasNext()) return { error: 'No such file.' };
-  return { data: Utilities.base64Encode(files.next().getBlob().getBytes()) };
+  const f = name && live_(filesFolder_().getFilesByName(name));
+  if (!f) return { error: 'No such file.' };
+  return { data: synced_(name) ? f.getBlob().getDataAsString() : Utilities.base64Encode(f.getBlob().getBytes()) };
 }
 
 /* ---------- updating itself: new code from your Masterlog, same web app link ---------- */
