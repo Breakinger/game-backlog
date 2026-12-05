@@ -7,7 +7,7 @@ function bindGlobal() {
   $("#tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) go(t.dataset.view); });
   $("#view").addEventListener("click", e => { const t = e.target.closest(".subtab"); if (t && t.dataset.view !== state.view) { try { FX.play.tab(); } catch {} go(t.dataset.view); } });
   document.querySelectorAll(".catalog").forEach(c => c.addEventListener("click", () => switchCatalog(c.dataset.catalog)));
-  $("#syncBtn").addEventListener("click", () => sync(true));
+  $("#syncBtn").addEventListener("click", () => syncNow());
   $("#settingsBtn").addEventListener("click", () => openSettings(false));
   $("#addBtn").addEventListener("click", () => openAdd(isBooks() ? "books" : "games"));
   $("#addForm").addEventListener("click", e => { if (e.target.closest("[data-addacc]")) { e.preventDefault(); $("#addDialog").close(); openImport(null); } });

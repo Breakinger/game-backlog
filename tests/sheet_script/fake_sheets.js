@@ -47,6 +47,8 @@ class Range {
   getA1Notation() { return colName(this.c) + this.r + ":" + colName(this.c + this.m - 1) + (this.open ? "" : this.r + this.n - 1); }
   getCell(i, j) { return new Range(this.sh, this.r + i - 1, this.c + j - 1, 1, 1); }
   getValues() { return this.each(x => x.value); }
+  getValue() { return this.sh.cell(this.r, this.c).value; }
+  insertCheckboxes() { return this; }
   getDisplayValues() { return this.each(x => x.value === true ? "TRUE" : x.value === false ? "FALSE" : String(x.value)); }
   getDisplayValue() { return this.getDisplayValues()[0][0]; }
   getFormulas() { return this.each(x => x.formula); }
@@ -74,18 +76,44 @@ class Range {
   }
 }
 
-function load(book, source) {
-  const props = {};
+function load(book, source, opts = {}) {
+  const props = opts.props || {};
+  const cache = {};
+  const crypto = require("crypto");
+  const signed = buf => [...buf].map(b => (b > 127 ? b - 256 : b));
+  const bytes = x => Buffer.from(Array.isArray(x) ? x.map(b => (b + 256) % 256) : String(x), Array.isArray(x) ? undefined : "utf8");
+  // Drive, as Apps Script sees it: a name can match several files, and files in the bin are still listed
+  const drive = opts.drive || [];
+  const iter = list => { let i = 0; return { hasNext: () => i < list.length, next: () => list[i++] }; };
+  const file = (name, data) => { const f = { name, data, trashed: false, isTrashed: () => f.trashed, setTrashed(v) { f.trashed = v; },
+    setContent(t) { f.data = Buffer.from(String(t), "utf8"); }, getBlob: () => ({ getBytes: () => signed(f.data), getDataAsString: () => f.data.toString("utf8") }) }; drive.push(f); return f; };
+  const folder = { isTrashed: () => false, getFilesByName: n => iter(drive.filter(f => f.name === n)),
+    createFile: (a, data) => (typeof a === "string" ? file(a, Buffer.from(String(data), "utf8")) : file(a.name, a.bytes)) };
   const ctx = {
     console,
+    Date: opts.Date || Date,
+    DriveApp: { getFoldersByName: () => iter([folder]), createFolder: () => folder },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: "sha256" }, MacAlgorithm: { HMAC_SHA_1: "sha1" }, Charset: { UTF_8: "utf8" },
+      getUuid: () => crypto.randomUUID(),
+      computeDigest: (alg, text) => signed(crypto.createHash(alg).update(String(text), "utf8").digest()),
+      computeHmacSignature: (alg, value, key) => signed(crypto.createHmac(alg, bytes(key)).update(bytes(value)).digest()),
+      formatDate: d => d.toISOString().slice(0, 10), sleep: () => { ctx.slept = (ctx.slept || 0) + 1; },
+      base64Encode: b => bytes(b).toString("base64"), base64Decode: s => signed(Buffer.from(s, "base64")),
+      newBlob: (data, mime, name) => ({ name, bytes: bytes(data) }),
+    },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); }, remove: k => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Session: { getScriptTimeZone: () => "UTC" },
     SpreadsheetApp: {
       DataValidationCriteria: T,
       CopyPasteType: { PASTE_FORMAT: "f", PASTE_DATA_VALIDATION: "v" },
-      getActive: () => ({ getName: () => "Backlog", getSheetByName: n => book[n] || null }),
+      getActive: () => (book ? { getName: () => "Backlog", getSheetByName: n => book[n] || null } : null),
       newDataValidation: () => { let rule = null; const b = { requireCheckbox() { rule = new Rule(T.CHECKBOX, []); return b; }, requireValueInRange(r) { rule = new Rule(T.VALUE_IN_RANGE, [r, true]); return b; }, requireValueInList(l) { rule = new Rule(T.VALUE_IN_LIST, [l, true]); return b; }, setAllowInvalid() { return b; }, build() { return rule; } }; return b; },
       flush() {},
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty(k, v) { props[k] = String(v); }, deleteProperty(k) { delete props[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty(k, v) { props[k] = String(v); }, deleteProperty(k) { delete props[k]; }, getProperties: () => ({ ...props }), setProperties(o) { Object.assign(props, o); } }) },
+    ContentService: { MimeType: { JSON: "json" }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
   };
   vm.createContext(ctx);
   vm.runInContext(source || fs.readFileSync(__dirname + "/../../app/ui/connect.gs", "utf8"), ctx);

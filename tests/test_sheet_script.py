@@ -14,3 +14,10 @@ def test_saving_release_dates_upgrade_owned_and_new_platforms():
     out = subprocess.run(["node", CHECK], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "all good" in out.stdout
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_script_11_guard_codes_recovery_revoke_lockdown_and_no_sheet():
+    out = subprocess.run(["node", os.path.join(HERE, "sheet_script", "check_auth.js")], capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "all good" in out.stdout

@@ -2801,3 +2801,26 @@ body.oled-idle #oledVeil { opacity: 1; }
 #oledVeil .oled-drift img { width: 34px; height: 34px; opacity: .45; }
 body.oled-idle #oledVeil .oled-drift { opacity: 1; }
 body.oled-idle #towers { visibility: hidden; }   /* nothing to draw under a black screen */
+
+/* ---------- 2.1: sync & security ---------- */
+.syncbox .syncline { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); margin-bottom: 14px; }
+.syncbox .syncline .sync { padding: 0; pointer-events: none; background: none; }
+.secbox .sec h3 { font-weight: 400; font-size: 15px; margin: 18px 0 6px; color: var(--glass); letter-spacing: .02em; }
+.secbox .row, .snapbox .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.secnote { padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255, 196, 80, .35); background: rgba(255, 196, 80, .06); margin: 6px 0 12px; }
+.devlist, .snaplist { list-style: none; padding: 0; margin: 4px 0 10px; }
+.devlist li, .snaplist li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.devlist small { color: var(--muted); }
+.devic { width: 22px; text-align: center; }
+button.danger { color: #ff9a9a; border-color: rgba(255, 120, 120, .35); }
+.qrwrap { display: flex; justify-content: center; margin: 6px 0 10px; }
+img.qr { width: 200px; height: 200px; image-rendering: pixelated; border-radius: 10px; background: #fff; padding: 6px; }
+.phonebox { display: flex; gap: 18px; align-items: flex-start; margin: 12px 0; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
+.phonebox img.qr { width: 170px; height: 170px; flex: none; }
+.codeform { display: flex; gap: 10px; margin: 10px 0 4px; }
+.codeform input { flex: 1; font: 300 26px/1.2 Bahnschrift, "Segoe UI", sans-serif; letter-spacing: .25em; text-align: center; font-variant-numeric: tabular-nums; }
+code.secret { user-select: all; letter-spacing: .08em; }
+ol.recov { columns: 2; font: 18px/1.9 ui-monospace, Consolas, monospace; padding-left: 26px; margin: 10px 0; }
+.closedlg h2 { font-size: 20px; }
+.closedlg .row button.primary { min-width: 96px; }
+p.err { color: #ff9a9a; }

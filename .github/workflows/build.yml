@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  IMPORTS: "import anthropic, startguard, alerts, recap, friends, launch, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
+  IMPORTS: "import anthropic, segno, store, cloud, snapshots, startguard, alerts, recap, friends, launch, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
 
 jobs:
   tests:
@@ -19,7 +19,7 @@ jobs:
       title: ${{ steps.ver.outputs.title }}
       notes: ${{ steps.ver.outputs.notes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Decide this build's version and name (app/waves.json; a listed hotfix keeps its wave's version)
         id: ver
         run: |
@@ -47,30 +47,37 @@ jobs:
           print(f"version={version}"); print(f"title={title}")
           print("notes<<EOF_NOTES"); print(body); print("EOF_NOTES")
           PY
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Updates must be signed (the key is an encrypted Actions secret)
+        env:
+          HAS_KEY: ${{ secrets.UPDATE_SIGNING_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "::error::Add the UPDATE_SIGNING_KEY secret (Settings → Secrets and variables → Actions). Without it, no release is made."; exit 1; fi
       - name: Install test tools
         run: |
-          pip install pytest playwright cryptography Pillow
+          pip install pytest playwright cryptography==51.0.1 Pillow segno==1.6.6
           python -m playwright install --with-deps chromium
       - name: Parsers, on saved copies of the sites they read
         run: python -m pytest -q tests/test_parsers.py tests/test_leaks.py
-      - name: The sheet's connection script, on a stand-in sheet
+      - name: The sheet's connection script, on a stand-in sheet (and its guard: codes, keys, lockout)
         run: python -m pytest -q tests/test_sheet_script.py
+      - name: The library on each device, sync between devices, snapshots, signed updates
+        run: python -m pytest -q tests/test_cloud.py tests/test_signed_updates.py
       - name: The app in a browser, on a stand-in library
         run: |
           python tests/ui/make_mock.py
           python dev/build_preview.py
-          python -m pytest -q tests/ui/test_smoke.py
+          python -m pytest -q tests/ui/test_smoke.py tests/ui/test_sync_ui.py tests/ui/test_web_app.py
 
   windows:
     needs: tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -97,7 +104,7 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "selftest failed: $($p.ExitCode)"; exit 1 }
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: dist/Masterlog.exe
@@ -106,9 +113,9 @@ jobs:
     needs: tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -169,7 +176,7 @@ jobs:
           timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" dist/Masterlog-SteamDeck.AppImage --smoketest
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: steamdeck
           path: dist/Masterlog-SteamDeck.AppImage
@@ -178,10 +185,25 @@ jobs:
     needs: [tests, windows, steamdeck]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: src
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
+
+      - name: Sign the builds (the app refuses an update without a valid signature)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ needs.tests.outputs.version }}
+        run: |
+          pip install cryptography==51.0.1
+          cp dist/Masterlog.exe dist/GameBacklog.exe   # older builds update themselves from this name
+          python src/dev/sign_release.py "$VERSION" dist/Masterlog.exe dist/GameBacklog.exe dist/Masterlog-SteamDeck.AppImage
 
       - name: Publish release
         env:
@@ -190,8 +212,7 @@ jobs:
           NOTES: ${{ needs.tests.outputs.notes }}
           VERSION: ${{ needs.tests.outputs.version }}
         run: |
-          cp dist/Masterlog.exe dist/GameBacklog.exe   # older builds update themselves from this name
-          gh release create "v$VERSION" dist/Masterlog.exe dist/GameBacklog.exe dist/Masterlog-SteamDeck.AppImage \
+          gh release create "v$VERSION" dist/Masterlog.exe dist/GameBacklog.exe dist/Masterlog-SteamDeck.AppImage dist/signatures.json \
             --repo "${{ github.repository }}" \
             --title "$TITLE" \
             --notes "${NOTES}Already have the app? Click Update in its top bar. New here on Windows? Download Masterlog.exe below and run it; no install needed. If Windows SmartScreen warns you, click More info, then Run anyway (the app isn't signed). On a Steam Deck, download Masterlog-SteamDeck.AppImage in Desktop Mode (Masterlog's Settings, Controller tab, has the steps)."

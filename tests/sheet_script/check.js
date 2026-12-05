@@ -40,14 +40,14 @@ if (oldSource) {
   console.log("old script: reproduced (E5 refused, E3 saved as FALSE, Upgrade owned refused)");
   process.exit(0);
 }
-// script 10 without a sync yet: no silent FALSE any more, and errors name the column
+// script 10+ without a sync yet: no silent FALSE any more, and errors name the column
 assert.match(zelda.error, /^Release date: The data you entered in cell E5/);
 assert.match(uncle.error, /Release date has a checkbox in row 3/);
 assert.strictEqual(g.cell(3, rel).value, false);
 
 // a sync puts the rules right
 const data = gs.read_();
-assert.strictEqual(data.script, 10);
+assert.strictEqual(data.script, 11);
 for (let r = 3; r <= 6; r++) {
   assert.strictEqual(g.cell(r, rel).rule, null, "Release date has no dropdown in row " + r);
   assert.strictEqual(g.cell(r, 4).rule.getCriteriaType(), T.CHECKBOX, "Upgrade owned is a checkbox in row " + r);
@@ -89,4 +89,4 @@ const snap = () => Object.entries(g.cells).map(([k, x]) => [k, x.value, x.rule])
 const before = snap();
 gs.read_();
 snap().forEach(([k, v, rule], i) => { assert.strictEqual(v, before[i][1], k); assert.strictEqual(rule, before[i][2], k); });
-console.log("script 10: all good");
+console.log("script 11: all good");

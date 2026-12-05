@@ -275,7 +275,7 @@ class ScriptClient:
         return self._call(body={"action": "file_get", "key": self.key, "name": name}, timeout=180)
 
     def read(self):
-        out = self._call({"action": "read", "key": self.key})
+        out = self._call(body={"action": "read", "key": self.key})     # keys go in the body, never in a link
         result = {"title": out.get("title", "")}
         for tab, parse in (("games", parse_games), ("plays", parse_playthroughs), ("books", parse_books)):
             t = out.get(tab)

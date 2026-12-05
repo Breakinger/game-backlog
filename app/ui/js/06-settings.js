@@ -5,6 +5,7 @@
 /* ---------- sync ---------- */
 function setSync(kind, text) { const b = $("#syncBtn"); b.className = `sync ${kind}`; $("#syncText").textContent = text; }
 function syncLabel() {
+  if (!state.error && state.local) return cloudLabel();
   if (state.error && state.syncedAt) return setSync("err", `Offline · last synced ${ago(new Date(state.syncedAt * 1000))}`);
   if (state.error) return setSync("err", "Can't reach the sheet");
   if (state.syncedAt) setSync("ok", `Synced ${ago(new Date(state.syncedAt * 1000))}`);
@@ -12,7 +13,8 @@ function syncLabel() {
 function applyData(res) {
   state.games = res.games || []; state.plays = res.playthroughs || []; state.books = res.books || [];
   state.options = { games: res.games_options || {}, plays: res.playthroughs_options || {}, books: res.books_options || {} };
-  state.canEdit = !!res.can_edit; state.syncedAt = res.synced_at;
+  state.canEdit = !!res.can_edit; state.syncedAt = res.synced_at; state.local = !!res.local;
+  if (res.cloud) state.cloud = res.cloud;
   if (!rankDirty) { state.ranking = (res.ranking || []).map(r => r.game); state.rankingLocal = !!res.ranking_local; }
   rankIndex = null;
 }
@@ -47,7 +49,7 @@ async function sync(manual) {
     if (state.games.length) {
       const b = $("#banner");
       b.hidden = false;
-      b.innerHTML = `Couldn't read the sheet: ${esc(state.error)} Showing your last synced list. <button class="ghost" id="bSettings">Settings</button>`;
+      b.innerHTML = `Couldn't open your library: ${esc(state.error)} Showing your last saved list. <button class="ghost" id="bSettings">Settings</button>`;
       $("#bSettings").addEventListener("click", () => openSettings(true));
     } else render();
   }
@@ -88,6 +90,7 @@ async function installUpdate() {
   const poll = setInterval(async () => {
     const p = await api.update_progress();
     if (p.state === "downloading" && p.total) btn.textContent = `Downloading ${Math.round(p.done / p.total * 100)}%`;
+    if (p.state === "checking") btn.textContent = "Checking the signature…";
     if (p.state === "installing") btn.textContent = "Installing…";
     if (p.state === "restarting") btn.textContent = "Restarting…";
   }, 300);
@@ -100,7 +103,7 @@ function showSettingsTab(t) {
   document.querySelectorAll("[data-stab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.stab === t)));
   document.querySelectorAll("[data-spane]").forEach(p => { p.hidden = p.dataset.spane !== t; });
   if (t === "accounts") renderAccounts();
-  if (t === "sheet") renderBackups();
+  if (t === "sheet") { renderBackups(); paintSyncSettings(); }
   if (t === "assistant") renderAssistantSettings();
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
@@ -264,6 +267,7 @@ async function saveSettings() {
   applySound(); applyFx();
   if (res.startup_error) toast(res.startup_error, "err");
   if (res.pair_error) toast(`Couldn't connect: ${res.pair_error}`, "err");
+  else if (res.need_code) openCodePair(res.need_code);
   else if (res.pending) openSheetApproval(res.pending);
   else if (res.paired) toast(`Connected to ${typeof res.paired === "string" ? res.paired : "your sheet"}.`, "ok");
   if (!hadKey && state.settings.has_sgdb_key) { await api.clear_covers(); covers.clear(); }

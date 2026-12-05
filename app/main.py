@@ -5,7 +5,9 @@ if __name__ == "__main__" and "--idle" in _sys.argv:
     import cards as _cards
     _sys.exit(_cards.helper_main(_sys.argv))
 import base64
+import functools
 import hashlib
+import inspect
 import socket
 import json
 import os
@@ -17,6 +19,7 @@ import urllib.parse
 import webbrowser
 
 import accounts
+import atexit
 import art
 import http.server
 import igdb
@@ -32,6 +35,9 @@ import backup
 import friends
 import launch
 import chrome
+import snapshots
+import cloud
+import store as storemod
 import deals
 import modpacks
 import pair
@@ -46,6 +52,7 @@ import xbox
 from version import VERSION
 
 APP_NAME = "Masterlog"
+WEB_APP = "https://breakinger.github.io/game-backlog/"   # the phone version (web/), served by GitHub Pages
 OLD_NAME = "GameBacklog"
 
 
@@ -78,7 +85,7 @@ PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray")
+MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
@@ -228,12 +235,8 @@ class ItchBridge:
             return {"error": "One at a time."}
         self._last = time.time()
         name = re.sub(r"\s+by\s+.+$", "", title.split(" - itch.io")[0].split(" by ")[0]).strip()[:120]
-        client = self._api._script()
-        if not client:
-            return {"error": "Adding needs the sheet connection (Masterlog Settings)."}
+        client = self._api._db()
         try:
-            if not client.headers:
-                client.read()
             client.add("games", {"name": name, "status": "Wishlist", "platform": "itch.io", "play_on": "PC", "format": "Digital", "store_link": url.split("?")[0]})
             self._api._itch_added.append(name)
             return {"ok": True, "name": name}
@@ -296,7 +299,6 @@ class Api:
         import cards
         self._cards = cards.Cards(self._dir, self._browser.get)
         accounts.IDLE = self._cards.idle_minutes   # idled time comes off the Steam hours Masterlog shows
-        import atexit
         atexit.register(self._cards.shutdown)
         feeds.BROWSER_FETCH["fn"] = self._browser.get
         feeds.BROWSER_PAGE["fn"] = self._browser.page
@@ -322,6 +324,14 @@ class Api:
         self._sync_lock = threading.Lock()
         self._client = None
         self._window = None
+        # 2.1: your library lives in a database on this device and syncs through your Drive (store.py, cloud.py)
+        if not self._settings.get("sync_device"):
+            self._settings["sync_device"] = secrets.token_hex(8)
+            self._write_settings()
+        self._store = storemod.Store(self._dir, self._settings["sync_device"])
+        self._cloud = cloud.Cloud(self, self._store, self._settings["sync_device"], socket.gethostname()[:40])
+        atexit.register(lambda: self._cloud.flush(5))
+        self._cloud.start()
 
     def _serve_covers(self):
         """Covers go to the page as local file URLs, not as huge inline strings: much lighter on memory."""
@@ -490,6 +500,8 @@ class Api:
                     if out.get("key"):
                         self._settings["sheet_key"] = c.key
                         result["paired"] = out.get("title") or True
+                    elif out.get("need_code"):
+                        result["need_code"] = out.get("title") or True
                     elif out.get("pending"):
                         # another PC already uses this sheet: wait until you allow this one in the sheet
                         self._settings["pair_pending"] = {"id": out["pending"], "code": out.get("code"), "title": out.get("title"), "tab": out.get("tab")}
@@ -560,6 +572,8 @@ class Api:
 
     # ----- data -----
     def cached(self):
+        if self._store.ready:
+            return getattr(self, "_last_data", None) or self.sync()
         try:
             with open(self._cache_path, encoding="utf-8") as f:
                 return json.load(f)
@@ -574,49 +588,85 @@ class Api:
             self._client = sheet.ScriptClient(url, key)
         return self._client
 
+    def _db(self):
+        return self._store
+
     def sync(self):
+        """Your library from this device's database: instant, and works offline. The first time 2.1 runs, it's
+        filled from your other devices (if they're already on 2.1) or from your sheet, once."""
         with self._sync_lock:
             try:
-                client = self._script()
-                if client:
-                    data = client.read()
-                elif sheet.is_script_link(self._settings.get("sheet_url")):
-                    raise PermissionError("the app isn't paired with the sheet's script yet. Open Settings and paste the Web app link again.")
-                else:
-                    data = sheet.load_csv(self._settings.get("sheet_url"))
+                if not self._store.ready:
+                    self._first_fill()
+                data = self._store.read()
             except Exception as e:  # report, keep showing the last good data
                 return {"error": str(e) or e.__class__.__name__, "code": getattr(e, "code", None)}
-            data["can_edit"] = bool(client)
-            if client:
-                self._maybe_update_script(client, data.get("script_version") or 1)
+            client = self._script()
+            data["can_edit"] = True
+            data["local"] = True
+            data["cloud"] = self._cloud.status()
+            info = self._script_info(client) if client else None
+            if info:
+                data["script_version"] = info.get("v")
+                self._maybe_update_script(client, info.get("v") or 10)
                 data["script_bundled"] = self._script_bundled()[0]
                 data["script_status"] = self._script_status()
                 note = getattr(self, "_script_note", None)
                 if note:
                     data["script_note"], self._script_note = note, None
-            if client and (data.get("script_version") or 1) >= 4:
-                data["state_changed"] = getattr(self, "_state_changed", False)
-                self._state_changed = False
-                if not getattr(self, "_state_busy", False):
-                    threading.Thread(target=self._state_sync_bg, args=(client,), daemon=True).start()
-            if data.get("ranking") is None:
+            data["state_changed"] = getattr(self, "_state_changed", False)
+            self._state_changed = False
+            if not data["ranking"]:
                 data["ranking"] = [{"rank": i + 1, "game": n} for i, n in enumerate(self._local_ranking())]
                 data["ranking_local"] = True
-            elif self._settings.get("ranking") and client:
-                # you reordered while the old script was in place: move that order into the sheet now
-                try:
-                    client.rank(self._settings["ranking"])
-                    data["ranking"] = [{"rank": i + 1, "game": n} for i, n in enumerate(self._settings["ranking"])]
-                    self._settings.pop("ranking", None)
-                    self._write_settings()
-                except Exception:
-                    pass
-            data["synced_at"] = time.time()
+            data["synced_at"] = self._cloud.last_ok or time.time()
             data["playthroughs"] = data.pop("plays")
             data["playthroughs_options"] = data.pop("plays_options")
-            with open(self._cache_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False)
+            saver.save_later(self._cache_path, lambda d=data: d)     # what the assistant, backups and lookups read
+            self._last_data = data
             return data
+
+    def _first_fill(self):
+        client = self._script()
+        link = self._settings.get("sheet_url") or ""
+        if client:
+            self._cloud.run()                         # your other devices may already have it all
+            if any(True for _ in self._store.rows):
+                self._store.set_meta("imported", {"t": time.time(), "from": "devices"}, local=True)
+                return
+            if self._cloud.state == "nokey" and self._cloud.others:
+                # your library is already in sync on other devices: wait for their key rather than import the
+                # sheet a second time (its rows wouldn't match theirs, and every game would show up twice)
+                e = RuntimeError("Waiting for one of your other devices to send the encryption key. Open Masterlog there; this fills in by itself.")
+                e.code = "nokey"
+                raise e
+            raw, ranking, title, options = storemod.raw_from_script(client)
+            if ranking is None and self._settings.get("ranking"):
+                ranking = self._settings["ranking"]
+            self._store.import_sheet(raw, ranking, title, options)
+        elif link and not sheet.is_script_link(link):
+            self._store.import_sheet(storemod.raw_from_csv(link), self._settings.get("ranking"))
+        elif sheet.is_script_link(link):
+            raise PermissionError("the app isn't paired with the sheet's script yet. Open Settings and paste the Web app link again.")
+        else:
+            self._store.set_meta("imported", {"t": time.time(), "from": "nothing"}, local=True)   # a fresh start: nothing to import
+
+    def _script_info(self, client, force=False):
+        """The connection script's version and what it can do, asked at most once a day."""
+        info = self._settings.get("script_info") or {}
+        if not force and info.get("url") == client.url and time.time() - info.get("t", 0) < 24 * 3600:
+            return info
+        try:
+            out = client._call(body={"action": "hello", "key": client.key}, timeout=30)
+            info = {"v": int(out.get("script") or 11), "totp": bool(out.get("totp")), "sheet": bool(out.get("sheet")), "t": time.time(), "url": client.url}
+        except Exception as e:
+            if "Unknown action" not in str(e):
+                return info or None
+            info = {"v": 10, "totp": False, "sheet": True, "t": time.time(), "url": client.url, "old": True}
+        self._script_current = info["v"]
+        self._settings["script_info"] = info
+        self._write_settings()
+        return info
 
     # ----- your ranking -----
     def _local_ranking(self):
@@ -627,22 +677,13 @@ class Api:
         return r
 
     def save_ranking(self, names):
-        """Saves the order to the sheet's Ranking tab (or, with an older connection script, on this PC)."""
+        """Saves the order on this device; it reaches your other devices with the rest."""
         names = [n for n in (names or []) if (n or "").strip()]
-        client = self._script()
-        if client:
-            try:
-                client.rank(names)
-                return {"ok": True, "where": "sheet"}
-            except Exception as e:
-                if "Unknown action" not in str(e):
-                    return {"error": str(e)}
-        self._settings["ranking"] = names
-        self._write_settings()
-        return {"ok": True, "where": "local"}
+        self._store.rank(names)
+        return {"ok": True, "where": "device"}
 
     def edit(self, tab, row, name, changes, force=None):
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Editing needs the sheet connection. Open Settings to set it up."}
         try:
@@ -661,7 +702,7 @@ class Api:
 
     # ----- deleting (with undo) -----
     def delete_item(self, tab, row, name):
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Deleting needs the sheet connection. Open Settings to set it up."}
         try:
@@ -679,7 +720,7 @@ class Api:
 
     def undo_delete(self, tok):
         d = getattr(self, "_deleted", {}).pop(tok, None)
-        client = self._script()
+        client = self._db()
         if not d or not client:
             return {"error": "That can't be undone any more."}
         try:
@@ -698,7 +739,7 @@ class Api:
         return "PC (Other)"
 
     def add_from_ranking(self, names):
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Adding needs the sheet connection."}
         try:
@@ -749,7 +790,7 @@ class Api:
             return False
 
     def add(self, tab, values, force=None):
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
         try:
@@ -996,7 +1037,7 @@ class Api:
 
     def import_games(self, items):
         """Adds games found on your accounts to the sheet."""
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Adding games needs the sheet connection. Open Settings to set it up."}
         added, failed = [], []
@@ -1123,6 +1164,7 @@ class Api:
         while True:
             try:
                 self._backup_if_due()
+                self._daily_snapshot()
             except Exception:
                 pass
             try:
@@ -1136,9 +1178,6 @@ class Api:
         """Wishlist games that got their official full title: renamed in the sheet (with undo in the app)."""
         props = self._deals.state.get("renames") or {}
         if not props or not self._settings.get("auto_names", True):
-            return
-        client = self._script()
-        if not client:
             return
         wish = {g["name"]: g for g in self._sheet_games() if g.get("status") == "Wishlist"}
         for old, hit in list(props.items()):
@@ -1165,7 +1204,7 @@ class Api:
             time.sleep(30 * 60)
 
     def _fix_names(self):
-        if not self._settings.get("auto_names", True) or not self._script():
+        if not self._settings.get("auto_names", True):
             return
         games = [g for g in self._sheet_games() if g.get("type") != "Modded" and g.get("name")]
         # games with no cover go first: their name is the likeliest reason
@@ -1256,7 +1295,7 @@ class Api:
         return found
 
     def add_modpack(self, p):
-        client = self._script()
+        client = self._db()
         if not client:
             return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
         if not client.headers:
@@ -1282,7 +1321,7 @@ class Api:
         self._facts_cache = None
         # the usual reason info is missing: a name the stores don't use
         hit = _safe(names.official_title, name, self._meta(name), self._igdb, info.mc_search)
-        if hit and self._script():
+        if hit:
             g = next((x for x in self._sheet_games() if x["name"] == name), None)
             r = self.edit("games", (g or {}).get("row"), name, {"name": hit["name"]}) if g else None
             if r and not r.get("error"):
@@ -2275,8 +2314,186 @@ class Api:
         if self._wants_tray():
             threading.Thread(target=self._hide_to_tray, daemon=True).start()
             return True
-        self.quit_app()
-        return True
+        return self.quit_app()
+
+
+    # ----- 2.1: your devices, authenticator codes, the phone, snapshots and exports -----
+    def _need_script(self, version=11):
+        client = self._script()
+        if not client:
+            raise ValueError("Connect your sync first (paste your connection link above).")
+        info = self._script_info(client) or {}
+        if (info.get("v") or 0) < version:
+            raise ValueError("This needs the new connection script (version 11). Update it once with the steps below.")
+        return client
+
+    def _call(self, body, client=None):
+        client = client or self._need_script()
+        return client._call(body={**body, "key": client.key})
+
+    def security(self):
+        """Settings → Sync: your devices, whether codes are on, how many recovery codes are left."""
+        client = self._script()
+        if not client:
+            return {"connected": False, "cloud": self._cloud.status()}
+        info = self._script_info(client) or {}
+        out = {"connected": True, "script": info.get("v"), "sheet": info.get("sheet", True), "cloud": self._cloud.status(), "phone": WEB_APP}
+        if (info.get("v") or 0) >= 11:
+            try:
+                out.update(self._call({"action": "devices"}, client))
+            except Exception as e:
+                out["error"] = str(e)
+        return out
+
+    def totp_begin(self, code=""):
+        """Turning authenticator codes on: a new secret for your authenticator app (shown once, as a QR code)."""
+        try:
+            secret = base64.b32encode(os.urandom(20)).decode()
+            out = self._call({"action": "totp_setup", "secret": secret, "code": code or ""})
+            if out.get("error"):
+                return out
+            uri = f"otpauth://totp/Masterlog?secret={secret}&issuer=Masterlog&digits=6&period=30"
+            return {"ok": True, "secret": " ".join(secret[i:i + 4] for i in range(0, 32, 4)), "qr": _qr(uri)}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def totp_finish(self, code):
+        """The first code from the app proves it's set up. Hands back 8 recovery codes, shown this once."""
+        try:
+            codes = ["".join(secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(10)) for _ in range(8)]
+            out = self._call({"action": "totp_confirm", "code": (code or "").strip(), "recovery": [hashlib.sha256(c.encode()).hexdigest() for c in codes]})
+            if out.get("error"):
+                return out
+            return {"ok": True, "codes": [c[:5] + "-" + c[5:] for c in codes]}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def save_recovery(self, codes):
+        """Save as .txt: into your Downloads folder (never the sheet, never Drive)."""
+        try:
+            folder = os.path.join(os.path.expanduser("~"), "Downloads")
+            if not os.path.isdir(folder):
+                folder = os.path.expanduser("~")
+            path = os.path.join(folder, "Masterlog recovery codes.txt")
+            text = ("Masterlog recovery codes\n\nEach code adds one device once, if your phone with the authenticator app is lost.\n"
+                    "Keep this file somewhere safe and offline (a USB stick, a password manager, or printed). Not in your sheet or Drive.\n\n"
+                    + "\n".join(str(c)[:12] for c in (codes or [])[:8]) + "\n")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return {"ok": True, "path": path}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def pair_code(self, code):
+        """This device asks to join with a code from your authenticator app (or a recovery code)."""
+        link = (self._settings.get("sheet_url") or "").strip()
+        try:
+            c = sheet.ScriptClient(link)
+            if not self._vault.get("device"):
+                self._vault.set("device", pair.new_device())
+            out = c._call(body={"action": "pair", "name": socket.gethostname()[:60], "pub": self._vault.get("device")["pub"],
+                                "kind": "deck" if sys.platform.startswith("linux") else "pc", "code": (code or "").strip()})
+        except Exception as e:
+            return {"error": str(e), "code": getattr(e, "code", None)}
+        if not out.get("key"):
+            return {"error": out.get("error") or "That didn't work."}
+        self._settings["sheet_key"] = out["key"]
+        self._settings["joined"] = True
+        self._settings["take_key"] = True        # rejoining after a lockdown: the key your other devices send replaces the old one
+        self._settings.pop("pair_pending", None)
+        self._settings.pop("script_info", None)
+        self._client = None
+        self._write_settings()
+        self._cloud.soon(0.5)
+        return {"ok": True, "title": out.get("title"), "recovery_left": out.get("recovery_left")}
+
+    def device_revoke(self, device_id, code=""):
+        try:
+            return self._call({"action": "device_revoke", "id": device_id, "code": (code or "").strip()})
+        except Exception as e:
+            return {"error": str(e)}
+
+    def lockdown(self, code=""):
+        """Lock everyone out: every other device's key stops working, and the encryption key changes, so files
+        they already have can't open anything sent from now on. This device stays connected with a new key."""
+        try:
+            out = self._call({"action": "lockdown", "code": (code or "").strip()})
+            if out.get("error"):
+                return out
+            self._settings["sheet_key"] = out["key"]
+            self._settings["joined"] = False
+            self._settings.pop("state_meta", None)
+            self._client = None
+            self._vault.set("sync", {"key": base64.b64encode(os.urandom(32)).decode()})
+            self._store.set_meta("cloud_seen", {}, local=True)
+            self._cloud.seen = {}
+            self._write_settings()
+            self._cloud.touch()
+            return {"ok": True}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def phone_link(self):
+        """Add a phone: a QR code for the phone version. It carries only your connection link, which opens
+        nothing without a code from your authenticator app; the part after # never leaves the phone."""
+        try:
+            client = self._need_script()
+            info = self._script_info(client) or {}
+            if not info.get("totp"):
+                return {"error": "Turn on authenticator codes first: the phone joins with one."}
+            url = WEB_APP + "#c=" + base64.urlsafe_b64encode(client.url.encode()).decode().rstrip("=")
+            return {"ok": True, "url": url, "qr": _qr(url)}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def _daily_snapshot(self):
+        if self._store.ready and snapshots.due(self._dir):
+            snapshots.save(self._dir, self._store.snapshot())
+
+    def snapshot_list(self):
+        return {"device": snapshots.listing(self._dir)[:40], "drive": (self._store.meta.get("drive_snaps") or {})}
+
+    def snapshot_restore(self, name, where="device"):
+        try:
+            if where == "drive":
+                client = self._script()
+                if not client or not re.fullmatch(r"ml-snap-\d\d\.bin", name or ""):
+                    raise ValueError("No such snapshot.")
+                data = (client.file_get(name) or {}).get("data")
+                snap = cloud.unseal(self._cloud.key(), base64.b64decode(data))
+            else:
+                snap = snapshots.load(self._dir, name)
+            snapshots.save(self._dir, self._store.snapshot(), "before-restore")
+            n = self._store.restore_snapshot(snap)
+            return {"ok": True, "rows": n}
+        except Exception as e:
+            return {"error": str(e) or "Couldn't restore that snapshot."}
+
+    def export_csv(self):
+        """Export: a zip with every tab as a CSV file (opens in Excel or Google Sheets), in the backups folder."""
+        try:
+            b = backup.make(self._dir, self.sync(), {k: self._settings.get(k) for k in SHARED_PREFS})
+            self.open_backups()
+            return {"ok": True, "file": b["file"]}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def export_sheet(self):
+        """Export to sheet: your library written into your sheet's tabs (changed cells only; nothing deleted)."""
+        try:
+            client = self._need_script()
+            if not (self._script_info(client) or {}).get("sheet", True):
+                raise ValueError("Your connection has no sheet. Use Save as CSV instead.")
+            done = {}
+            for tab in storemod.TABS:
+                headers, rows = self._store.table(tab)
+                out = self._call({"action": "sheet_write", "tab": tab, "headers": headers, "rows": rows}, client)
+                if out.get("error"):
+                    raise ValueError(out["error"])
+                done[tab] = {"changed": out.get("changed", 0), "added": out.get("added", 0)}
+            return {"ok": True, "tabs": done}
+        except Exception as e:
+            return {"error": str(e)}
 
     # ----- the tray (tray.py): closing hides Masterlog there when you've chosen so -----
     def _wants_tray(self):
@@ -2303,6 +2520,7 @@ class Api:
         except Exception:
             pass
         self._hidden = True
+        self._cloud.soon(0.2)          # in the tray: send what's waiting now
         self._page_background(True)
         self._tray.tell_once()
 
@@ -2328,13 +2546,44 @@ class Api:
             self._tray_stop()   # the icon was only there for a start with Windows
 
     def _on_closing(self, *_):
-        """The window's own close (Alt+F4, Windows' title bar): to the tray instead, when you've chosen so."""
+        """The window's own close (Alt+F4, Windows' title bar, Windows shutting down): to the tray instead, when
+        you've chosen so. Changes not yet on your other devices go up first; if they can't, Masterlog stays open
+        and says so (Windows then offers to shut down anyway)."""
         if self._wants_tray():
             threading.Thread(target=self._hide_to_tray, daemon=True).start()
             return False
+        if not getattr(self, "_quit_anyway", False) and not self._cloud.flush(6):
+            threading.Thread(target=self._warn_close, daemon=True).start()
+            return False
         return True
 
-    def quit_app(self):
+    def _warn_close(self):
+        self._show_window()
+        try:
+            self._window.evaluate_js("window.closeWarning && closeWarning()")
+        except Exception:
+            pass
+
+    def cloud_status(self):
+        return self._cloud.status()
+
+    def cloud_now(self):
+        """The sync light, clicked: send and fetch now."""
+        ok = self._cloud.run()
+        return {**self._cloud.status(), "ok": ok}
+
+    def cloud_nudge(self):
+        self._cloud.nudge()
+        return True
+
+    def quit_app(self, force=False):
+        """Quit (tray menu, close button, Close anyway). Changes still waiting go up first, for up to 8 seconds;
+        if they can't, the page asks: Retry, Close anyway or Keep open."""
+        if not force and self._cloud.pending:
+            if not self._cloud.flush(8):
+                threading.Thread(target=self._warn_close, daemon=True).start()
+                return {"warn": True, **self._cloud.status()}
+        self._quit_anyway = True
         self._quitting = True
         try:
             self._cards.shutdown()
@@ -2416,12 +2665,7 @@ class Api:
         client = self._script()
         if not client:
             return {"error": "Connect your sheet first."}
-        current = getattr(self, "_script_current", None)
-        if current is None:
-            try:
-                current = client.read().get("script_version") or 1
-            except Exception as e:
-                return {"error": str(e)}
+        current = (self._script_info(client, force=True) or {}).get("v") or 10
         bundled = self._script_bundled()[0]
         if current >= bundled:
             return {"ok": True, "version": current}
@@ -2690,22 +2934,12 @@ class Api:
             elif f.get("key"):
                 self._art.adopt(f["key"], {"src": "custom", "data": data, "t": f.get("t")})
 
-    def _state_sync_bg(self, client):
-        self._state_busy = True
-        try:
-            if self._state_sync(client):
-                self._state_changed = True
-        except Exception:
-            pass
-        finally:
-            self._state_busy = False
-
-    def _state_sync(self, client):
+    def _state_sync(self, client, got=None):
         if not self._vault.get("sync") and not self._settings.get("joined"):
             self._vault.set("sync", {"key": base64.b64encode(os.urandom(32)).decode()})
         meta = self._settings.setdefault("state_meta", {})      # section -> {"hash", "t"} as this PC last knew it
-        got = client.state_get() or {}
-        remote = got.get("state") or {}
+        got = got if got is not None else (client.state_get() or {})
+        remote = {k: v for k, v in (got.get("state") or {}).items() if not k.startswith(cloud.PREFIX)}
         local = self._state_sections()
         now = time.time()
         for name, data in local.items():
@@ -2716,9 +2950,10 @@ class Api:
             elif meta[name].get("hash") != h:
                 meta[name] = {"hash": h, "t": now}             # changed here since last time
         # a PC you allowed in the sheet gets the sealing key from one of your other PCs, wrapped for it alone
-        if not self._vault.get("sync") and got.get("wrapped") and self._vault.get("device"):
+        if (not self._vault.get("sync") or self._settings.get("take_key")) and got.get("wrapped") and self._vault.get("device"):
             try:
                 self._vault.set("sync", {"key": base64.b64encode(pair.unwrap(got["wrapped"], self._vault.get("device"))).decode()})
+                self._settings.pop("take_key", None)
                 local = self._state_sections()
                 meta.pop("secrets", None)
             except Exception:
@@ -2771,6 +3006,36 @@ class Api:
                 self._window.destroy()
         finally:
             os._exit(0)
+
+
+# changes to these reach your other devices a few seconds later (settings, your covers and banners, logos, marks)
+TOUCHES = ("save_settings", "set_pref", "pick_cover", "set_cover", "clear_cover", "pick_book_cover", "set_book_cover",
+           "clear_book_cover", "set_logo", "remove_logo", "mark_dlc", "hide_games", "choose_ambience", "clear_ambience",
+           "set_price_alert", "undo_rename")
+
+
+def _touching(fn):
+    @functools.wraps(fn)
+    def call(self, *a, **k):
+        out = fn(self, *a, **k)
+        try:
+            self._cloud.touch()
+        except Exception:
+            pass
+        return out
+    call.__signature__ = inspect.signature(fn)      # pywebview reads the arguments from here
+    return call
+
+
+for _n in TOUCHES:
+    setattr(Api, _n, _touching(getattr(Api, _n)))
+
+
+def _qr(text):
+    """A QR code as an SVG data link (segno: small, pure Python)."""
+    import segno
+    svg = segno.make(text, error="m").svg_inline(scale=5, dark="#0b1020", light="#ffffff", border=2)
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
 def _safe(fn, *a):

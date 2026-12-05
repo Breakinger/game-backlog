@@ -321,7 +321,7 @@
   "title": "Disc Two",
   "major": "2.0",
   "from": 70,
-  "to": null,
+  "to": 72,
   "date": "2026-12-03",
   "highlights": [
    "Faster all round: the library draws about ten times fewer layers, scrolling is smoother, History opens quicker, and Diagnostics now names any slow moment",
@@ -364,6 +364,29 @@
      "OLED care, on by default: the screen dims when you leave Masterlog alone, then goes dark with a slowly moving clock, and the top bar shifts by a pixel or two now and then (Settings → Sound & look)"
     ]
    }
+  ]
+ },
+ {
+  "n": 15,
+  "title": "Memory Card",
+  "major": "2.1",
+  "from": 73,
+  "to": null,
+  "date": "2026-12-06",
+  "highlights": [
+   "Your library now lives on each device, so every click and edit is instant and works offline",
+   "Sync between your PCs, Steam Deck and phone happens by itself through your own Google Drive: a few seconds after a change, when you open the app, and again when you close it",
+   "Covers, banners, custom games, ratings, runs, books and shared settings all follow you; the newest edit wins",
+   "If changes haven't gone up when you close, Masterlog says so and offers Retry, Close anyway or Keep open; a small light in the top bar shows sync at a glance",
+   "Everything synced is encrypted on your device before it leaves, so even Google sees only scrambled files",
+   "New devices join only with a code from your authenticator app (like Google Authenticator), with 8 recovery codes for emergencies",
+   "See every connected device in Settings → Sync & security, disconnect any of them, or lock everything down in one click",
+   "iPhone: open Masterlog in Safari and Add to Home Screen to browse your library, open game pages and change status or progress",
+   "A snapshot of your library every day, the last 30 kept on this PC and in your Drive, with restore in Settings",
+   "Export to your Google Sheet or to CSV whenever you like",
+   "Updates are signed, and Masterlog refuses any update that isn't",
+   "Fixed: with the taskbar on auto-hide, it now pops up over a maximized Masterlog",
+   "Sheet connection script 11 (paste once; Settings shows how)"
   ]
  }
 ]
