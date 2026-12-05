@@ -283,6 +283,20 @@ class Heroic:
         return out
 
 
+def played_ts(v):
+    """When a game was last played, as Unix seconds: Steam gives seconds, PSN, Xbox and Heroic give ISO dates."""
+    if not v:
+        return 0
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        from datetime import datetime, timezone
+        d = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+    except Exception:
+        return 0
+
+
 # ---------------- itch.io ----------------
 
 class Itch:
@@ -499,6 +513,7 @@ class Accounts:
                         pass
                 out.append({"id": f"steam:{appid}", "name": g.get("name", ""), "platform": "Steam", "minutes": g.get("playtime_forever", 0),
                             "last_played": g.get("rtime_last_played") or None, "appid": appid,
+                            "recent_minutes": g.get("playtime_2weeks") or 0,
                             "achievements": ach and ach.get("total") and {"done": ach["done"], "total": ach["total"]},
                             "complete": bool(ach and ach.get("total") and ach["done"] == ach["total"])})
             return out
@@ -651,8 +666,10 @@ class Accounts:
                             mins = max(0, mins - idled)   # card idling isn't playing: keep the hours real
                             f["idle_minutes"] = idled
                     f["minutes"] = max(f.get("minutes") or 0, mins)
-                    if a.get("last_played"):
-                        f["last_played"] = a["last_played"]
+                    if a.get("last_played") and played_ts(a["last_played"]) >= played_ts(f.get("last_played")):
+                        f["last_played"] = a["last_played"]   # the newest of every account that has it
+                    if a.get("recent_minutes"):
+                        f["recent_minutes"] = max(f.get("recent_minutes") or 0, a["recent_minutes"])
                     if a.get("achievements"):
                         f["achievements"] = a["achievements"]
                     if a.get("trophies"):

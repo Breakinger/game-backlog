@@ -117,7 +117,7 @@ function bindGlobal() {
     if (more) {
       const s = shelves()[+more.dataset.shelf];
       const pre = s?.preset || {};
-      state.filter = { q: "", status: asSet(pre.status), plats: new Set(pre.plats || []), prio: new Set(), formats: new Set(), sort: s?.title.startsWith("Finished") ? "recent" : "priority" };
+      state.filter = { q: "", status: asSet(pre.status), plats: new Set(pre.plats || []), prio: new Set(), formats: new Set(), sort: pre.sort || (s?.title.startsWith("Finished") ? "recent" : "priority") };
       return go(more.dataset.go);
     }
     const yr = e.target.closest(".year > button");
@@ -1035,6 +1035,13 @@ const Pad = (() => {
     if (!pad) { stop(); return; }
     const walking = Walk.active && !$("#panel").classList.contains("open");
     const btn = i => !!pad.buttons[i]?.pressed || (pad.buttons[i]?.value || 0) > 0.5;
+    // OLED care: the press that wakes a dimmed screen only wakes it; nothing happens until every button is let go
+    const anyDown = () => pad.buttons.some((b, i) => btn(i)) || pad.axes.slice(0, 2).some(a => Math.abs(a) > 0.55);
+    if (OLED.stage && anyDown()) { oledPoke(); OLED.hold = true; }
+    if (OLED.hold) {
+      if (anyDown()) { pad.buttons.forEach((b, i) => { held[i] = btn(i); }); lastInput = now; schedule(); return; }
+      OLED.hold = false;
+    }
     let acted = false;
     const press = (i, fn) => { const on = btn(i); if (on && !held[i] && !walking) { fn(); acted = true; } held[i] = on; };
     if (!walking) {
@@ -1069,7 +1076,7 @@ const Pad = (() => {
     press(8, () => { switchCatalog(state.catalog === "books" ? "games" : "books"); requestAnimationFrame(() => focusFirst()); });
     press(9, toggleBigPicture);
     press(11, () => Walk.active ? Walk.close() : openWalk());
-    if (acted) { lastInput = now; if (!document.body.classList.contains("pad")) showHints(true); }
+    if (acted) { lastInput = now; oledPoke(); if (!document.body.classList.contains("pad")) showHints(true); }
     if (document.body.classList.contains("pad")) hintText();
     schedule();
   }

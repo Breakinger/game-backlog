@@ -155,6 +155,8 @@ function openSettings(showHowTo, tab = "sheet") {
   f.big_picture.checked = !!st.big_picture;
   f.smooth_scroll.checked = st.smooth_scroll !== false;
   f.fx_level.value = st.fx_level || "full";
+  f.oled_care.checked = st.oled_care !== false;
+  f.oled_dim.value = String(st.oled_dim || 5);
   f.close_to_tray.value = st.close_to_tray ? "1" : "";
   f.start_with_windows.checked = !!st.start_with_windows;
   f.close_to_tray.disabled = f.start_with_windows.disabled = !st.tray_available;
@@ -237,6 +239,7 @@ function soundSettings() {
     smooth_scroll: f.smooth_scroll.checked, native_titlebar: f.native_titlebar.checked, pad_scroll: +f.pad_scroll.value,
     steam_cc: f.steam_cc.value, ps_locale: f.ps_locale.value, money: f.money_gel.checked ? "GEL" : "native", auto_names: f.auto_names.checked,
     eshop_country: f.eshop_country.value, xbox_market: f.xbox_market?.value || "US", fx_level: f.fx_level.value,
+    oled_care: f.oled_care.checked, oled_dim: +f.oled_dim.value,
     ...(state.settings.tray_available ? { close_to_tray: f.close_to_tray.value === "1", start_with_windows: f.start_with_windows.checked } : {}) };
 }
 /* Effects: Full, Light (moving only under the pointer) or Off */

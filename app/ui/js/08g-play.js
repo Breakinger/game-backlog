@@ -39,7 +39,7 @@ async function playGame(g, store) {
   toast(`Starting ${g.name} with ${STORE_NAME[pick.store] || pick.store}…`);
   const r = await Promise.resolve(api?.play(g.name, pick.store)).catch(e => ({ error: String(e) }));
   if (r?.error) { toast(r.error, "err"); loadInstalled(true); }
-  else try { FX.play.open?.(); } catch {}
+  else { noteLaunch(g.name); try { FX.play.open?.(); } catch {} }
 }
 // a capture listener, so pressing ▶ on a cover starts the game instead of opening its page
 document.addEventListener("click", e => {

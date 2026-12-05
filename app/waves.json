@@ -353,6 +353,16 @@
      "If the page itself fails to start, it now says why with a Try again button, instead of an empty screen",
      "What went wrong is kept in Settings → Source status → Copy diagnostics"
     ]
+   },
+   {
+    "v": "2.0.2",
+    "date": "2026-12-05",
+    "notes": [
+     "Recent games at the top of Home: what you played last, grouped by Today, Yesterday, This week and month, the newest one wide with its time played and a Play button, then the rest of Continue playing",
+     "The big game banner on Home is now a slim strip",
+     "Installed: a Library filter and a Home row for games installed on this PC, plus a Recently played sort",
+     "OLED care, on by default: the screen dims when you leave Masterlog alone, then goes dark with a slowly moving clock, and the top bar shifts by a pixel or two now and then (Settings → Sound & look)"
+    ]
    }
   ]
  }

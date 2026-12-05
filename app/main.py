@@ -73,7 +73,7 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
-         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model")
+         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
@@ -1535,7 +1535,8 @@ class Api:
             m, items = self._installed_map(bool(force))
         except Exception as e:
             return {"games": {}, "found": 0, "error": str(e)}
-        return {"games": {n: [{"store": x["store"], "platform": launch.STORE_PLATFORM.get(x["store"]), "id": x["id"], "via": x.get("via", x["store"])}
+        return {"games": {n: [{"store": x["store"], "platform": launch.STORE_PLATFORM.get(x["store"]), "id": x["id"], "via": x.get("via", x["store"]),
+                                   "last": x.get("last") or 0}
                               for x in v] for n, v in m.items()},
                 "found": len(items), "stores": sorted({x["store"] for x in items})}
 

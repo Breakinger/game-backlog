@@ -220,6 +220,10 @@
       <label>Effects on covers (flames, glows, sparks)
         <select name="fx_level"><option value="full">Full: always moving</option><option value="light">Light: they move while you point at a cover</option><option value="off">Off: still, for older or slower PCs</option></select>
       </label>
+      <label class="check"><input type="checkbox" name="oled_care"> OLED care: protect your screen from burn-in</label>
+      <label>Dim the screen after
+        <select name="oled_dim"><option value="2">2 minutes without input</option><option value="5">5 minutes without input</option><option value="10">10 minutes without input</option><option value="20">20 minutes without input</option></select></label>
+      <p class="fine">The screen dims when you leave Masterlog alone, then goes dark with only a slowly moving clock. Any key, click or button wakes it. The top bar also moves by a pixel or two every few minutes so it never sits in one place. Playing trailers keep it awake.</p>
       <label class="check"><input type="checkbox" name="smooth_scroll"> Smooth scrolling (takes effect after a restart)</label>
       <label class="check win-only"><input type="checkbox" name="native_titlebar"> Use Windows' own title bar instead of Masterlog's (takes effect after a restart)</label>
       <p class="fine">Pick an audio file on this PC (MP3, OGG, M4A, WAV). If it carries intro and loop marks, the intro plays at startup and the rest loops seamlessly. The file stays on this PC. Ambience pauses when Masterlog isn't the window you're using.</p>
@@ -411,6 +415,8 @@
 <script src="js/08f-sidebar.js"></script>
 <script src="js/08g-play.js"></script>
 <script src="js/08h-assistant.js"></script>
+<script src="js/08i-recent.js"></script>
+<script src="js/08j-oled.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>
