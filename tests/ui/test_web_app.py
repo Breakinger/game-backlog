@@ -1,0 +1,111 @@
+"""2.1 phone version (web/): joins with an authenticator code, gets the encryption key wrapped by a PC, reads the
+PC's sealed library, and an edit on the phone reaches the PC. Real crypto on both sides (Python and the browser);
+only Google's script is stood in for."""
+import base64
+import functools
+import http.server
+import json
+import os
+import pathlib
+import sys
+import threading
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "app"))
+sys.path.insert(0, str(ROOT / "tests"))
+import cloud  # noqa: E402
+import pair  # noqa: E402
+import store  # noqa: E402
+from test_cloud import RAW, Device, FakeScript  # noqa: E402
+
+LINK = "https://script.google.com/macros/s/AKfycbTESTtestTESTtestTEST123/exec"
+
+
+class Script(FakeScript):
+    """Adds what the phone uses: pairing with a code, keys per device, the sealing key wrapped for the phone."""
+    def __init__(self):
+        super().__init__()
+        self.devices, self.wrapped = {"main": "pc-key"}, {}
+
+    def answer(self, body):
+        a = body.get("action")
+        if a == "pair":
+            if body.get("code") != "123456":
+                return {"error": "That code isn't right.", "code": "bad_code"}
+            self.devices["phone"] = "phone-key-" + "x" * 40
+            self.phone_pub = body["pub"]
+            return {"key": self.devices["phone"], "device": "phone"}
+        who = next((d for d, k in self.devices.items() if k == body.get("key")), None)
+        if not who:
+            return {"error": "not connected", "code": "auth"}
+        if a == "state_get":
+            return {**self.state_get(), "wrapped": self.wrapped.get(who, "")}
+        if a == "state_put":
+            self.state_put(body["sections"]); return {"ok": True}
+        if a == "file_put":
+            self.file_put(body["name"], body["data"], body.get("mime")); return {"ok": True}
+        if a == "file_get":
+            return self.file_get(body["name"])
+        return {"error": "Unknown action: " + str(a)}
+
+
+@pytest.fixture
+def served():
+    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT / "web"))
+    http.server.ThreadingHTTPServer.allow_reuse_address = True
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), h)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/"
+    srv.shutdown()
+
+
+def test_phone_joins_reads_and_edits(served, tmp_path):
+    script, key = Script(), os.urandom(32)
+    pc = Device(tmp_path, "pc", script, key)
+    if pc.cloud.timer:
+        pc.cloud.timer.cancel()
+    pc.store.import_sheet(RAW, ["Alan Wake"], "Backlog", {"games": {"Status": ["Library", "Playing", "Completed", "Wishlist"]}})
+    pc.cloud.run()
+    with sync_playwright() as p:
+        exe = os.environ.get("CHROME")
+        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else p.chromium.launch(args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("console", lambda m: m.type == "error" and "Content Security Policy" in m.text and errors.append(m.text))
+        pg.route("https://script.google.com/**", lambda route: route.fulfill(
+            status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+            body=json.dumps(script.answer(json.loads(route.request.post_data or "{}")))))
+        bad = base64.urlsafe_b64encode(b"https://evil.example/exec").decode().rstrip("=")
+        pg.goto(served + "#c=" + bad)
+        pg.wait_for_timeout(800)
+        assert pg.locator("#linkForm").count(), "a link that isn't a Google script is refused"
+        pg.goto(served + "#c=" + base64.urlsafe_b64encode(LINK.encode()).decode().rstrip("="))
+        pg.reload()
+        pg.wait_for_timeout(800)
+        pg.fill("#code", "000000"); pg.press("#code", "Enter"); pg.wait_for_timeout(500)
+        assert "isn't right" in pg.locator("#err").inner_text()
+        pg.fill("#code", "123 456"); pg.press("#code", "Enter"); pg.wait_for_timeout(1500)
+        assert "#c=" not in pg.url, "the link leaves the address bar once used"
+        assert "Waiting for your PC" in pg.locator("#syncText").inner_text()
+        # the PC's next sync wraps the encryption key for the phone (pair.wrap, as main.py does for keys_wanted)
+        script.wrapped["phone"] = pair.wrap(key, script.phone_pub)
+        pg.click("#syncBtn"); pg.wait_for_timeout(2500)
+        pg.click("[data-view=all]"); pg.wait_for_timeout(300)
+        names = pg.locator(".list b").all_inner_texts()
+        assert names == ["Alan Wake", "Alien: Isolation"], names
+        assert pg.locator("#syncText").inner_text() == "Synced"
+        pg.locator(".list button", has_text="Alien").click(); pg.wait_for_timeout(300)
+        pg.select_option("#editForm select[name=status]", "Playing")
+        pg.fill("#editForm [name=hours]", "7.5")
+        pg.fill("#editForm [name=notes]", "<script>alert(1)</script>")
+        pg.click("#editForm button[value=save]"); pg.wait_for_timeout(4500)
+        assert not pg.locator(".list script").count()
+        b.close()
+    pc.cloud.run()
+    alien = {g["name"]: g for g in pc.store.read()["games"]}["Alien: Isolation"]
+    assert (alien["status"], alien["hours"], alien["notes"]) == ("Playing", 7.5, "<script>alert(1)</script>")
+    assert not errors, errors

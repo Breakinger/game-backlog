@@ -4,6 +4,8 @@ Windows lets a running .exe be renamed but not overwritten, so an update downloa
 the app, renames the running file to *.old.exe, moves the new one into its place, starts it, and exits.
 The leftover *.old.exe is deleted the next time the app starts.
 """
+import base64
+import hashlib
 import json
 import os
 import sys
@@ -18,6 +20,35 @@ REPO = "Breakinger/game-backlog"
 # Windows builds update from the .exe; the Steam Deck (Linux) build from its AppImage
 ASSETS = ("Masterlog-SteamDeck.AppImage",) if platforms.LINUX else ("Masterlog.exe", "GameBacklog.exe")
 UA = "Masterlog-updater"
+# 2.1: every build is signed by the release job with a private key that exists only in the repository's encrypted
+# Actions secrets. The app checks the signature against this public key before it replaces itself, so a swapped
+# or tampered download (or a release someone added without the key) is refused.
+SIGNING_PUB = "OReD7rLEZsGuPXnzWY0XfMH7/6ivLxFnFT2t88zPU4E="
+SIGS = "signatures.json"
+
+
+def signed_message(name, version, digest):
+    return f"masterlog update v1\n{name}\n{version}\n{digest}".encode()
+
+
+def verify(path, name, version, sigs, pub=SIGNING_PUB):
+    """True when `path` is exactly the file the release job signed as `name` for `version`."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    entry = (sigs or {}).get("files", {}).get(name) or {}
+    if sigs.get("version") != version or not entry.get("sig"):
+        return False
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    if digest != entry.get("sha256"):
+        return False
+    try:
+        Ed25519PublicKey.from_public_bytes(base64.b64decode(pub)).verify(base64.b64decode(entry["sig"]), signed_message(name, version, digest))
+        return True
+    except Exception:
+        return False
 
 
 def _ver(v):
@@ -61,7 +92,9 @@ class Updater:
         assets = {a.get("name"): a for a in rel.get("assets", [])}
         asset = next((assets[n] for n in ASSETS if n in assets), None)
         tag = rel.get("tag_name", "")
-        self.latest = {"version": tag.lstrip("v"), "url": asset and asset["browser_download_url"],
+        sig = assets.get(SIGS)
+        self.latest = {"version": tag.lstrip("v"), "url": asset and asset["browser_download_url"], "name": asset and asset.get("name"),
+                       "sigs": sig and sig["browser_download_url"],
                        "size": asset and asset.get("size"), "notes": rel.get("body") or "", "page": rel.get("html_url")}
         return {"current": VERSION, "latest": self.latest["version"], "title": rel.get("name") or "",
                 "available": bool(asset) and VERSION != "dev" and _ver(tag) > _ver(VERSION),
@@ -99,6 +132,13 @@ class Updater:
                 raise ValueError("The download isn't a Linux program.")
             if self.progress["total"] and os.path.getsize(new) != self.progress["total"]:
                 raise ValueError("The download was cut off. Try again.")
+            self.progress["state"] = "checking"
+            sigs = None
+            if self.latest.get("sigs"):
+                with urllib.request.urlopen(urllib.request.Request(self.latest["sigs"], headers={"User-Agent": UA}), timeout=30) as r:
+                    sigs = json.loads(r.read(256 * 1024))
+            if not sigs or not verify(new, self.latest.get("name") or ASSETS[0], self.latest["version"], sigs):
+                raise ValueError("This update isn't signed with Masterlog's key, so it wasn't installed. Nothing changed.")
             self.progress["state"] = "installing"
             if platforms.WINDOWS:
                 # Windows won't overwrite or delete a running .exe, but it will rename it. A copy from the last update

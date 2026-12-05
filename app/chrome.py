@@ -23,6 +23,10 @@ DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE = 35, 20
 WM_GETMINMAXINFO = 0x0024
 MONITOR_DEFAULTTONEAREST = 2
 SM_CXSIZEFRAME, SM_CYSIZEFRAME, SM_CXPADDEDBORDER = 32, 33, 92
+WM_SETTINGCHANGE, SPI_SETWORKAREA = 0x001A, 0x002F
+ABM_GETAUTOHIDEBAREX = 0x0000000B
+ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM = 0, 1, 2, 3
+AUTOHIDE_GAP = 2   # px left free at an auto-hidden taskbar's edge, so Windows doesn't treat Masterlog as fullscreen
 
 ok = sys.platform == "win32"
 if ok:
@@ -59,6 +63,26 @@ if ok:
                     ("ptMinTrackSize", wintypes.POINT), ("ptMaxTrackSize", wintypes.POINT)]
 
     user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+
+    class APPBARDATA(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", wintypes.HWND), ("uCallbackMessage", wintypes.UINT), ("uEdge", wintypes.UINT),
+                    ("rc", wintypes.RECT), ("lParam", wintypes.LPARAM)]
+
+    shell32 = ctypes.windll.shell32
+    shell32.SHAppBarMessage.argtypes = [wintypes.DWORD, ctypes.POINTER(APPBARDATA)]
+    shell32.SHAppBarMessage.restype = ctypes.c_size_t
+
+    def _autohide_edges(mon):
+        """Edges of this monitor with an auto-hidden taskbar (Settings → Taskbar → Automatically hide)."""
+        out = set()
+        for edge in (ABE_LEFT, ABE_TOP, ABE_RIGHT, ABE_BOTTOM):
+            abd = APPBARDATA(cbSize=ctypes.sizeof(APPBARDATA), uEdge=edge, rc=mon)
+            try:
+                if shell32.SHAppBarMessage(ABM_GETAUTOHIDEBAREX, ctypes.byref(abd)):
+                    out.add(edge)
+            except Exception:
+                pass
+        return out
 
     def _frame(hwnd):
         """The width of the invisible resize border at this window's DPI."""
@@ -160,10 +184,27 @@ class Chrome:
                                 mm.ptMaxPosition.y = work.top - mon.top - fy
                                 mm.ptMaxSize.x = (work.right - work.left) + 2 * fx
                                 mm.ptMaxSize.y = (work.bottom - work.top) + 2 * fy
+                                # an auto-hidden taskbar needs a sliver of screen to slide in from: stop just short of
+                                # that edge (a window covering the whole monitor counts as fullscreen, and Windows then
+                                # keeps the taskbar down)
+                                hide = _autohide_edges(mon) if (work.left, work.top, work.right, work.bottom) == (mon.left, mon.top, mon.right, mon.bottom) else ()
+                                if ABE_LEFT in hide:
+                                    mm.ptMaxPosition.x += fx + AUTOHIDE_GAP
+                                    mm.ptMaxSize.x -= fx + AUTOHIDE_GAP
+                                if ABE_RIGHT in hide:
+                                    mm.ptMaxSize.x -= fx + AUTOHIDE_GAP
+                                if ABE_TOP in hide:
+                                    mm.ptMaxPosition.y += fy + AUTOHIDE_GAP
+                                    mm.ptMaxSize.y -= fy + AUTOHIDE_GAP
+                                if ABE_BOTTOM in hide:
+                                    mm.ptMaxSize.y -= fy + AUTOHIDE_GAP
                                 mm.ptMaxTrackSize.x = max(mm.ptMaxTrackSize.x, mm.ptMaxSize.x)
                                 mm.ptMaxTrackSize.y = max(mm.ptMaxTrackSize.y, mm.ptMaxSize.y)
                     except Exception:
                         pass
+                elif msg == WM_SETTINGCHANGE and wp == SPI_SETWORKAREA and user32.IsZoomed(h):
+                    # the taskbar moved or switched to auto-hide while maximized: fit again
+                    threading.Timer(0.3, lambda: (user32.ShowWindow(h, SW_RESTORE), user32.ShowWindow(h, SW_MAXIMIZE))).start()
                 return res
             self._proc = SUBCLASSPROC(proc)
             if not comctl32.SetWindowSubclass(hwnd, self._proc, 0x4D4C, 0):

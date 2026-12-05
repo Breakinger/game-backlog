@@ -1,0 +1,311 @@
+/* Masterlog on your phone (2.1): browse your library, open a game, change its status and progress.
+   Talks only to your own connection script (the link from Masterlog's QR code), joins with a code from your
+   authenticator app, and reads and writes the same encrypted sync files as your PCs. Nothing about your library
+   is in this page or on GitHub: it lives on this phone (IndexedDB) and, sealed, in your own Drive.
+   Can't do here: launching games, linking accounts, card idling, covers your PCs found by themselves. */
+"use strict";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const LABEL_FILE = enc.encode("masterlog library v1"), LABEL_WRAP = enc.encode("masterlog wrap");
+const TABS = ["games", "plays", "books"];
+const FIELD = /^[a-z0-9%_ ]{1,40}$/;
+const MAX_TEXT = 20000;
+
+/* ---------- this phone's own storage ---------- */
+const idb = (() => {
+  let p;
+  const open = () => p || (p = new Promise((ok, no) => {
+    const r = indexedDB.open("masterlog", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, no) => { const t = db.transaction("kv", mode); const r = fn(t.objectStore("kv")); t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); }); };
+  return { get: k => tx("readonly", s => s.get(k)), set: (k, v) => tx("readwrite", s => s.put(v, k)), clear: () => tx("readwrite", s => s.clear()) };
+})();
+
+const S = { conf: null, lib: { rows: {}, meta: {}, seen: {}, pending: 0 }, view: "playing", q: "", status: "idle", error: "", covers: {} };
+
+/* ---------- your connection script ---------- */
+function validLink(url) {
+  try { const u = new URL(url); return u.protocol === "https:" && u.hostname === "script.google.com" && /^\/macros\/s\/[\w-]{20,}\/exec$/.test(u.pathname) && !u.search && !u.hash; }
+  catch { return false; }
+}
+async function call(body) {
+  if (!validLink(S.conf?.url)) throw new Error("No connection link.");
+  const r = await fetch(S.conf.url, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+  const out = await r.json();
+  if (out.error) { const e = new Error(out.error); e.code = out.code; throw e; }
+  return out;
+}
+const authed = body => call({ ...body, key: S.conf.key });
+
+/* ---------- encryption: the same as the PCs (pair.py, cloud.py) ---------- */
+async function hkdf(secret, salt, info) {
+  const k = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode(info) }, k, 256));
+}
+async function unwrap(blobB64) {
+  const blob = unb64(blobB64), eph = blob.slice(0, 32), nonce = blob.slice(32, 44), ct = blob.slice(44);
+  const ephKey = await crypto.subtle.importKey("raw", eph, { name: "X25519" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: ephKey }, S.conf.priv, 256));
+  const salt = new Uint8Array(64); salt.set(eph); salt.set(unb64(S.conf.pub), 32);
+  const k = await crypto.subtle.importKey("raw", await hkdf(shared, salt, "masterlog wrap v1"), "AES-GCM", false, ["decrypt"]);
+  const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: LABEL_WRAP }, k, ct);
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);   // kept on this phone, never readable again
+}
+async function gz(bytes, how) {
+  const s = new Blob([bytes]).stream().pipeThrough(how === "in" ? new CompressionStream("gzip") : new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function openFile(bytes) {
+  if (bytes[0] !== 77 || bytes[1] !== 76 || bytes[2] !== 49) throw new Error("Not a Masterlog file.");
+  const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(3, 15), additionalData: LABEL_FILE }, S.conf.seal, bytes.slice(15));
+  return JSON.parse(dec.decode(await gz(new Uint8Array(raw), "out")));
+}
+async function sealFile(obj) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: LABEL_FILE }, S.conf.seal, await gz(enc.encode(JSON.stringify(obj)), "in")));
+  const out = new Uint8Array(15 + ct.length); out.set([77, 76, 49]); out.set(nonce, 3); out.set(ct, 15);
+  return out;
+}
+
+/* ---------- your library: rows with a time on every field, newest edit wins (store.py) ---------- */
+const alive = r => !r.del || Math.max(0, ...Object.values(r.ft).map(t => t[0])) > r.del;
+const later = (a, b) => !b || a[0] > b[0] || (a[0] === b[0] && String(a[1]) > String(b[1]));
+function merge(snap) {
+  let n = 0;
+  for (const it of Array.isArray(snap?.rows) ? snap.rows.slice(0, 50000) : []) {
+    if (!it || typeof it.u !== "string" || !/^[0-9a-f]{8,40}$/.test(it.u) || !TABS.includes(it.tab) || typeof it.f !== "object" || typeof it.ft !== "object") continue;
+    const del = Number.isInteger(it.del) && it.del > 0 ? it.del : 0;
+    const mine = S.lib.rows[it.u] || (S.lib.rows[it.u] = { tab: it.tab, f: {}, ft: {}, del: 0 });
+    if (mine.tab !== it.tab) continue;
+    for (const [k, t] of Object.entries(it.ft).slice(0, 80)) {
+      const v = it.f[k] ?? "";
+      if (!FIELD.test(k) || typeof v !== "string" || !Array.isArray(t) || t.length !== 2 || !Number.isInteger(t[0]) || typeof t[1] !== "string") continue;
+      if (later(t, mine.ft[k])) { mine.f[k] = v.slice(0, MAX_TEXT); mine.ft[k] = [t[0], t[1].slice(0, 40)]; n++; }
+    }
+    if (del > (mine.del || 0)) { mine.del = del; n++; }
+  }
+  for (const k of ["ranking", "options", "title"]) {
+    const m = snap?.meta?.[k], cur = S.lib.meta[k];
+    if (m && typeof m === "object" && Number.isInteger(m.t) && (!cur || m.t > cur.t)) { S.lib.meta[k] = { v: m.v, t: m.t, d: String(m.d || "").slice(0, 40) }; n++; }
+  }
+  return n;
+}
+function live(tab) {
+  return Object.entries(S.lib.rows).filter(([, r]) => r.tab === tab && alive(r)).map(([u, r]) => ({ u, ...r.f }))
+    .sort((a, b) => (+a._pos || 0) - (+b._pos || 0));
+}
+const today = () => new Date().toISOString().slice(0, 10);
+const STAMPS = [["games", "completed", "status", "Completed"], ["games", "dropped", "status", "Dropped"], ["plays", "finished on", "finished", "TRUE"], ["books", "finished", "status", "Read"]];
+function edit(uid, changes) {
+  const r = S.lib.rows[uid], t = Date.now(), dev = S.conf.device, before = { ...r.f };
+  for (const [k, v] of Object.entries(changes)) if (r.f[k] !== v) { r.f[k] = String(v).slice(0, MAX_TEXT); r.ft[k] = [t, dev]; }
+  for (const [tab, date, by, when] of STAMPS) {        // the sheet's formulas, as on your PCs
+    if (tab !== r.tab) continue;
+    if (r.f[by] === when && !r.f[date]) { r.f[date] = today(); r.ft[date] = [t, dev]; }
+    else if (r.f[by] !== when && before[by] === when && r.f[date] && !r.f["_m_" + date]) { r.f[date] = ""; r.ft[date] = [t, dev]; }
+  }
+  S.lib.pending = S.lib.pending || t;
+  save(); render(); pushSoon();
+}
+
+/* ---------- keeping in step ---------- */
+let pushTimer = null, busy = false;
+const save = () => idb.set("lib", S.lib);
+function setStatus(st, err = "") { S.status = st; S.error = err; paintSync(); }
+function pushSoon(ms = 2500) { clearTimeout(pushTimer); pushTimer = setTimeout(() => cycle(true), ms); }
+async function cycle(pushOnly) {
+  if (busy || !S.conf?.key) return;
+  busy = true; setStatus("busy");
+  try {
+    const got = await authed({ action: "state_get" });
+    if (!S.conf.seal) {
+      if (!got.wrapped) { setStatus("nokey", "Waiting for one of your PCs to send the encryption key. Open Masterlog on a PC."); return; }
+      S.conf.seal = await unwrap(got.wrapped); await idb.set("conf", S.conf);
+    }
+    if (!pushOnly) await pull(got.state || {});
+    if (S.lib.pending || !(got.state || {})["sync:" + S.conf.device]) await push();
+    loadCovers(got.state || {});
+    setStatus("ok"); S.lastOk = Date.now();
+  } catch (e) {
+    if (e.code === "auth") { setStatus("error", "This phone was disconnected. Connect it again with a code."); S.conf.key = ""; await idb.set("conf", S.conf); render(); }
+    else setStatus(navigator.onLine === false || e instanceof TypeError ? "offline" : "error", navigator.onLine === false || e instanceof TypeError ? "No internet connection." : e.message);
+  } finally { busy = false; paintSync(); }
+}
+async function pull(state) {
+  let changed = 0;
+  for (const [name, sec] of Object.entries(state)) {
+    if (!name.startsWith("sync:") || name.startsWith("sync:~") || name === "sync:" + S.conf.device) continue;
+    const info = sec?.data || {}, dev = name.slice(5);
+    if (!(sec.t > (S.lib.seen[dev] || 0)) || typeof info.n !== "string" || !/^ml-sync-[a-z0-9]{1,32}\.bin$/.test(info.n)) continue;
+    try {
+      const f = await authed({ action: "file_get", name: info.n });
+      changed += merge(await openFile(unb64(f.data)));
+      S.lib.seen[dev] = sec.t;
+    } catch { /* sealed with another key, or damaged: skip it */ }
+  }
+  await save();
+  if (changed) render();
+}
+async function push() {
+  const stamp = S.lib.pending;
+  const snap = { v: 1, dev: S.conf.device, name: S.conf.name, t: Date.now(), rows: Object.entries(S.lib.rows).map(([u, r]) => ({ u, tab: r.tab, f: r.f, ft: r.ft, del: r.del || 0 })), meta: S.lib.meta };
+  const name = "ml-sync-" + S.conf.device + ".bin";
+  await authed({ action: "file_put", name, data: b64(await sealFile(snap)), mime: "application/octet-stream" });
+  await authed({ action: "state_put", sections: { ["sync:" + S.conf.device]: { t: Date.now(), data: { n: name, name: S.conf.name, kind: "phone" } } } });
+  if (S.lib.pending === stamp) { S.lib.pending = 0; await save(); }
+}
+
+/* covers: the ones you picked (links) and your own images (from your Drive); the rest show their title */
+function norm(s) {
+  return String(s).toLowerCase().replace(/&/g, "and").replace(/[™®©:'’!.,\-–()]/g, " ")
+    .replace(/\b(the|edition|remastered|remake|definitive|goty|game of the year)\b/g, " ").replace(/\s+/g, " ").trim();
+}
+async function loadCovers(state) {
+  const picked = state.covers?.data || {}, files = state.files?.data || {};
+  for (const [k, c] of Object.entries(picked)) if (typeof c?.url === "string" && c.url.startsWith("https://")) S.covers[k] = c.url;
+  const cache = (await idb.get("covers")) || {};
+  for (const [name, f] of Object.entries(files)) {
+    if (!name.startsWith("cover-") || typeof f?.key !== "string" || !/\.(jpe?g|png|webp)$/.test(name)) continue;
+    if (cache[name]?.t !== f.t) {
+      try { const r = await authed({ action: "file_get", name }); cache[name] = { t: f.t, key: f.key, uri: `data:image/${name.endsWith(".png") ? "png" : name.endsWith(".webp") ? "webp" : "jpeg"};base64,${r.data}` }; }
+      catch { continue; }
+    }
+    S.covers[f.key] = cache[name].uri;
+  }
+  await idb.set("covers", cache);
+  render();
+}
+
+/* ---------- screens ---------- */
+const VIEWS = [["playing", "Playing"], ["backlog", "Backlog"], ["wishlist", "Wishlist"], ["completed", "Completed"], ["all", "All games"], ["books", "Books"]];
+const OPT = (tab, header, fallback) => { const o = S.lib.meta.options?.v?.[tab]?.[header]; return Array.isArray(o) && o.length ? o : fallback; };
+function paintSync() {
+  const b = $("#syncBtn"), txt = { busy: "Syncing…", ok: S.lib.pending ? "Saving…" : "Synced", offline: S.lib.pending ? "Offline · saved on this phone" : "Offline", error: "Sync problem", nokey: "Waiting for your PC", idle: "" }[S.status] ?? "";
+  b.className = "sync " + ({ ok: "ok", offline: "err", error: "err" }[S.status] || "busy");
+  $("#syncText").textContent = txt;
+  b.title = S.error || "";
+}
+function render() {
+  const m = $("#main");
+  if (!S.conf?.url) return paintJoin(m, "link");
+  if (!S.conf.key) return paintJoin(m, "code");
+  const isBooks = S.view === "books";
+  let items = isBooks ? live("books") : live("games");
+  const st = g => g.status || (isBooks ? "To read" : "Library");
+  if (!isBooks) items = items.filter(g => ({ playing: st(g) === "Playing", backlog: ["Library", "Paused"].includes(st(g)) && g.priority, wishlist: st(g) === "Wishlist", completed: st(g) === "Completed", all: true }[S.view]));
+  if (S.q) items = items.filter(g => (g.game || g.book || "").toLowerCase().includes(S.q.toLowerCase()));
+  if (S.view === "completed") items.sort((a, b) => String(b.completed || "").localeCompare(String(a.completed || "")));
+  m.innerHTML = `<nav class="views">${VIEWS.map(([k, l]) => `<button type="button" data-view="${k}" class="${k === S.view ? "on" : ""}">${l}</button>`).join("")}</nav>
+    <input id="q" type="search" placeholder="Search" value="${esc(S.q)}" autocomplete="off">
+    ${S.status === "nokey" ? `<p class="note">${esc(S.error)}</p>` : ""}
+    <ul class="list">${items.slice(0, 400).map(g => {
+      const name = g.game || g.book || "", cover = S.covers[norm(name)];
+      return `<li><button type="button" data-open="${esc(g.u)}"><span class="cv">${cover ? `<img alt="" loading="lazy" src="${esc(cover)}">` : `<i>${esc(name.slice(0, 18))}</i>`}</span>
+        <span class="tx"><b>${esc(name)}</b><small>${esc(isBooks ? [g.author, st(g)].filter(Boolean).join(" · ") : [g.platform, st(g), g.hours ? `${g.hours} h` : ""].filter(Boolean).join(" · "))}</small></span></button></li>`;
+    }).join("") || `<li class="empty">${Object.keys(S.lib.rows).length ? "Nothing here." : "Your library arrives in a moment…"}</li>`}</ul>`;
+  const q = $("#q");
+  q.addEventListener("input", () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); });
+}
+function paintJoin(m, step) {
+  m.innerHTML = step === "link" ? `<section class="join"><h1>Masterlog on your phone</h1>
+      <p>On your PC: Masterlog → Settings → Sync &amp; security → <b>Add your phone</b>, then scan the code with your camera.</p>
+      <p class="fine">Or paste the connection link here:</p>
+      <form id="linkForm"><input id="link" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"><button>Continue</button></form>
+      <p class="err" id="err" role="alert"></p></section>`
+    : `<section class="join"><h1>Enter a code</h1>
+      ${standalone() || !/iPhone|iPad/.test(navigator.userAgent) ? "" : `<p class="tip">First add Masterlog to your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, then open it from there.</p>`}
+      <p>Type the 6-digit code from your authenticator app (or a recovery code).</p>
+      <form id="codeForm"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="123 456"><button>Connect</button></form>
+      <p class="err" id="err" role="alert"></p></section>`;
+  $("#linkForm")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const url = $("#link").value.trim();
+    if (!validLink(url)) { $("#err").textContent = "That isn't a Masterlog connection link."; return; }
+    S.conf = { ...(S.conf || {}), url }; await idb.set("conf", S.conf); render();
+  });
+  $("#codeForm")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button"); btn.disabled = true;
+    try { await join($("#code").value.replace(/\s/g, "")); }
+    catch (err) { $("#err").textContent = err.code === "need_totp" ? "Turn on authenticator codes in Masterlog on your PC first." : err.message; }
+    btn.disabled = false;
+  });
+}
+async function join(code) {
+  if (!window.crypto?.subtle || !("CompressionStream" in window)) throw new Error("This browser is too old for Masterlog (it needs iOS 17 or newer).");
+  const kp = await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]).catch(() => { throw new Error("This browser can't do the encryption Masterlog needs (iOS 17 or newer)."); });
+  const pub = b64(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const name = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "Browser";
+  const out = await call({ action: "pair", name, kind: "phone", pub, code });
+  if (out.need_code) throw new Error("Type the code first.");
+  if (!out.key) throw new Error(out.error || "That didn't work.");
+  const device = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
+  S.conf = { url: S.conf.url, key: out.key, device, name, priv: kp.privateKey, pub, seal: null };
+  await idb.set("conf", S.conf);
+  history.replaceState(null, "", location.pathname);
+  render(); cycle(false);
+  waitForKey();
+}
+function waitForKey() {      // your PC sends the encryption key at its next sync (seconds when Settings is open there)
+  const t = setInterval(() => { if (S.conf?.seal || !S.conf?.key) return clearInterval(t); cycle(false); }, 10000);
+}
+function standalone() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+
+function openItem(uid) {
+  const r = S.lib.rows[uid];
+  if (!r) return;
+  const f = r.f, books = r.tab === "books", d = $("#sheet");
+  const statuses = OPT(r.tab, "Status", books ? ["To read", "Reading", "Read", "Dropped"] : ["Library", "Wishlist", "Playing", "Paused", "Completed", "Dropped"]);
+  const prios = ["", ...OPT(r.tab, "Priority", ["Low", "Medium", "High", "Extreme"])];
+  const runs = books ? [] : live("plays").filter(p => p.game === f.game);
+  const sel = (n, list, v) => `<select name="${n}">${list.map(x => `<option value="${esc(x)}"${x === (v || "") ? " selected" : ""}>${esc(x || "No priority")}</option>`).join("")}</select>`;
+  $("#sheetBody").innerHTML = `<form id="editForm" method="dialog">
+    <h2 id="sheetTitle">${esc(f.game || f.book)}</h2>
+    <p class="fine">${esc(books ? [f.author, f.series && `${f.series}${f.number ? ` #${f.number}` : ""}`].filter(Boolean).join(" · ") : [f.platform, f.genre, f.developer].filter(Boolean).join(" · "))}</p>
+    <label>Status ${sel("status", statuses.includes(f.status) ? statuses : [f.status || statuses[0], ...statuses], f.status || statuses[0])}</label>
+    <label>Priority ${sel("priority", prios, f.priority)}</label>
+    ${books ? "" : `<div class="two"><label>Hours <input name="hours" inputmode="decimal" value="${esc(f.hours)}"></label><label>Score <input name="score" inputmode="decimal" value="${esc(f.score)}"></label></div>
+      <label class="check"><input type="checkbox" name="100% plat" ${f["100% plat"] === "TRUE" ? "checked" : ""}> 100% / Platinum</label>`}
+    ${f.completed ? `<p class="fine">Completed ${esc(f.completed)}</p>` : ""}
+    ${runs.length ? `<p class="fine">Replays: ${runs.map(p => esc([p.platform, p["run status"] || (p.finished === "TRUE" ? "Finished" : "Playing")].filter(Boolean).join(" "))).join(", ")}</p>` : ""}
+    <label>Notes <textarea name="notes" rows="3">${esc(f.notes)}</textarea></label>
+    <div class="row"><button value="cancel" class="ghost">Close</button><button value="save" class="primary">Save</button></div></form>`;
+  d.showModal();
+  $("#editForm").addEventListener("submit", e => {
+    if (e.submitter?.value !== "save") return;
+    const fd = new FormData(e.target), ch = {};
+    for (const k of ["status", "priority", "notes", ...(books ? [] : ["hours", "score"])]) ch[k] = String(fd.get(k) ?? "").trim();
+    if (!books) ch["100% plat"] = fd.get("100% plat") ? "TRUE" : "FALSE";
+    for (const k of ["hours", "score"]) if (ch[k] && !/^\d+([.,]\d+)?$/.test(ch[k])) delete ch[k];
+    edit(uid, ch);
+  });
+}
+
+document.addEventListener("click", e => {
+  const v = e.target.closest("[data-view]"); if (v) { S.view = v.dataset.view; render(); scrollTo(0, 0); }
+  const o = e.target.closest("[data-open]"); if (o) openItem(o.dataset.open);
+  if (e.target.closest("#syncBtn")) cycle(false);
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (S.lib.pending) cycle(true); } else cycle(false); });
+addEventListener("online", () => cycle(false));
+
+(async function start() {
+  S.conf = (await idb.get("conf")) || null;
+  S.lib = (await idb.get("lib")) || S.lib;
+  const m = /[#&]c=([\w-]+)/.exec(location.hash);
+  if (m && !S.conf?.key) {
+    let url = "";
+    try { url = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); } catch {}
+    if (validLink(url)) { S.conf = { ...(S.conf || {}), url }; await idb.set("conf", S.conf); }
+  }
+  render(); paintSync();
+  if (S.conf?.key) { cycle(false); if (!S.conf.seal) waitForKey(); }
+  setInterval(() => { if (!document.hidden) cycle(false); }, 120000);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();

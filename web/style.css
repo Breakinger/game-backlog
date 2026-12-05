@@ -1,0 +1,50 @@
+:root { --bg: #0b1020; --panel: #121a33; --glass: #eaf0ff; --muted: #8b97b8; --ok: #47d18c; --bad: #ff6b6b; --focus: #4a8cff; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: radial-gradient(120% 80% at 50% 0%, #17224a 0%, var(--bg) 60%) fixed; color: var(--glass);
+  font: 15px/1.45 -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+  background: rgba(11, 16, 32, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.logo { width: 28px; height: 28px; }
+.brand { letter-spacing: .35em; font-size: 12px; color: var(--muted); }
+.spacer { flex: 1; }
+.sync { display: flex; align-items: center; gap: 8px; border: 0; background: rgba(255, 255, 255, .06); border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.sync .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.sync.ok .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.sync.err .dot { background: var(--bad); }
+.sync.busy .dot { background: var(--focus); animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+main { padding: 12px 14px calc(env(safe-area-inset-bottom) + 24px); max-width: 760px; margin: 0 auto; }
+.views { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+.views::-webkit-scrollbar { display: none; }
+.views button { flex: none; border: 1px solid rgba(255, 255, 255, .1); background: transparent; border-radius: 999px; padding: 7px 14px; color: var(--muted); }
+.views button.on { background: var(--glass); color: var(--bg); border-color: var(--glass); }
+#q { width: 100%; margin: 6px 0 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .05); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li button { width: 100%; display: flex; gap: 12px; align-items: center; text-align: left; border: 0; background: none; padding: 8px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); }
+.cv { width: 48px; height: 64px; flex: none; border-radius: 6px; overflow: hidden; background: linear-gradient(160deg, #22305e, #121a33); display: grid; place-items: center; }
+.cv img { width: 100%; height: 100%; object-fit: cover; }
+.cv i { font-style: normal; font-size: 8px; line-height: 1.1; text-align: center; color: var(--muted); padding: 3px; }
+.tx { display: flex; flex-direction: column; min-width: 0; }
+.tx b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx small { color: var(--muted); }
+.empty { color: var(--muted); padding: 30px 0; text-align: center; }
+.note, .tip { padding: 10px 12px; border-radius: 10px; background: rgba(74, 140, 255, .1); }
+.join { padding-top: 8vh; }
+.join h1 { font-weight: 300; }
+.join form { display: flex; gap: 8px; }
+.join input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .15); background: rgba(255, 255, 255, .05); }
+#code { font-size: 26px; letter-spacing: .25em; text-align: center; }
+.join button, .primary { border: 0; border-radius: 12px; padding: 10px 18px; background: var(--glass); color: var(--bg); font-weight: 600; }
+.ghost { border: 1px solid rgba(255, 255, 255, .15); border-radius: 12px; padding: 10px 18px; background: transparent; }
+.fine { color: var(--muted); font-size: 13px; }
+.err { color: var(--bad); }
+dialog { width: min(560px, 100vw); max-height: 92vh; margin: auto 0 0; border: 0; border-radius: 20px 20px 0 0; background: var(--panel); color: var(--glass); padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); }
+@media (min-width: 600px) { dialog { margin: auto; border-radius: 20px; } }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+dialog h2 { font-weight: 400; margin: 4px 0; }
+dialog label { display: block; margin: 10px 0; color: var(--muted); font-size: 13px; }
+dialog select, dialog input:not([type=checkbox]), dialog textarea { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); color: var(--glass); font-size: 16px; }
+dialog .check { display: flex; gap: 10px; align-items: center; color: var(--glass); font-size: 15px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }

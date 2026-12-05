@@ -90,6 +90,7 @@ async function installUpdate() {
   const poll = setInterval(async () => {
     const p = await api.update_progress();
     if (p.state === "downloading" && p.total) btn.textContent = `Downloading ${Math.round(p.done / p.total * 100)}%`;
+    if (p.state === "checking") btn.textContent = "Checking the signature…";
     if (p.state === "installing") btn.textContent = "Installing…";
     if (p.state === "restarting") btn.textContent = "Restarting…";
   }, 300);
