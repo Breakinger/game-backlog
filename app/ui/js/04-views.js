@@ -92,6 +92,7 @@ function afterConnect(res) {
   if (!res) return;
   if (res.version) state.settings = res;
   if (res.pair_error) return toast(`Couldn't connect: ${res.pair_error}`, "err");
+  if (res.need_code) return openCodePair(res.need_code);
   if (res.pending) return openSheetApproval(res.pending);
   if (res.paired) { toast(`Connected to ${typeof res.paired === "string" ? res.paired : "your sheet"}.`, "ok"); sync(true); }
 }

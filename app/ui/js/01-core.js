@@ -215,7 +215,7 @@ async function setupChrome() {
     const b = e.target.closest("[data-win]"); if (!b) return;
     if (b.dataset.win === "min") api.win_min();
     if (b.dataset.win === "max") paintMax(await api.win_max());
-    if (b.dataset.win === "close") api.win_close();
+    if (b.dataset.win === "close") closeApp();
   });
   const draggable = t => !t.closest("button, a, input, select, textarea, label, [role=tab], [data-url], .catalog, .tab, .clock, .sync");
   const down = e => {

@@ -200,7 +200,8 @@ class Cloud:
         def loop():
             while not self.stopped:
                 busy = getattr(self.api, "_hidden", False)
-                self.wake.wait(POLL * (3 if busy else 1))
+                every = max(60, int(float(getattr(self.api, "_settings", {}).get("refresh_minutes") or 2) * 60))
+                self.wake.wait(every * (3 if busy else 1))
                 self.wake.clear()
                 if not self.stopped:
                     self.run()

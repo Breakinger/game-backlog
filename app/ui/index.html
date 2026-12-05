@@ -82,7 +82,7 @@
     </div>
     <div class="stabs" role="tablist" aria-orientation="vertical">
       <span class="sgroup">Your library</span>
-      <button type="button" data-stab="sheet" aria-selected="true">Sheet &amp; sources</button>
+      <button type="button" data-stab="sheet" aria-selected="true">Sync &amp; security</button>
       <button type="button" data-stab="accounts">Accounts</button>
       <button type="button" data-stab="keys">Keys &amp; services</button>
       <button type="button" data-stab="pcs">Your PCs</button>
@@ -100,20 +100,24 @@
     </div>
 
     <div class="spane" data-spane="sheet">
-      <label>Sheet connection
+      <div class="syncbox" id="syncBox" aria-live="polite"></div>
+      <label>Connection link
         <input name="sheet_url" type="url" placeholder="https://script.google.com/macros/s/…/exec">
         <small id="connState"></small>
       </label>
+      <div class="secbox" id="secBox"></div>
       <details class="howto">
-        <summary>How to connect your sheet (one time, about 2 minutes)</summary>
+        <summary>How to set up sync (one time, about 3 minutes)</summary>
+        <p class="fine">Your library is saved on this device either way. Sync keeps your other PCs, your Deck and your phone in step, through a small script in your own Google account. Use your sheet's script (Extensions → Apps Script in the sheet), or, without a sheet, a new project at <button type="button" class="linkish" data-url="https://script.google.com/home/projects/create">script.google.com</button>.</p>
         <ol>
-          <li>In your Google Sheet, open <b>Extensions → Apps Script</b>.</li>
+          <li>In your Google Sheet, open <b>Extensions → Apps Script</b> (or create a new Apps Script project).</li>
           <li>Delete what's in the editor, paste the connection script, and press <b>Save</b>. <button type="button" class="linkish" id="copyScript">Copy the script</button></li>
           <li>In the editor, open <b>Project Settings</b> (gear icon), tick <b>Show "appsscript.json" manifest file</b>, go back to the editor, open <b>appsscript.json</b>, replace everything in it, and <b>Save</b>. <button type="button" class="linkish" id="copyManifest">Copy the manifest</button></li>
           <li>Turn on the <b>Google Apps Script API</b>: <button type="button" class="linkish" data-url="https://script.google.com/home/usersettings">open this page</button> and switch it <b>On</b>. With the manifest, this lets the script update itself whenever Masterlog does, so you never paste it again.</li>
           <li>Press <b>Deploy → New deployment</b> (or <b>Manage deployments → Edit → New version</b> if it's already deployed), pick type <b>Web app</b>, set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.</li>
           <li>Google asks you to authorize. If it says the app isn't verified, choose <b>Advanced → Go to (unsafe)</b>. It's your own script.</li>
-          <li>Copy the <b>Web app</b> link and paste it above. The sheet stays private: the app pairs with the script and keeps a secret key on this PC.</li>
+          <li>Copy the <b>Web app</b> link and paste it above. Everything stays private: the app pairs with the script and keeps its own secret key on this PC, and what it stores in your Drive is encrypted.</li>
+          <li>Then turn on <b>authenticator codes</b> here, so adding any other device needs a code from your phone.</li>
         </ol>
       </details>
       <div id="scriptBox" hidden>
@@ -129,7 +133,8 @@
           </ol>
         </details>
       </div>
-      <label>Check the sheet for changes every
+      <div class="snapbox" id="snapBox"></div>
+      <label>Look for changes from your other devices every
         <select name="refresh_minutes">
           <option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option>
           <option value="10">10 minutes</option><option value="30">30 minutes</option>
@@ -323,6 +328,13 @@
   </form>
 </dialog>
 
+<dialog id="closeDialog" class="settings pairdlg closedlg" aria-labelledby="closeTitle">
+  <h2 id="closeTitle">Your latest changes aren't on your other devices yet</h2>
+  <p id="closeWhy"></p>
+  <p class="fine">They're saved on this PC and go up by themselves the next time Masterlog is open and online here.</p>
+  <div class="row"><button type="button" class="primary" id="closeRetry">Retry</button><button type="button" class="ghost" id="closeAnyway">Close anyway</button><span class="spacer"></span><button type="button" class="ghost" id="closeKeep">Keep open</button></div>
+</dialog>
+
 <dialog id="pairDialog" class="settings pairdlg" aria-labelledby="pairTitle">
   <div id="pairBody"></div>
   <div class="row"><span class="spacer"></span><button type="button" class="ghost" id="pairClose">Close</button></div>
@@ -417,6 +429,7 @@
 <script src="js/08h-assistant.js"></script>
 <script src="js/08i-recent.js"></script>
 <script src="js/08j-oled.js"></script>
+<script src="js/08k-sync.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>
