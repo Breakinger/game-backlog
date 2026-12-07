@@ -41,6 +41,7 @@ import cloud
 import store as storemod
 import deals
 import modpacks
+import modding
 import pair
 import twitch
 import names
@@ -83,12 +84,12 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
          "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
-         "event_reminders", "holidays")
+         "event_reminders", "holidays", "rom_sites")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
+MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key", "mod_apps", "mod_paths")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
@@ -328,6 +329,7 @@ class Api:
         self._updater.cleanup()
         self._now, self._steam_now, self._last_session = None, None, None
         self._sync_lock = threading.Lock()
+        self._mod_lock = threading.Lock()
         self._client = None
         self._window = None
         # 2.1: your library lives in a database on this device and syncs through your Drive (store.py, cloud.py)
@@ -1756,6 +1758,244 @@ class Api:
             self._last_data = None
             emu._cache["t"] = 0
         return {"added": added, "failed": failed}
+
+    # ----- Modding (2.3): mod managers, your own mod apps, Play modded, modpacks, every EmuDeck emulator -----
+    _MOD_MANAGER = {"Vortex": "vortex", "Nexus Mods collection": "vortex", "Mod Organizer 2": "mo2", "r2modman": "r2modman",
+                   "Thunderstore": "r2modman", "CurseForge": "curseforge", "Prism Launcher": "prism"}
+
+    def _mod_data(self, force=False):
+        c = getattr(self, "_mod_cache", None)
+        if c and not force and time.time() - c["t"] < 600:
+            return c
+        with self._mod_lock:
+            c = getattr(self, "_mod_cache", None)
+            if c and not force and time.time() - c["t"] < 600:
+                return c
+            found = modding.scan_tools(self._settings.get("mod_paths") or {}, self._settings.get("mod_apps") or [])
+            try:
+                profs = modding.scan_profiles((self._vault.get("nexus") or {}).get("key"), found["portable_mo2"])
+            except Exception:
+                profs = []
+            lib = [g["name"] for g in self._sheet_games() if g.get("name")]
+            for p in profs:
+                p["tool"] = self._MOD_MANAGER.get(p.get("manager"))
+                p["library"] = modding.owned_match(p.get("game"), lib) if p["tool"] else None
+            c = self._mod_cache = {"t": time.time(), "tools": found["tools"], "profiles": profs}
+            return c
+
+    def mod_overview(self, force=False):
+        """Everything the Modding tab shows that lives on this PC. force = the Scan this PC button."""
+        try:
+            d = self._mod_data(bool(force))
+        except Exception as e:
+            return {"error": str(e), "tools": [], "profiles": [], "sites": modding.SITES}
+        try:
+            e = self._emu(bool(force))
+            root = e["root"]
+        except Exception:
+            e, root = {"items": [], "loose": []}, None
+        try:
+            emus = modding.emulators(root)
+        except Exception:
+            emus = []
+        return {"tools": d["tools"], "profiles": [p for p in d["profiles"] if p.get("tool")], "sites": modding.SITES, "t": d["t"],
+                "windows": modding.WIN, "emudeck": {"root": root or "", "installed": bool(modding.emudeck_command()), "emulators": emus,
+                                                     "roms": len(e.get("items") or []) + len(e.get("loose") or []), "matched": len(e.get("items") or [])}}
+
+    def mod_icon(self, kind, key):
+        """A logo as a data: URI, fetched once and kept on this PC (no logos ship with Masterlog)."""
+        if not getattr(self, "_mod_icons", None):
+            self._mod_icons = modding.Icons(self._dir)
+        exe = None
+        src = modding.icon_source(kind, key)
+        if kind == "tool" and key not in modding.TOOLS:
+            app = next((a for a in self._settings.get("mod_apps") or [] if a.get("id") == key), None)
+            if not app:
+                return None
+            exe, src = app.get("path"), app.get("url") or None
+        try:
+            return self._mod_icons.get(f"{kind}:{key}:{exe or ''}", src, exe)
+        except Exception:
+            return None
+
+    def _mod_tool(self, tid):
+        return next((t for t in self._mod_data()["tools"] if t["id"] == tid), None)
+
+    def mod_launch_tool(self, tid):
+        t = self._mod_tool(tid)
+        if not t:
+            return {"error": "Masterlog doesn't know that app."}
+        if not t.get("installed"):
+            return {"error": f"{t['name']} isn't on this PC. Use Get it, or Find it if it's somewhere Masterlog didn't look."}
+        err = modding.start(modding.tool_command(t), name=t["name"])
+        return {"error": err} if err else {"ok": True}
+
+    def mod_locate(self, tid):
+        """Point Masterlog to a tool it didn't find (a portable copy somewhere else)."""
+        import webview
+        if tid not in modding.TOOLS:
+            return {"error": "Masterlog doesn't know that app."}
+        paths = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Programs (*.exe;*.AppImage)", "All files (*.*)")) if self._window else None
+        if not paths:
+            return None
+        paths_set = dict(self._settings.get("mod_paths") or {})
+        paths_set[tid] = paths[0] if isinstance(paths, (list, tuple)) else paths
+        self._settings["mod_paths"] = paths_set
+        self._write_settings()
+        return self.mod_overview(True)
+
+    def mod_pick_app(self):
+        """The file dialog for Add your own: returns the program you picked and a name for it."""
+        import webview
+        paths = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Programs (*.exe;*.AppImage;*.sh;*.bat;*.lnk)", "All files (*.*)")) if self._window else None
+        if not paths:
+            return None
+        p = paths[0] if isinstance(paths, (list, tuple)) else paths
+        name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", os.path.splitext(os.path.basename(p))[0]).replace("_", " ").replace("-", " ").strip()
+        return {"path": p, "name": name}
+
+    def mod_save_app(self, app):
+        """Adds or changes one of your own mod apps: {id?, name, path, args, url, games}."""
+        app = dict(app or {})
+        name, path = str(app.get("name") or "").strip()[:80], str(app.get("path") or "").strip()
+        if not name or not path:
+            return {"error": "Give it a name and pick the program."}
+        url = str(app.get("url") or "").strip()
+        if url and not re.match(r"^https?://", url):
+            url = "https://" + url
+        apps = list(self._settings.get("mod_apps") or [])
+        aid = app.get("id") or "c" + hashlib.sha1(f"{path}{time.time()}".encode()).hexdigest()[:10]
+        row = {"id": aid, "name": name, "path": path, "args": str(app.get("args") or "")[:400], "url": url[:300],
+               "games": [str(g) for g in (app.get("games") or [])][:20]}
+        apps = [a for a in apps if a.get("id") != aid] + [row]
+        self._settings["mod_apps"] = apps
+        self._write_settings()
+        return self.mod_overview(True)
+
+    def mod_remove_app(self, aid):
+        self._settings["mod_apps"] = [a for a in self._settings.get("mod_apps") or [] if a.get("id") != aid]
+        self._write_settings()
+        return self.mod_overview(True)
+
+    def mod_sites(self, name):
+        """Where to find mods for one game."""
+        f = self._facts().get(name) or {}
+        thunder = ((getattr(self, "_mod_packs", None) or {}).get("thunder") or {}).get(name)
+        return modding.site_links(name, f.get("appid"), (self._vault.get("nexus") or {}).get("key"), thunder)
+
+    def _mod_session(self, game, label):
+        def end(mins, at, via):
+            self._session_end(game, mins, at, label)
+        return end
+
+    def mod_play(self, game, pid=None):
+        """Play modded: starts the game with your mods, the way its mod manager would."""
+        d = self._mod_data()
+        profs = [p for p in d["profiles"] if p.get("library") == game]
+        p = next((x for x in profs if x["id"] == pid), None) or (profs[0] if profs else None)
+        if not p:
+            app = next((t for t in d["tools"] if t.get("custom") and game in (t.get("games") or [])), None)
+            if app:
+                return self._mod_start(game, modding.tool_command(app), app["name"], track=True)
+            return {"error": f"No mod setup for {game} found on this PC. Scan this PC in Modding, or add your own mod app."}
+        tid = p["tool"]
+        tool = self._mod_tool(tid) or {}
+        copies = (self._installed_map()[0].get(game) or [])
+        if tid == "mo2":
+            cmd, label = modding.mo2_command(p["path"], (modding.tool_command(tool) or [None])[0])
+            if not cmd:
+                return {"error": label}
+            return self._mod_start(game, cmd, "Mod Organizer 2", track=True, detail=label)
+        if tid == "vortex":
+            gid = p["id"].split(":")[1] if p["id"].count(":") >= 2 else ""
+            path, label = modding.vortex_starter(modpacks._vortex_state()[0], gid)
+            if not path:
+                for c in copies:
+                    path, label = modding.loader_in(c.get("path"))
+                    if path:
+                        break
+            if path:
+                return self._mod_start(game, [path], "Vortex", track=False, detail=label)
+            out = self.play(game)        # Vortex puts mods in the game folder, so a normal start is the modded one
+            return {**out, "detail": "your Vortex mods"} if out.get("ok") else out
+        if tid == "r2modman":
+            steam = next((c for c in copies if c["store"] == "steam"), None)
+            args = modding.bepinex_args(p["path"])
+            root = launch.steam_root()
+            if modding.WIN and steam and args and root and os.path.isfile(os.path.join(root, "steam.exe")):
+                return self._mod_start(game, [os.path.join(root, "steam.exe"), "-applaunch", str(steam["id"])] + args, "r2modman", track=False,
+                                       detail=p.get("profile"))
+        if tid == "prism":
+            cmd = modding.prism_command(modding.tool_command(tool), p["path"])
+            if cmd:
+                return self._mod_start(game, cmd, "Prism Launcher", track=True, detail=p.get("profile"))
+        if tool.get("installed"):          # CurseForge, Modrinth, or r2modman without BepInEx: open the app on its pack
+            err = modding.start(modding.tool_command(tool), name=tool["name"])
+            return {"error": err} if err else {"ok": True, "opened": tool["name"]}
+        return {"error": f"{tool.get('name') or 'Its mod manager'} isn't on this PC any more."}
+
+    def _mod_start(self, game, cmd, via, track, detail=None):
+        if track and (self._now or {}).get("proc_game") == game:
+            return {"error": f"{game} is already running."}
+        err = modding.start(cmd, self._mod_session(game, via) if track else None, via)
+        if err:
+            return {"error": err}
+        if track:
+            self._now = {"game": game, "since": time.time(), "via": via, "proc_game": game}
+            self._tray_refresh()
+        return {"ok": True, "via": via, "detail": detail or ""}
+
+    def mod_packs(self, force=False):
+        """Popular modpacks for the PC games in your library, kept for a day."""
+        path = os.path.join(self._dir, "modpacks_popular.json")
+        c = getattr(self, "_mod_packs", None)
+        if not c:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    c = self._mod_packs = json.load(f)
+            except Exception:
+                c = None
+        if c and not force and time.time() - c.get("t", 0) < 86400:
+            return c
+        pc = {"Steam", "GOG", "Epic Games", "Epic", "PC", "PC (Other)", "Xbox PC", "Heroic", "itch.io", "Amazon", "EA", "EA App", "Ubisoft Connect"}
+        owned = [g["name"] for g in self._sheet_games() if g.get("name") and g.get("status") != "Wishlist"
+                 and (g.get("platform") in pc or g.get("play_on") in ("PC", "Steam Deck") or re.search(r"minecraft", g["name"], re.I))]
+        try:
+            names = modpacks.nexus_game_names(k) if (k := (self._vault.get("nexus") or {}).get("key")) else None
+        except Exception:
+            names = None
+        out = modding.popular_packs(owned, names)
+        if not out["packs"] and c:
+            return c                    # every source failed: keep yesterday's
+        self._mod_packs = out
+        try:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(out, f)
+            os.replace(path + ".tmp", path)
+        except OSError:
+            pass
+        return out
+
+    def emu_open_emudeck(self):
+        cmd = modding.emudeck_command()
+        if not cmd:
+            webbrowser.open("https://www.emudeck.com/")
+            return {"ok": True, "web": True}
+        err = modding.start(cmd, name="EmuDeck")
+        return {"error": err} if err else {"ok": True}
+
+    def emu_launch(self, key):
+        """Opens one emulator on its own (to change its settings, or play from its own menu)."""
+        try:
+            root = self._emu()["root"]
+        except Exception:
+            root = None
+        cmd = modding.emulator_command(key, root)
+        if not cmd:
+            return self.emu_open_emudeck()
+        name = next((e[1] for e in modding.EMUDECK if e[0] == key), key)
+        err = modding.start(cmd, name=name)
+        return {"error": err} if err else {"ok": True}
 
     # ----- Play timeline (2.2): sessions from emulators, linked accounts and your own hours -----
     def _log(self, game, minutes, via, start=None, day=None):

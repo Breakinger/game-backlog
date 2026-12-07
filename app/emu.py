@@ -311,9 +311,9 @@ def _flatpak_installed(app_id):
     return any(os.path.isdir(os.path.join(b, app_id)) for b in (os.path.join(HOME, ".local", "share", "flatpak", "app"), "/var/lib/flatpak/app"))
 
 
-def find_emulator(key, root):
+def find_emulator(key, root, table=None):
     """The command that starts this emulator: [program, …] (EmuDeck's launcher script first), or None."""
-    e = EMULATORS.get(key)
+    e = (table if table is not None else EMULATORS).get(key)
     if not e:
         return None
     if WIN:

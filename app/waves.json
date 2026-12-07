@@ -394,7 +394,7 @@
   "title": "Save State",
   "major": "2.2",
   "from": 78,
-  "to": null,
+  "to": 81,
   "date": "2026-12-07",
   "highlights": [
    "EmuDeck: Masterlog finds EmuDeck on your PC or Steam Deck by itself (or pick the Emulation folder in Settings → Emulation) and reads the games in its roms folder",
@@ -441,6 +441,26 @@
      "Achievements: the numbers at the top are spaced out as tiles, rows and covers are bigger and sharper, and a game you own twice shows once"
     ]
    }
+  ]
+ },
+ {
+  "n": 17,
+  "title": "Mod Menu",
+  "major": "2.3",
+  "from": 82,
+  "to": null,
+  "date": "2026-12-08",
+  "highlights": [
+   "New Modding tab, right after Backlog: the game you're modding now with a Play modded button, every game being modded, your mod managers, the mod sites and Emulation in one place",
+   "Scan this PC finds Vortex, Mod Organizer 2 (including the copies Wabbajack lists install), Wabbajack, r2modman, CurseForge, the Modrinth App and Prism Launcher, and connects to them by itself; Find it points Masterlog to one somewhere else",
+   "Launch any of them from Masterlog, or Get it to open its own download page",
+   "Add your own: any mod app or launcher, like a game's own mod manager, with the games it's for",
+   "Play modded starts the game the way its mod manager would: Mod Organizer with your profile and its program (like SKSE), Vortex through the tool it uses for the game, r2modman with the profile's mod loader, Prism Launcher with the instance. Sessions count in your timeline",
+   "Each game you mod gets a mod page: its manager, profile, mod count and modded runs, Play modded or vanilla, and links to its pages on Nexus Mods, Steam Workshop, Thunderstore, CurseForge, ModDB, GameBanana and mod.io",
+   "Modpacks, remade: yours from the managers on this PC, plus popular ones for the PC games you own from Wabbajack, Nexus Mods collections, Thunderstore and Modrinth. The manager or site does the download",
+   "Emulation: EmuDeck and every emulator it supports, grouped by maker. Installed ones open from here; the rest open EmuDeck to install. Add your own sites there too; Masterlog doesn't list or suggest any",
+   "Logos come from each app or its site the first time and stay on your PC",
+   "The Modding tab has its own background: wrenches, cogwheels, tools and circuit lines drifting by"
   ]
  }
 ]

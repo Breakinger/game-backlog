@@ -194,7 +194,7 @@ function homeHTML() {
   const rows = shelves().map((s, i) => !s.items.length ? "" : s.recent ? recentShelfHTML(s, i) : `
     <section class="shelf">
       <div class="shelf-head"><h2>${esc(s.title)}</h2><span class="count">${s.items.length}</span>
-        <button class="more" data-go="${s.view}" data-shelf="${i}">See all</button>${s.title === "Modpacks" ? `<button class="more" data-modpacks>Find modpacks on this PC</button>` : ""}</div>
+        <button class="more" data-go="${s.view}" data-shelf="${i}">See all</button>${s.title === "Modpacks" ? `<button class="more" data-modgo="modpacks">Open in Modding</button>` : ""}</div>
       ${lazyCases(s.items, "shelf-row", 10)}
     </section>`).join("");
   // the slim hero and Recent games sit at the top, then events and what's new; Game of the Year comes after them
@@ -518,7 +518,7 @@ function libraryHTML() {
         <button class="ghost small walkbtn" data-walk title="Walk through your library (Ctrl+L)">Walk the shelves</button>
         <span class="total">${list.length} ${list.length === 1 ? "game" : "games"}</span>
         ${active ? `<button class="ghost small" id="clearFilters">Clear filters (${active})</button>` : ""}
-        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : `<button class="ghost small" data-modpacks>+ Modpack</button>`}` : ""}
+        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : `<button class="ghost small" data-modgo="modpacks">Modpacks</button>`}` : ""}
       </div>
       ${statuses.length ? `<div class="line frow frow-status">${multi(f.status, "status", statuses)}</div>` : ""}
       <div class="line frow frow-heat">${multi(f.prio, "prio", [...Object.keys(PRIO_ORDER), "None"], { None: "No priority" })}${multi(f.formats, "formats", ["Physical", "Digital"])}</div>
