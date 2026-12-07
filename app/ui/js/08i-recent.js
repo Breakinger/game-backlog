@@ -51,16 +51,17 @@ function installedShelf(G) {
   return { title: "Installed on this PC", items: G.filter(g => g.status !== "Wishlist" && installedOf(g).length).sort(byPlayed), view: "library", preset: { status: "Installed", sort: "played" } };
 }
 
-/* the newest game, wide: its cover, then time played and Play */
+/* the newest game, wide: its cover, then when you last played it, the hours, and Play */
 function recentFeatHTML(g) {
   const f = factsOf(g), t = playedAt(g), inst = installedOf(g);
   const total = f.minutes ? playMinutes(f.minutes) : g.hours ? `${g.hours} hrs` : "";
-  const lines = [f.recent_minutes && `Last two weeks: <b>${playMinutes(f.recent_minutes)}</b>`, total && `Total: <b>${total}</b>`,
-    t && `Last played <b>${esc(ago(new Date(t)))}</b>`].filter(Boolean);
+  const stats = [f.recent_minutes && [playMinutes(f.recent_minutes), "last two weeks"], total && [total, "in total"]].filter(Boolean);
   const btn = inst.length ? `<button type="button" class="rplay" data-play="${g.id}" data-store="${esc(inst[0].store)}">${PLAY_SVG}<span>Play</span></button>`
     : `<button type="button" class="ghost small" data-open="${g.id}" data-kind="game">Details</button>`;
-  return `<div class="rfeat" style="--rc:${plat(g.platform).chip}">${caseHTML(g)}<div class="rinfo"><div class="rtime">${lines.length ? "Time played" : esc(statusOf(g))}</div>
-    ${lines.map(l => `<p>${l}</p>`).join("")}<div class="ract">${btn}</div></div></div>`;
+  return `<div class="rfeat" style="--rc:${plat(g.platform).chip}">${caseHTML(g)}<div class="rinfo">
+    ${t ? `<small>Last played</small><b class="rwhen">${esc(ago(new Date(t)))}</b>` : `<b class="rwhen">${esc(statusOf(g))}</b>`}
+    ${stats.length ? `<div class="rstats">${stats.map(([v, l]) => `<span><b>${esc(v)}</b><small>${l}</small></span>`).join("")}</div>` : ""}
+    <div class="ract">${btn}</div></div></div>`;
 }
 function recentShelfHTML(s, i) {
   const first = s.items[0];

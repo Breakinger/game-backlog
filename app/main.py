@@ -2968,6 +2968,7 @@ class Api:
             if not info.get("totp"):
                 return {"error": "Turn on authenticator codes first: the phone joins with one."}
             url = WEB_APP + "#c=" + base64.urlsafe_b64encode(client.url.encode()).decode().rstrip("=")
+            self._cloud.hurry()          # the phone gets its key from this PC: send it within seconds, not at the next sync
             return {"ok": True, "url": url, "qr": _qr(url)}
         except Exception as e:
             return {"error": str(e)}
