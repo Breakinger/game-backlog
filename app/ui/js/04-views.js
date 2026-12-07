@@ -202,7 +202,7 @@ function homeHTML() {
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
   const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
   const top = rows.startsWith("<section class=\"shelf recentshelf") ? rows.slice(0, cut) : "", rest = top ? rows.slice(cut) : rows;
-  return `${bar}<section class="hero slim"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${top}<section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
+  return `${bar}<section class="evremind" id="evRemind" hidden></section><section class="hero slim"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${top}<section class="season" id="seasonHome" hidden></section><section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
 }
 
 function updateHero(g, force) {

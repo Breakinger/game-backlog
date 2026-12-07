@@ -45,9 +45,13 @@ SERIES = {
                "watch": [("YouTube", YT.format("NintendoAmerica")), ("Twitch", TW.format("nintendo"))],
                "links": [("Nintendo Direct", "https://www.nintendo.com/us/nintendo-direct/")]},
     "xbox": {"name": "Xbox Games Showcase", "kind": "Xbox showcase", "theme": "xbox", "hours": 2,
-             "match": r"\bxbox games showcase\b|\bxbox developer direct\b|\bxbox partner preview\b",
+             "match": r"\bxbox games showcase\b|\bxbox partner preview\b",
              "watch": [("YouTube", YT.format("Xbox")), ("Twitch", TW.format("xbox"))],
              "links": [("Xbox Wire", "https://news.xbox.com/")]},
+    "xbox_dd": {"name": "Xbox Developer Direct", "kind": "Xbox showcase", "theme": "xbox", "hours": 1.5,
+                "match": r"\b(?:xbox )?developer direct\b",
+                "watch": [("YouTube", YT.format("Xbox")), ("Twitch", TW.format("xbox"))],
+                "links": [("Xbox Wire", "https://news.xbox.com/")]},
     "pcgs": {"name": "PC Gaming Show", "kind": "Showcase", "theme": "pc", "hours": 2, "match": r"\bpc gaming show\b",
              "watch": [("YouTube", YT.format("PCGamer")), ("Twitch", TW.format("pcgamer"))],
              "links": [("Official site", "https://www.pcgamingshow.com/")]},
@@ -64,24 +68,86 @@ SERIES = {
     "tennocon": {"name": "TennoCon", "kind": "Warframe convention", "theme": "tenno", "hours": 8, "match": r"\btennocon\b",
                  "watch": [("YouTube", YT.format("PlayWarframe")), ("Twitch", TW.format("warframe"))],
                  "links": [("TennoCon", "https://www.warframe.com/tennocon")]},
-    "steam_sale": {"name": "Steam Sale", "kind": "Sale", "theme": "steam", "sale": True,
+    "steam_spot": {"name": "Steam sale", "kind": "Steam sale", "theme": "steam", "sale": True, "store": "steam",
+                   "links": [("Open the Steam store", "https://store.steampowered.com/")]},
+    "steam_sale": {"name": "Steam Sale", "kind": "Sale", "theme": "steam", "sale": True, "store": "steam",
                    "links": [("Open the Steam store", "https://store.steampowered.com/")]},
     "next_fest": {"name": "Steam Next Fest", "kind": "Demo festival", "theme": "nextfest", "sale": True,
                   "links": [("Next Fest on Steam", "https://store.steampowered.com/sale/nextfest")]},
-    "scream": {"name": "Steam Scream Fest", "kind": "Halloween sale", "theme": "halloween", "sale": True,
+    "scream": {"name": "Steam Scream Fest", "kind": "Halloween sale", "theme": "halloween", "sale": True, "store": "steam",
                "links": [("Open the Steam store", "https://store.steampowered.com/")]},
     "steam_awards": {"name": "The Steam Awards", "kind": "Community awards", "theme": "steam", "sale": False,
                      "links": [("Nominate and vote", "https://store.steampowered.com/steamawards")]},
-    "ps_sale": {"name": "PlayStation Store sale", "kind": "Sale", "theme": "ps", "sale": True,
+    "ps_sale": {"name": "PlayStation Store sale", "kind": "Sale", "theme": "ps", "sale": True, "store": "ps",
                 "match": r"\b(days of play|playstation store (?:holiday|black friday|winter|spring|summer|halloween|christmas) sale)\b",
                 "links": [("PlayStation Store deals", "https://store.playstation.com/en-us/pages/deals")]},
-    "xbox_sale": {"name": "Xbox Store sale", "kind": "Sale", "theme": "xbox", "sale": True,
+    "xbox_sale": {"name": "Xbox Store sale", "kind": "Sale", "theme": "xbox", "sale": True, "store": "xbox",
                   "match": r"\bxbox (?:ultimate game|black friday|holiday|countdown|spring|summer|winter|halloween) sale\b|\bultimate game sale\b",
                   "links": [("Xbox sales and specials", "https://www.xbox.com/en-US/promotions/sales/sales-and-specials")]},
-    "epic_sale": {"name": "Epic Games Store sale", "kind": "Sale", "theme": "epic", "sale": True,
+    "epic_sale": {"name": "Epic Games Store sale", "kind": "Sale", "theme": "epic", "sale": True, "store": "epic",
                   "match": r"\bepic (?:games store )?(?:mega|holiday|spring|summer|black friday) sale\b",
                   "links": [("Epic Games Store", "https://store.epicgames.com/en-US/free-games")]},
+    "nintendo_sale": {"name": "Nintendo eShop sale", "kind": "Sale", "theme": "nintendo", "sale": True, "store": "nintendo",
+                      "match": r"\b(?:nintendo )?eshop (?:[a-z0-9' ]{0,30})?sale\b|\bnintendo (?:switch )?(?:holiday|black friday|cyber|winter|spring|summer|year-end|mar10|anniversary) (?:sale|deals)\b",
+                      "links": [("Nintendo sales", "https://www.nintendo.com/us/store/sales-and-deals/")]},
+    "fanatical_sale": {"name": "Fanatical sale", "kind": "Sale", "theme": "pc", "sale": True, "store": "fanatical",
+                       "match": r"\bfanatical(?:'s)? [a-z0-9' ]{0,30}sale\b",
+                       "links": [("Fanatical", "https://www.fanatical.com/en/on-sale")]},
+    "humble_sale": {"name": "Humble Store sale", "kind": "Sale", "theme": "pc", "sale": True, "store": "humble",
+                    "match": r"\bhumble (?:store |bundle )?[a-z0-9' ]{0,30}sale\b",
+                    "links": [("Humble Store", "https://www.humblebundle.com/store/search?sort=bestselling&filter=onsale")]},
+    "gmg_sale": {"name": "Green Man Gaming sale", "kind": "Sale", "theme": "pc", "sale": True, "store": "gmg",
+                 "match": r"\b(?:green man gaming|gmg)(?:'s)? [a-z0-9' ]{0,30}sale\b",
+                 "links": [("Green Man Gaming", "https://www.greenmangaming.com/hot-deals/")]},
 }
+SALE_DAYS = 7           # a sale announced without an end date is shown for a week
+CUSTOM = {}             # events you added in Settings → Events, as series ("c:<id>")
+
+
+GAME_EVENT_WORDS = r"(?:showcase|livestream|live stream|direct|convention|fest|reveal|premiere|presentation|stream|summit|anniversary stream|devstream|dev stream)"
+
+
+def game_series(names):
+    """Big official events for your favourite and top-ranked games: a headline that names the game with a
+    showcase, livestream, Direct, convention or reveal ('Warframe TennoCon', 'Destiny 2 Showcase')."""
+    out = {}
+    for n in names if isinstance(names, list) else []:
+        n = str(n or "").strip()
+        if len(n) < 3 or len(n) > 80:
+            continue
+        base = re.sub(r"\s*[:(\[].*$", "", n).strip() or n          # 'Warframe: 1999' → 'Warframe'
+        nm = re.escape(base)
+        key = "g:" + re.sub(r"\W+", "-", base.lower()).strip("-")[:40]
+        out[key] = {"name": f"{base} event", "kind": f"{base} event", "theme": "custom", "hours": 2, "lead": 5 * DAY, "game": base,
+                    "match": rf"\b{nm}\b.{{0,40}}\b{GAME_EVENT_WORDS}\b|\b{GAME_EVENT_WORDS}\b.{{0,20}}\b{nm}\b"}
+    return out
+
+
+def ser(key):
+    return SERIES.get(key) or CUSTOM.get(key) or {}
+
+
+def custom_series(entries):
+    """Your own events (Settings → Events) as series: matched in the news by the words you gave, read from the
+    source you gave, or on the date you typed."""
+    out = {}
+    for c in entries if isinstance(entries, list) else []:
+        if not isinstance(c, dict):
+            continue
+        cid, name = str(c.get("id") or "")[:40], str(c.get("name") or "").strip()[:80]
+        if not cid or not name:
+            continue
+        words = [w.strip() for w in str(c.get("words") or name).split(",") if len(w.strip()) >= 3][:6]
+        link = c.get("link") if isinstance(c.get("link"), str) and c["link"].startswith(("https://", "http://")) else None
+        try:
+            hours = min(max(float(c.get("hours") or 2), 0.25), 24 * 14)
+        except (TypeError, ValueError):
+            hours = 2
+        out["c:" + cid] = {"name": name, "kind": "Your event", "theme": "custom", "hours": hours, "lead": 7 * DAY, "custom": True,
+                           "match": "|".join(r"\b" + re.escape(w) + r"\b" for w in words) or None,
+                           "links": [("Open", link)] if link else [], "source": c.get("source") or "",
+                           "start": c.get("start") if isinstance(c.get("start"), (int, float)) else None}
+    return out
 SEASON_THEME = {"winter": "winter", "spring": "spring", "summer": "summer", "autumn": "autumn"}
 
 # Dates confirmed when this was written (times as announced; Steam sales start and end at 10am Pacific)
@@ -234,7 +300,7 @@ def youtube_banner(page):
 
 def art_pages(e):
     """Where an event's official art is looked up, best first: its announcement, then the official pages."""
-    s = SERIES.get(e.get("series")) or {}
+    s = ser(e.get("series"))
     return [u for u in [e.get("url")] + (s.get("art") or [u for _, u in (s.get("links") or [])][:1]) if u]
 
 
@@ -286,16 +352,39 @@ def parse_steam_schedule(page):
 
 # ---------------- announcements in the news ----------------
 
-def sightings(items):
-    """Events spotted in news items: [{series, title, start, timed, url, source}]."""
+LIVE_RX = r"\b(is live|now live|is on now|is now on|has begun|has started|kicks off|is here|starts today|begins today|now on|live now)\b"
+END_RX = r"\b(?:until|through|thru|ends(?: on)?|ending|runs to|runs until|lasts until)\s+([^.;]{3,40})"
+
+
+def _sale_name(rx, title, fallback):
+    m = re.search(rx, title, re.I)
+    if not m:
+        return fallback
+    words = m.group(0).strip().split()
+    if len(words) < 2 or len(words) > 7:
+        return fallback
+    return " ".join(w if any(c.isupper() for c in w[1:]) or w.isupper() else w[:1].upper() + w[1:] for w in words)
+
+
+def _event_name(s, title):
+    """A game's own event is named the way the headline names it ('TennoCon 2027', 'Destiny 2 Showcase')."""
+    if not s.get("game"):
+        return s["name"]
+    m = re.search(r"\b" + re.escape(s["game"]) + r"\b[^,.:;!?|–—-]{0,40}?\b" + GAME_EVENT_WORDS + r"\b", title, re.I)
+    return m.group(0).strip()[:70] if m else s["name"]
+
+
+def sightings(items, series=None):
+    """Events spotted in news items: [{series, title, start, timed, url, source}] (sales may carry an end)."""
     out = []
+    series = series if series is not None else {**SERIES, **CUSTOM}
     for it in items:
         title = it.get("title") or ""
         text = f"{title}. {it.get('summary') or ''}"
         published = int(it.get("date") or 0)
         if not published:
             continue
-        for key, s in SERIES.items():
+        for key, s in series.items():
             rx = s.get("match")
             if not rx or not re.search(rx, title, re.I):
                 continue
@@ -304,6 +393,16 @@ def sightings(items):
                 continue
             # read the date from the sentence that names the event
             sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if re.search(rx, x, re.I)] or [title]
+            end = None
+            if s.get("sale"):
+                # 'until December 15' is when a sale ends, not when it starts
+                for x in (sentences + re.split(r"(?<=[.!?])\s+", text))[:8]:
+                    em = re.search(END_RX, x, re.I)
+                    if em:
+                        end = extract_when(em.group(1), published)[0]
+                        if end:
+                            break
+                sentences = [re.sub(END_RX, " ", x, flags=re.I) for x in sentences]
             found = [extract_when(x, published) for x in sentences[:4]]
             found = [f for f in found if f[0]]
             # prefer a sentence that gives the time of day, as long as it's the same day
@@ -312,10 +411,151 @@ def sightings(items):
                 if f[1] and start and abs(f[0] - start) < DAY:
                     start, timed = f
                     break
+            if s.get("sale") and (not start or re.search(LIVE_RX, text, re.I)) and re.search(LIVE_RX + "|" + END_RX, text, re.I):
+                start, timed = (start if start and start <= published else published), False
             if not start or not (published - DAY <= start <= published + 120 * DAY):
                 continue
-            out.append({"series": key, "title": s["name"], "start": start, "timed": timed,
-                        "url": it.get("url"), "source": it.get("source"), "headline": title, "thumb": it.get("thumb")})
+            name = _sale_name(rx, title, s["name"]) if s.get("sale") else _event_name(s, title)
+            hit = {"series": key, "title": name, "start": start, "timed": timed,
+                   "url": it.get("url"), "source": it.get("source"), "headline": title, "thumb": it.get("thumb")}
+            if end and end > start:
+                hit["end"] = end + 15 * 3600     # the end of that day, more or less, wherever you are
+            out.append(hit)
+    return out
+
+
+def parse_steam_sale_page(page, url):
+    """A Steam sale page's own event data: its name, start and end, and the games in it."""
+    m = re.search(r'data-partnereventstore="([^"]*)"', page)
+    if not m:
+        return None
+    try:
+        ev = json.loads(html.unescape(m.group(1)))[0]
+        data = json.loads(ev.get("jsondata") or "{}")
+    except (ValueError, IndexError, TypeError):
+        return None
+    start, end = ev.get("rtime32_start_time"), ev.get("rtime32_end_time")
+    name = re.sub(r"\s+20\d\d$", "", (ev.get("event_name") or "").strip())
+    if not (name and isinstance(start, int) and isinstance(end, int) and end > start):
+        return None
+    appids = []
+    for sec in data.get("sale_sections") or []:
+        for c in sec.get("capsules") or []:
+            if c.get("type") in ("game", "dlc") and isinstance(c.get("id"), int):
+                appids.append(c["id"])
+    return {"series": "steam_spot", "title": name, "start": start, "end": end, "url": url, "source": "Steam",
+            "appids": list(dict.fromkeys(appids))[:400], "art": og_image(page, url)}
+
+
+# ---------------- the summer showcase season ----------------
+
+SGF_EVENTS = "https://www.summergamefest.com/events"
+SGF_BASE = "https://www.summergamefest.com"
+SEASON_END = (7, 20)     # without a TennoCon date, the summer season winds down around 20 July
+
+
+def parse_sgf_list(page):
+    """Summer Game Fest's own schedule page: every showcase in this year's season, with its art."""
+    out = []
+    for block in re.split(r'role="listitem"', page)[1:]:
+        h = re.search(r'href="(/events/[^"#?]+)"', block)
+        t = re.search(r'class="event-name-title"[^>]*>([^<]+)<', block)
+        if not h or not t:
+            continue
+        d = re.search(r'class="event-desc-text"[^>]*>([^<]*)<', block)
+        img = re.search(r'<img[^>]+src="(https://[^"]+)"[^>]*class="[^"]*cms-thumbnail', block) or re.search(r'<img[^>]+src="(https://cdn[^"]+)"', block)
+        kind = re.search(r"(Flagship Event|Partner Showcase|Community Spotlight)", block)
+        out.append({"slug": h.group(1), "title": html.unescape(t.group(1)).strip(), "note": html.unescape(d.group(1)).strip() if d else "",
+                    "art": html.unescape(img.group(1)) if img else None, "kind": kind.group(1) if kind else "Showcase"})
+    return list({e["slug"]: e for e in out}.values())
+
+
+def parse_sgf_when(page, now):
+    """'June 6 · 9:00 am PT' from a showcase's page, as a Unix time (this year's season, or next year's)."""
+    text = "\n".join(l.strip() for l in _plain(page).split("\n") if l.strip())
+    m = re.search(MONTH_RX + r"\s+(\d{1,2})\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s+(PT|ET|CEST|BST)\b", text, re.I)
+    if not m:
+        return None
+    mon, day, h, mi, ap, zone = MONTHS[m.group(1)[:3].lower()], int(m.group(2)), int(m.group(3)), int(m.group(4) or 0), m.group(5).lower(), m.group(6).upper()
+    h = h % 12 + (12 if ap == "pm" else 0)
+    year = datetime.fromtimestamp(now, timezone.utc).year
+    try:
+        local = datetime(year, mon, day, h, mi)
+    except ValueError:
+        return None
+    if local < datetime.fromtimestamp(now, timezone.utc).replace(tzinfo=None) - timedelta(days=240):
+        local = local.replace(year=year + 1)
+    off = _offset(zone, local)
+    return int((local - timedelta(hours=off)).replace(tzinfo=timezone.utc).timestamp()) if off is not None else None
+
+
+def sgf_schedule(get, now, old=None):
+    """This year's summer showcases with their times (each page read once; the list again every refresh)."""
+    known = {e["slug"]: e for e in old or []}
+    out = []
+    for e in parse_sgf_list(get(SGF_EVENTS))[:40]:
+        hit = known.get(e["slug"])
+        fresh = hit and hit.get("start") and now - hit.get("t", 0) < 2 * DAY      # each page is read again every two days
+        start, t = (hit["start"], hit["t"]) if fresh else (None, now)
+        if not fresh:
+            try:
+                start = parse_sgf_when(get(SGF_BASE + e["slug"]), now)
+            except Exception:
+                start, t = (hit.get("start"), hit.get("t", 0)) if hit else (None, 0)
+        if start:
+            out.append({**e, "start": start, "url": SGF_BASE + e["slug"], "t": t})
+    return out
+
+
+def season(store, now=None):
+    """The summer showcase season, when it's on or a week away: every show, day by day, until TennoCon."""
+    now = now or time.time()
+    shows = [dict(s) for s in store.get("sgf") or []]
+    for s in store.get("seen") or []:
+        sr = ser(s["series"])
+        if sr and not sr.get("sale") and datetime.fromtimestamp(s["start"], timezone.utc).month in (5, 6, 7) and s.get("timed"):
+            if not any(abs(x["start"] - s["start"]) < 2 * 3600 and x["title"].lower()[:8] == s["title"].lower()[:8] for x in shows):
+                shows.append({"title": s["title"], "start": s["start"], "kind": sr.get("kind"), "url": s.get("url"), "series": s["series"]})
+    if not shows:
+        return None
+    first = min(s["start"] for s in shows)
+    y = datetime.fromtimestamp(first, timezone.utc).year
+    tenno = [s["start"] for s in store.get("seen") or [] if s["series"] == "tennocon" and datetime.fromtimestamp(s["start"], timezone.utc).year == y]
+    end = max(tenno) + DAY if tenno else max(max(s["start"] for s in shows) + DAY,
+                                             int(datetime(y, *SEASON_END, tzinfo=timezone.utc).timestamp()))
+    if not (first - 7 * DAY <= now <= end):
+        return None
+    for s in shows:
+        sr = ser(s.get("series") or "")
+        s["hours"] = sr.get("hours", 1.5)
+        s["watch"] = sr.get("watch") or []
+    shows.sort(key=lambda s: s["start"])
+    return {"start": first, "end": end, "tennocon": bool(tenno), "shows": shows}
+
+
+STEAM_FEATURED = "https://store.steampowered.com/api/featuredcategories?cc=us&l=english"
+SPOT_SKIP = r"weekend deal|free weekend|daily deal|midweek|play for free"
+
+
+def steam_spotlight_sales(get):
+    """Steam's publisher, franchise and themed sales shown on its front page right now."""
+    data = json.loads(get(STEAM_FEATURED))
+    urls = []
+    for k, v in data.items():
+        if not isinstance(v, dict) or v.get("id") != "cat_spotlight":
+            continue
+        for it in v.get("items") or []:
+            u = (it.get("url") or "").split("?")[0]
+            if "/sale/" in u and not re.search(SPOT_SKIP, it.get("name") or "", re.I):
+                urls.append(u)
+    out = []
+    for u in list(dict.fromkeys(urls))[:6]:
+        try:
+            got = parse_steam_sale_page(get(u), u)
+        except Exception:
+            got = None
+        if got:
+            out.append(got)
     return out
 
 
@@ -366,8 +606,22 @@ class Events:
                     items += (self.feeds.section("breaking") or {}).get("items") or []
                 except Exception:
                     pass
+            items += self._custom_items()
+            try:
+                spots = steam_spotlight_sales(self._get)
+                store["spots"] = spots
+                health.record("steam_spotlights", True, label="Reading: Steam's front page sales", purpose="Steam publisher and franchise sales")
+            except Exception:
+                pass
             now = time.time()
-            seen = [s for s in store.get("seen") or [] if s["start"] > now - 7 * DAY]
+            if datetime.fromtimestamp(now, timezone.utc).month in (4, 5, 6, 7):
+                try:
+                    store["sgf"] = sgf_schedule(self._get, now, store.get("sgf"))
+                    health.record("sgf_schedule", bool(store["sgf"]), None if store["sgf"] else "Summer Game Fest's schedule page changed shape",
+                                  "Reading: Summer Game Fest schedule", "The summer showcase season on Home")
+                except Exception:
+                    pass
+            seen = [s for s in store.get("seen") or [] if max(s["start"], s.get("end") or 0) > now - 7 * DAY]
             for s in sightings(items):
                 # the same event seen in several articles: keep one, preferring an exact time
                 same = next((x for x in seen if x["series"] == s["series"] and abs(x["start"] - s["start"]) < 1.5 * DAY), None)
@@ -406,9 +660,39 @@ class Events:
         finally:
             self.busy = False
 
+    def configure(self, custom, games=None):
+        """Your own events from Settings → Events, and the big events of your favourite and top games. Swapped in
+        whole, so a refresh running at the same time never sees half of it."""
+        global CUSTOM
+        new = {k: v for k, v in game_series(games or []).items() if k not in SERIES}
+        new.update(custom_series(custom))
+        CUSTOM = new
+
+    def _custom_items(self):
+        """News from the sources you gave your own events: a feed, or a page whose sentences name the event."""
+        import feeds as feedmod
+        out = []
+        for key, c in list(CUSTOM.items())[:12]:
+            if not c.get("source"):
+                continue
+            try:
+                got = feedmod.discover(c["source"], c["name"])
+            except Exception:
+                continue
+            if got.get("kind") == "feed":
+                out += got["items"][:40]
+            elif got.get("kind") == "page" and c.get("match"):
+                now = int(time.time())
+                for x in re.split(r"(?<=[.!?])\s+", got["text"]):
+                    if re.search(c["match"], x, re.I):
+                        out.append({"title": x[:300], "summary": "", "date": now, "url": got["url"], "source": got["title"] or c["name"]})
+                    if len(out) > 60:
+                        break
+        return out
+
     def _art(self, e):
-        if e.get("thumb"):
-            return e["thumb"]
+        if e.get("thumb") or e.get("art"):
+            return e.get("thumb") or e["art"]
         arts = self.store.get("art") or {}
         for page in art_pages(e):
             if (arts.get(page) or {}).get("img"):
@@ -425,28 +709,41 @@ class Events:
             pool.append({**k, "start": _iso(k["start"]), "end": _iso(k["end"]), "timed": True, "source": "Confirmed"})
         for s in self.store.get("steam") or []:
             pool.append({**s, "timed": True})
+        for s in self.store.get("spots") or []:
+            pool.append({**s, "timed": True})
+        for key, c in CUSTOM.items():
+            if c.get("start"):
+                pool.append({"series": key, "title": c["name"], "start": int(c["start"]), "end": int(c["start"] + c["hours"] * 3600), "timed": True, "source": "You"})
         for s in self.store.get("seen") or []:
-            hours = SERIES[s["series"]].get("hours", 2)
-            pool.append({**s, "end": s["start"] + int(hours * 3600) if s.get("timed") else s["start"] + DAY})
+            sr = ser(s["series"])
+            if not sr:
+                continue          # one of your events you've since removed
+            if sr.get("sale"):
+                end = s.get("end") or s["start"] + SALE_DAYS * DAY
+            else:
+                end = s["start"] + int(sr.get("hours", 2) * 3600) if s.get("timed") else s["start"] + DAY
+            pool.append({**s, "end": end})
         out, keys = [], set()
         for e in sorted(pool, key=lambda e: e["start"]):
-            ser = SERIES.get(e["series"]) or {}
-            lead = ser.get("lead", SOON)
-            after = 12 * 3600 if not ser.get("sale") else 0       # a show's replay stays up for half a day
+            sr = ser(e["series"])
+            lead = sr.get("lead", SOON)
+            after = 12 * 3600 if not sr.get("sale") else 0       # a show's replay stays up for half a day
             if not (e["start"] - lead <= now <= e["end"] + after):
                 continue
             key = (e["series"], int(e["start"] // DAY))
             if key in keys or any(k[0] == e["series"] and abs(k[1] - e["start"] // DAY) <= 1 for k in keys):
-                continue
+                if e["series"] != "steam_spot":
+                    continue
             keys.add(key)
             state = "live" if e["start"] <= now < e["end"] else "ended" if now >= e["end"] else "soon"
-            theme = SEASON_THEME.get(e.get("season"), ser.get("theme", "steam"))
-            out.append({"id": f"{e['series']}-{int(e['start'])}", "series": e["series"], "title": e.get("title") or ser.get("name"),
-                        "kind": ser.get("kind", "Event"), "theme": theme, "sale": bool(ser.get("sale")), "start": e["start"],
+            theme = SEASON_THEME.get(e.get("season"), sr.get("theme", "steam"))
+            out.append({"id": f"{e['series']}-{int(e['start'])}", "series": e["series"], "title": e.get("title") or sr.get("name"),
+                        "kind": e.get("kind") or sr.get("kind", "Event"), "theme": theme, "sale": bool(sr.get("sale")), "store": sr.get("store"),
+                        "custom": bool(sr.get("custom")), "appids": e.get("appids") or [], "start": e["start"],
                         "end": e["end"], "timed": bool(e.get("timed", True)), "state": state, "note": e.get("note") or "",
-                        "watch": ser.get("watch") or [], "links": ser.get("links") or [],
-                        "source": e.get("source"), "url": e.get("url"), "headline": e.get("headline"), "art": self._art(e)})
+                        "watch": sr.get("watch") or [], "links": ([("Open the sale", e["url"])] if e["series"] == "steam_spot" else []) + (sr.get("links") or []),
+                        "source": e.get("source"), "url": e.get("url") if e["series"] != "steam_spot" else None, "headline": e.get("headline"), "art": self._art(e)})
         rank = {"live": 0, "soon": 1, "ended": 2}
         prio = lambda e: 0 if e["series"] == "tga" else 1 if not e["sale"] else 2
         out.sort(key=lambda e: (rank[e["state"]], prio(e), e["start"]))
-        return {"events": out, "checked": self.store.get("t") or 0}
+        return {"events": out, "checked": self.store.get("t") or 0, "season": season(self.store, now)}

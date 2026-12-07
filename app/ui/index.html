@@ -96,6 +96,7 @@
       <button type="button" data-stab="pad">Controller</button>
       <span class="sgroup">Shopping</span>
       <button type="button" data-stab="deals">Deals &amp; regions</button>
+      <button type="button" data-stab="events">Events &amp; sales</button>
       <span class="sgroup">Help</span>
       <button type="button" data-stab="health">Source status</button>
       <button type="button" data-stab="about">About</button>
@@ -177,6 +178,7 @@
     </div>
 
     <div class="spane" data-spane="emu" hidden><div id="emuBox"></div></div>
+    <div class="spane" data-spane="events" hidden><div id="eventsBox" class="eventsbox"></div></div>
     <div class="spane" data-spane="deals" hidden>
       <label>Steam store region
         <select name="steam_cc">
@@ -216,6 +218,7 @@
     <div class="spane" data-spane="assistant" hidden><div id="assistantBox"></div></div>
 
     <div class="spane" data-spane="sound" hidden>
+      <div id="holidayBox" class="holidaybox"></div>
       <label class="check simplepick"><input type="checkbox" id="simpleMode"> Simple mode: only Backlog, Completed and Wishlist, like a plain list</label>
       <p class="fine">Hides everything else on this device: Home, Library, Top 100, History, Friends, Books, News and the extra buttons. Your accounts stay linked in Settings and keep filling the three lists. Turn it off here any time.</p>
       <label class="check"><input type="checkbox" name="sound_on"> Sound</label>
@@ -441,6 +444,9 @@
 <script src="js/08n-firstrun.js"></script>
 <script src="js/08o-timeline.js"></script>
 <script src="js/08p-hunt.js"></script>
+<script src="js/08q-events.js"></script>
+<script src="js/08r-news.js"></script>
+<script src="js/08s-holidays.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>

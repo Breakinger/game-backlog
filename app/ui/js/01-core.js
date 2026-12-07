@@ -57,7 +57,7 @@ const TABS = {
   // three groups: what the app is for, everything you have or want, and your history with games
   games: [["home", "Home"], ["backlog", "Backlog"], "|", ["played", "Completed"], ["library", "Library"], ["wishlist", "Wishlist"], "|", ["ranking", "Top 100"], ["stats", "History"], ["friends", "Friends"]],
   books: [["shelf", "Shelf"], ["books", "All books"], ["bookyears", "Read"]],
-  news: [["breaking", "Breaking news"], ["leaks", "Leaks and rumors"], ["yours", "Your games"]],
+  news: [["breaking", "News"], ["leaks", "Leaks and rumors"], ["yours", "Your games"]],
 };
 
 const state = {

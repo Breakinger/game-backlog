@@ -82,7 +82,8 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
-         "simple_mode", "first_run_done", "hunting", "tray_now_playing")
+         "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
+         "event_reminders", "holidays")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
@@ -90,7 +91,8 @@ SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried 
 MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
-                "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting")
+                "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
+                "sale_stores", "news_outlets", "event_reminders", "holidays")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -321,6 +323,7 @@ class Api:
         threading.Thread(target=self._names_loop, daemon=True).start()
         self._accounts = accounts.Accounts(self._dir, self._vault, self._settings)
         threading.Thread(target=self._account_loop, daemon=True).start()
+        threading.Thread(target=self._reminder_loop, daemon=True).start()
         self._updater = updater.Updater()
         self._updater.cleanup()
         self._now, self._steam_now, self._last_session = None, None, None
@@ -1069,6 +1072,72 @@ class Api:
         self._accounts.mark_seen()
         return {"added": added, "failed": failed}
 
+    # ----- event reminders (2.2): a tray notification 2 days before, the day before, on the day, and 30 minutes before -----
+    REMIND_BIG = {"tga", "sop", "direct", "xbox", "xbox_dd", "pcgs", "sgf", "fgs", "onl", "tennocon"}
+
+    def remind_plan(self, ids, watch=None):
+        """The events Home shows (after your Settings → Events choices); only these get reminders."""
+        self._remind_ids = {str(i) for i in (ids or [])[:200]}
+        return True
+
+    def _reminder_loop(self):
+        time.sleep(90)
+        while True:
+            try:
+                self._reminder_tick()
+            except Exception:
+                pass
+            time.sleep(300)
+
+    def _reminder_tick(self, now=None):
+        prefs = self._settings.get("event_reminders") if isinstance(self._settings.get("event_reminders"), dict) else {}
+        if prefs.get("off") or not getattr(self, "_tray", None):
+            return []
+        ids = getattr(self, "_remind_ids", None)
+        if ids is None:
+            return []
+        now = now or time.time()
+        watch = prefs.get("watch") if isinstance(prefs.get("watch"), dict) else {}
+        path = os.path.join(self._dir, "reminders.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                done = json.load(f)
+        except (OSError, ValueError):
+            done = {}
+        sent = []
+        for e in self._events.current(now, refresh=False)["events"]:
+            if e["id"] not in ids:
+                continue
+            d, big = e["start"] - now, e["series"] in self.REMIND_BIG or e.get("custom") or e["series"].startswith("g:") or watch.get(e["id"])
+            at = time.strftime("%H:%M", time.localtime(e["start"]))
+            day = time.strftime("%A", time.localtime(e["start"]))
+            if e["sale"]:
+                stage, text = ("on", f"{e['title']} is on, until {time.strftime('%d %B', time.localtime(e['end'])).lstrip('0')}.") if e["state"] == "live" else (None, None)
+            elif not big or d <= 0:
+                stage, text = None, None
+            elif d <= 45 * 60:
+                stage, text = "soon", f"Starting in {max(1, round(d / 60))} minutes: {e['title']}."
+            elif d <= 14 * 3600 and time.localtime(e["start"]).tm_yday == time.localtime(now).tm_yday:
+                stage, text = "today", f"Today: {e['title']} at {at}. Get ready!"
+            elif d <= 36 * 3600:
+                stage, text = "1d", f"Tomorrow: {e['title']} at {at}."
+            elif d <= 60 * 3600:
+                stage, text = "2d", f"In 2 days: {e['title']}, {day} at {at}."
+            else:
+                stage, text = None, None
+            if stage and stage not in done.get(e["id"], []):
+                done.setdefault(e["id"], []).append(stage)
+                self._tray.notify(text, "Masterlog: coming up" if stage != "on" else "Masterlog: sale")
+                sent.append(text)
+        if sent:
+            done = {k: v for k, v in list(done.items())[-300:]}
+            try:
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(done, f)
+            except OSError:
+                pass
+        return sent
+
     def _account_loop(self):
         time.sleep(8)
         while True:
@@ -1379,7 +1448,25 @@ class Api:
             out = _safe(self._feeds.section, name, 150, [("reddit", s["sub"], "r/" + s["sub"]) for s in subs]) or {"items": [], "errors": ["Couldn't load the news."]}
             out["subs"] = subs
             return out
+        if name == "breaking":
+            out = _safe(self._feeds.section, name, 150, self._news_sources()) or {"items": [], "errors": ["Couldn't load the news."]}
+            out["outlets"] = self._outlets()
+            return out
         return _safe(self._feeds.section, name) or {"items": [], "errors": ["Couldn't load the news."]}
+
+    def _outlets(self):
+        """News outlets: the built-in ones (each can be turned off) and the ones you added."""
+        o = self._settings.get("news_outlets") if isinstance(self._settings.get("news_outlets"), dict) else {}
+        off = set(o.get("off") or [])
+        builtin = [{"name": s[2], "on": s[2] not in off, "builtin": True} for s in feeds.SECTIONS["breaking"]]
+        added = [{"name": str(a.get("name"))[:60], "url": a.get("url"), "on": a.get("name") not in off}
+                 for a in o.get("added") or [] if isinstance(a, dict) and a.get("name") and feeds.safe_url(a.get("url"))]
+        return builtin + added
+
+    def _news_sources(self):
+        names = {s["name"] for s in self._outlets() if s["on"]}
+        added = [("rss", [s["url"]], s["name"]) for s in self._outlets() if not s.get("builtin") and s["on"]]
+        return [s for s in feeds.SECTIONS["breaking"] if s[2] in names] + added[:30]
 
     def _reddit_subs(self):
         subs = self._settings.get("reddit_subs")
@@ -2145,12 +2232,42 @@ class Api:
         import health
         return health.H.report() if health.H else {"sources": [], "alert": False}
 
-    def events(self):
-        """Big events live now or starting within a few days (showcases, The Game Awards, sales)."""
+    def events(self, follow=None):
+        """Big events live now or starting within a few days (showcases, The Game Awards, sales, your own events,
+        and the big events of the games you follow: favourites and your top 10)."""
         try:
+            follow = [str(n)[:80] for n in follow[:30]] if isinstance(follow, list) else []
+            self._events.follow = follow
+            self._events.configure(self._settings.get("events_custom"), follow)
             return self._events.current()
         except Exception as e:
             return {"events": [], "error": str(e)}
+
+    def events_catalog(self):
+        """Settings → Events: every event Masterlog follows by itself."""
+        return [{"key": k, "name": v["name"], "kind": v.get("kind", "Event"), "sale": bool(v.get("sale")), "store": v.get("store")}
+                for k, v in events.SERIES.items() if k != "steam_awards"]
+
+    def event_source_check(self, url, words=""):
+        """Before adding a source to one of your events: find its feed (or read the page) and show what it says."""
+        got = feeds.discover(url, "")
+        if got.get("error"):
+            return got
+        rx = events.custom_series([{"id": "x", "name": words or "x", "words": words}]).get("c:x", {}).get("match") if words else None
+        if got["kind"] == "feed":
+            hits = [i["title"] for i in got["items"] if rx and re.search(rx, i.get("title") or "", re.I)][:3]
+            return {"kind": "feed", "url": got["url"], "title": got["title"], "count": len(got["items"]), "hits": hits}
+        hits = [x[:160] for x in re.split(r"(?<=[.!?])\s+", got["text"]) if rx and re.search(rx, x, re.I)][:3]
+        return {"kind": "page", "url": got["url"], "title": got["title"], "count": 0, "hits": hits}
+
+    def news_source_check(self, url):
+        """Before adding an outlet to News: find its feed."""
+        got = feeds.discover(url, "")
+        if got.get("error"):
+            return got
+        if got["kind"] != "feed" or not got["items"]:
+            return {"error": f"{got.get('title') or 'That page'} has no news feed Masterlog can read. Try the site's main address, or its RSS link."}
+        return {"url": got["url"], "title": got["title"][:60], "count": len(got["items"]), "latest": got["items"][0].get("title")}
 
     def goty(self):
         """Every year's Game of the Year winners (The Game Awards, Golden Joysticks, BAFTA, Steam Awards)."""

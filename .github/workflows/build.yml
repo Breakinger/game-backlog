@@ -64,12 +64,12 @@ jobs:
       - name: The sheet's connection script, on a stand-in sheet (and its guard - codes, keys, lockout)
         run: python -m pytest -q tests/test_sheet_script.py
       - name: The library on each device, sync between devices, snapshots, signed updates
-        run: python -m pytest -q tests/test_cloud.py tests/test_signed_updates.py tests/test_wave16.py
+        run: python -m pytest -q tests/test_cloud.py tests/test_signed_updates.py tests/test_wave16.py tests/test_wave16_events.py
       - name: The app in a browser, on a stand-in library
         run: |
           python tests/ui/make_mock.py
           python dev/build_preview.py
-          python -m pytest -q tests/ui/test_smoke.py tests/ui/test_sync_ui.py tests/ui/test_web_app.py tests/ui/test_wave16_ui.py
+          python -m pytest -q tests/ui/test_smoke.py tests/ui/test_sync_ui.py tests/ui/test_web_app.py tests/ui/test_wave16_ui.py tests/ui/test_wave16_events_ui.py
 
   windows:
     needs: tests
