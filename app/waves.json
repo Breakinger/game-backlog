@@ -425,7 +425,9 @@
     "v": "2.2.2",
     "date": "2026-12-07",
     "notes": [
-     "Recent games on Home is calmer: only Newly updated shows on the covers there, and the other badges, flames, stack counts and Play appear when you point at a game, names on one line, more room between games, and a cleaner first card: when you last played it, the hours, then Play"
+     "Recent games on Home is calmer: only Newly updated shows on the covers there, and the other badges, flames, stack counts and Play appear when you point at a game, names on one line, more room between games, and a cleaner first card: when you last played it, the hours, then Play",
+     "Phone: after you scan the QR code, your PC sends the phone its key within seconds (it used to wait for the next sync, up to 30 minutes or more)",
+     "Phone: while it waits for that key, it says so and tells you to open Masterlog on your PC, instead of \"Your library arrives in a moment\""
     ]
    }
   ]
