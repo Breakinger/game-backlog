@@ -6,7 +6,7 @@
 "use strict";
 
 const MOD_VIEWS = ["modding", "modpacks", "modemu"];
-const modS = { data: null, busy: false, t: 0, packs: null, packsBusy: false, packFilter: "all", icons: new Map(), page: null };
+const modS = { data: null, busy: false, t: 0, packs: null, packsBusy: false, packFilter: "all", pf: { game: "", tool: "", lo: 0, hi: 9 }, icons: new Map(), page: null };
 const modTabs = () => `<nav class="subtabs" role="tablist" aria-label="Modding">${[["modding", "Overview"], ["modpacks", "Modpacks"], ["modemu", "Emulation"]].map(([v, l]) =>
   `<button class="subtab" data-view="${v}" role="tab" aria-selected="${state.view === v}">${l}</button>`).join("")}</nav>`;
 const MOD_TOOL_NAME = { vortex: "Vortex", mo2: "Mod Organizer 2", wabbajack: "Wabbajack", r2modman: "r2modman", curseforge: "CurseForge", modrinth: "Modrinth App", prism: "Prism Launcher" };
@@ -197,23 +197,54 @@ function packHTML(x) {
     <div class="mpbody"><b>${esc(x.name)}</b><span class="mpg">${esc(x.game || "")}</span>${x.about || x.detail ? `<small>${esc(String(x.about || x.detail).slice(0, 180))}</small>` : ""}
       ${stats.length ? `<div class="mpstat">${stats.map(esc).join(" · ")}</div>` : ""}<div class="macts">${acts}</div></div></div>`;
 }
+/* Modpacks filters: show, game, launcher and a two-handle mod count slider (stops grow, since packs run from 10 to 3,000+ mods) */
+const PACK_STOPS = [0, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
+const packTool = x => x.tool || x.via || "";
+const stopText = i => i >= PACK_STOPS.length - 1 ? "any" : PACK_STOPS[i].toLocaleString();
+function packCountOk(x) {
+  const { lo, hi } = modS.pf, top = PACK_STOPS.length - 1;
+  if (lo === 0 && hi === top) return true;
+  if (!x.mods) return false;                        // Thunderstore and Modrinth don't say how many mods a pack has
+  return x.mods >= PACK_STOPS[lo] && (hi === top || x.mods <= PACK_STOPS[hi]);
+}
+function modsRangeText() {
+  const { lo, hi } = modS.pf, top = PACK_STOPS.length - 1;
+  if (lo === 0 && hi === top) return "Any number of mods";
+  if (hi === top) return `${PACK_STOPS[lo].toLocaleString()}+ mods`;
+  if (lo === 0) return `Up to ${PACK_STOPS[hi].toLocaleString()} mods`;
+  return `${PACK_STOPS[lo].toLocaleString()} to ${PACK_STOPS[hi].toLocaleString()} mods`;
+}
 function modpacksHTML() {
   if (!modS.data) loadModding();
   if (!modS.packs && !modS.packsBusy) loadPacks(false);
-  const f = modS.packFilter, mine = yourPacks();
-  const pop = (modS.packs?.packs || []).filter(x => f === "all" || f === "owned" || x.source === f);
-  const chips = [["all", "All"], ["mine", "Yours"], ["owned", "For games you own"], ["wabbajack", "Wabbajack"], ["nexus", "Nexus collections"], ["thunderstore", "Thunderstore"], ["modrinth", "Modrinth"]];
+  const f = modS.packFilter, pf = modS.pf, top = PACK_STOPS.length - 1;
+  const allMine = yourPacks(), allPop = modS.packs?.packs || [];
+  const games = [...new Set([...allMine, ...allPop].map(x => x.game).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const tools = [...new Set([...allMine, ...allPop].map(packTool).filter(t => MOD_TOOL_NAME[t]))].sort((a, b) => MOD_TOOL_NAME[a].localeCompare(MOD_TOOL_NAME[b]));
+  if (pf.game && !games.includes(pf.game)) pf.game = "";
+  if (pf.tool && !tools.includes(pf.tool)) pf.tool = "";
+  const keep = x => (!pf.game || x.game === pf.game) && (!pf.tool || packTool(x) === pf.tool) && packCountOk(x);
+  const mine = allMine.filter(keep), pop = allPop.filter(keep);
+  const hiddenNoCount = (pf.lo || pf.hi < top) ? [...allMine, ...allPop].filter(x => !x.mods && (!pf.game || x.game === pf.game) && (!pf.tool || packTool(x) === pf.tool)).length : 0;
+  const narrowed = pf.game || pf.tool || pf.lo || pf.hi < top;
+  const chips = [["all", "All"], ["mine", "Yours"], ["popular", "Popular"]];
   const groups = new Map();
   for (const x of pop) { if (!groups.has(x.game)) groups.set(x.game, []); groups.get(x.game).push(x); }
-  return `${modTabs()}<div class="mwrap"><div class="mfilter" role="group" aria-label="Show">${chips.map(([k, l]) => `<button type="button" class="chip ${f === k ? "on" : ""}" data-packf="${k}" aria-pressed="${f === k}">${l}</button>`).join("")}
+  return `${modTabs()}<div class="mwrap"><div class="mfilter" role="group" aria-label="Filter modpacks">${chips.map(([k, l]) => `<button type="button" class="chip ${f === k ? "on" : ""}" data-packf="${k}" aria-pressed="${f === k}">${l}</button>`).join("")}
+      <select class="pick" id="packGame" aria-label="Game"><option value="">All games</option>${games.map(g => `<option ${g === pf.game ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+      <select class="pick" id="packTool" aria-label="Launcher"><option value="">All launchers</option>${tools.map(t => `<option value="${esc(t)}" ${t === pf.tool ? "selected" : ""}>${esc(MOD_TOOL_NAME[t])}</option>`).join("")}</select>
+      <div class="mrange" style="--lo:${pf.lo / top};--hi:${pf.hi / top}"><span class="mrlabel" id="packModsText">${esc(modsRangeText())}</span>
+        <span class="mrtrack"><input type="range" id="packLo" min="0" max="${top}" step="1" value="${pf.lo}" aria-label="Fewest mods"><input type="range" id="packHi" min="0" max="${top}" step="1" value="${pf.hi}" aria-label="Most mods"></span></div>
+      ${narrowed ? `<button type="button" class="ghost small" data-packclear>Clear</button>` : ""}
       <span class="mmore"><button class="ghost small" data-modpacks>+ Add one to your library</button></span></div>
-    <p class="fine">Masterlog lists modpacks; the mod manager or site downloads and installs them. Yours come from the managers on this PC. CurseForge modpacks open on curseforge.com.</p>
-    ${f === "all" || f === "mine" ? `<div class="mh"><h2>Your modpacks</h2><span class="count">${mine.length}</span></div>
-      ${mine.length ? `<div class="modrow mpacks">${mine.map(packHTML).join("")}</div>` : `<p class="muted">None found yet. Scan this PC on the Overview, or install one with a mod manager.</p>`}` : ""}
+    <p class="fine">Masterlog lists modpacks; the mod manager or site downloads and installs them. Yours come from the managers on this PC. CurseForge modpacks open on curseforge.com.${hiddenNoCount ? ` ${hiddenNoCount} ${hiddenNoCount === 1 ? "pack doesn't" : "packs don't"} say how many mods ${hiddenNoCount === 1 ? "it has" : "they have"}, so the mod count filter hides ${hiddenNoCount === 1 ? "it" : "them"}.` : ""}</p>
+    ${f !== "popular" ? `<div class="mh"><h2>Your modpacks</h2><span class="count">${mine.length}</span></div>
+      ${mine.length ? `<div class="modrow mpacks">${mine.map(packHTML).join("")}</div>` : `<p class="muted">${allMine.length ? "None match these filters." : "None found yet. Scan this PC on the Overview, or install one with a mod manager."}</p>`}` : ""}
     ${f !== "mine" ? `<div class="mh"><h2>Popular for games you own</h2><span class="count">${modS.packs ? pop.length : ""}</span><span class="mmore"><button class="ghost small" data-packsfresh>⟳ Refresh</button></span></div>
       ${modS.packsBusy && !modS.packs ? `<div class="news-loading"><span class="spinner"></span> Asking Wabbajack, Nexus Mods, Thunderstore and Modrinth…</div>`
-        : pop.length ? `<div class="modrow mpacks">${[...groups].flatMap(([, xs]) => xs.slice(0, 6)).map(packHTML).join("")}</div>`
-          : `<p class="muted">No popular modpacks found for the PC games in your library${modS.packs?.error ? ` (${esc(modS.packs.error)})` : ""}.</p>`}` : ""}
+        : pop.length ? `<div class="modrow mpacks">${[...groups].flatMap(([, xs]) => narrowed ? xs : xs.slice(0, 6)).map(packHTML).join("")}</div>`
+          : allPop.length ? `<p class="muted">None match these filters.</p>`
+            : `<p class="muted">No popular modpacks found for the PC games in your library${modS.packs?.error ? ` (${esc(modS.packs.error)})` : ""}.</p>`}` : ""}
   </div>`;
 }
 async function loadPacks(force) {
@@ -370,6 +401,7 @@ document.addEventListener("click", async ev => {
   if (el) { const r = await Promise.resolve(api?.emu_launch(el.dataset.emulaunch)).catch(e => ({ error: String(e) })); return r?.error ? toast(r.error, "bad") : toast("Opening…", "ok"); }
   if (t.closest("[data-emusettings]")) return openSettings(false, "emu");
   const pf = t.closest("[data-packf]"); if (pf) { modS.packFilter = pf.dataset.packf; return render(); }
+  if (t.closest("[data-packclear]")) { modS.pf = { game: "", tool: "", lo: 0, hi: PACK_STOPS.length - 1 }; return modRepaint(); }
   if (t.closest("[data-packsfresh]")) return loadPacks(true);
   const rd = t.closest("[data-romdel]");
   if (rd) { const list = romSites(); list.splice(+rd.dataset.romdel, 1); state.settings.rom_sites = list; api?.set_pref("rom_sites", list); return render(); }
@@ -418,6 +450,21 @@ function paintModBg() {
   bg.hidden = false;
 }
 
+/* the Modding now card's backdrop: the game's wide hero art, like its game page; the cover, blurred, when it has none */
+function paintModHero() {
+  const h = moddedGames()[0];
+  if (!h) return;
+  const g = h.g, set = (uri, wide) => {
+    const b = $("#modHeroBg");
+    if (!b || !uri || b.closest(".mhero")?.dataset.hero !== g.name) return;
+    b.style.backgroundImage = `url("${uri}")`;
+    b.classList.toggle("wide", wide);
+    b.classList.add("on");
+  };
+  Promise.resolve(api?.hero?.(g.name)).catch(() => null)
+    .then(u => u ? set(u, true) : loadCover(g).then(c => set(c, false)));
+}
+
 /* hooks into the shared render: the three Modding views, the tab staying lit, the background */
 const modBaseRenderView = renderView;
 renderView = function () {
@@ -431,7 +478,7 @@ renderView = function () {
     drainLazy(v);
     fillLogos(v);
     paintModBg();
-    if (state.view === "modding") { const h = moddedGames()[0]; if (h) loadCover(h.g).then(uri => { const b = $("#modHeroBg"); if (b && uri) b.style.backgroundImage = `url("${uri}")`; }); }
+    if (state.view === "modding") paintModHero();
     return;
   }
   modBaseRenderView();
@@ -443,3 +490,22 @@ renderTabs = function () {
   if (MOD_VIEWS.includes(state.view)) $("#tabs .tab[data-view='modding']")?.setAttribute("aria-selected", "true");
 };
 setTimeout(() => { if (api?.mod_overview && !simpleOn()) loadModding(); }, 6000);
+
+/* the Modpacks filter's selects and slider: the label follows while dragging, the list changes on release */
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id !== "packLo" && t.id !== "packHi") return;
+  const lo = $("#packLo"), hi = $("#packHi"), top = PACK_STOPS.length - 1;
+  if (+lo.value > +hi.value) (t === lo ? hi : lo).value = t.value;     // the handles push each other along
+  modS.pf.lo = +lo.value; modS.pf.hi = +hi.value;
+  const r = t.closest(".mrange");
+  r.style.setProperty("--lo", modS.pf.lo / top); r.style.setProperty("--hi", modS.pf.hi / top);
+  $("#packModsText").textContent = modsRangeText();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "packGame") modS.pf.game = t.value;
+  else if (t.id === "packTool") modS.pf.tool = t.value;
+  else if (t.id !== "packLo" && t.id !== "packHi") return;
+  modRepaint();
+});

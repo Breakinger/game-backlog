@@ -171,3 +171,19 @@ def test_tools_for_this_os():
         assert "vortex" not in ids and "prism" in ids
     mine = out["tools"][-1]
     assert mine["custom"] and not mine["installed"] and mine["games"] == ["Deadlock"]
+
+
+def test_icon_falls_back_to_favicon_service_when_a_site_turns_apps_away(monkeypatch):
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+    asked = []
+
+    def fake_get(url, accept="*/*", limit=0, timeout=0):
+        asked.append(url)
+        if "nexusmods.com" in url and "google" not in url:
+            raise modding.urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        return png, "image/png", url
+    monkeypatch.setattr(modding, "_get", fake_get)
+    uri = modding.fetch_icon("https://www.nexusmods.com")
+    assert uri and uri.startswith("data:image/png")
+    assert "domain=www.nexusmods.com" in asked[-1] and asked[-1].startswith("https://www.google.com/s2/favicons?")
+    assert modding.icon_source("emudeck", None).endswith("/EmuDeck?s=256")      # EmuDeck's own logo, not a person's

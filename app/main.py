@@ -1813,8 +1813,13 @@ class Api:
             if not app:
                 return None
             exe, src = app.get("path"), app.get("url") or None
+        elif kind == "tool" and os.name == "nt":  # an installed manager: its own icon, from the program itself
+            c = getattr(self, "_mod_cache", None) or {}
+            t = next((t for t in c.get("tools") or [] if t.get("id") == key and t.get("installed")), None)
+            if t and str(t.get("path") or "").lower().endswith(".exe"):
+                exe = t["path"]
         try:
-            return self._mod_icons.get(f"{kind}:{key}:{exe or ''}", src, exe)
+            return self._mod_icons.get(f"v2:{kind}:{key}:{exe or ''}", src, exe)
         except Exception:
             return None
 

@@ -44,6 +44,15 @@ def test_tab_sits_after_backlog_and_shows_the_modded_game(page):
     ok(page)
 
 
+def test_modding_now_card_has_the_games_art_behind_it(page):
+    page.click(".tab[data-view='modding']")
+    page.wait_for_selector("#modHeroBg.on", timeout=4000)
+    bg = page.locator("#modHeroBg")
+    assert "wide" in bg.get_attribute("class")                                    # the hero art, like the game page
+    assert "url(" in bg.evaluate("e => e.style.backgroundImage")
+    ok(page)
+
+
 def test_play_modded_uses_the_profile(page):
     page.locator(".mhero [data-modplay]").click()
     page.wait_for_timeout(300)
@@ -103,9 +112,25 @@ def test_modpacks_yours_and_popular(page):
     page.wait_for_timeout(500)
     text = page.locator("#view").inner_text()
     assert "Lorerim" in text and "Nolvus Ascension" in text and "Get with Wabbajack" in text
-    page.click("[data-packf='nexus']")
+    page.select_option("#packTool", "vortex")                                     # launcher
     page.wait_for_timeout(200)
     assert "Night City Plus" in page.locator("#view").inner_text() and "Nolvus Ascension" not in page.locator("#view").inner_text()
+    page.click("[data-packclear]")
+    page.select_option("#packGame", "Minecraft")                                  # game
+    page.wait_for_timeout(200)
+    text = page.locator("#view").inner_text()
+    assert "Fabulously Optimized" in text and "Night City Plus" not in text and "Lorerim" not in text
+    page.click("[data-packclear]")
+    page.wait_for_timeout(200)
+    page.locator("#packLo").fill("6")                                              # mod count: 500 and up
+    page.wait_for_timeout(200)
+    text = page.locator("#view").inner_text()
+    assert "500+ mods" in text and "Nolvus Ascension" in text and "Night City Plus" not in text
+    assert "Fabulously Optimized" not in text and "doesn't say how many mods" in text or "don't say how many mods" in text
+    page.locator("#packHi").fill("4")                                              # pushes the low handle down with it: up to 100
+    page.wait_for_timeout(200)
+    assert page.locator("#packLo").input_value() == "4"
+    page.click("[data-packclear]")
     ok(page)
 
 
