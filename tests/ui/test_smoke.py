@@ -598,6 +598,14 @@ def test_sidebar_view(page):
     rows.nth(2).click()
     name = page.inner_text(".srow.on .sname")
     assert page.inner_text("#sideDetail h2") == name
+    # 2.2.3: the synopsis, pictures and DLC sit right in the pane, no page to open
+    page.wait_for_selector("#sdAbout h3", timeout=5000)
+    assert "drops you into a world" in page.inner_text("#sdAbout")
+    page.wait_for_selector("#sdShots img", timeout=5000)
+    assert page.locator("#sdShots img").count() == 4
+    assert page.locator("#sdShots img").first.get_attribute("src").startswith("data:")
+    page.wait_for_selector("#sdDlc:not([hidden]) .sddlcs li", timeout=5000)
+    assert page.locator("#panel.open").count() == 0
     page.keyboard.press("ArrowDown")
     assert page.inner_text("#sideDetail h2") != name
     page.select_option("#sideGroup", "platform")
@@ -666,8 +674,18 @@ def test_recent_games_row_and_installed_filter(page):
     assert labels[0] == "Yesterday" and "This week" in labels and labels[-1] == "Continue playing", labels
     feat = page.inner_text(".recentshelf .rfeat")
     assert name in feat and "28 min\nlast two weeks" in feat and "10 hrs\nin total" in feat and "Last played" in feat
+    # 2.2.3: one cover size for every tab, from the top bar
+    page.click("#sizeBtn")
+    page.wait_for_timeout(200)
+    page.evaluate("const s = $('#sizePop #scale'); s.value = 1.3; s.dispatchEvent(new Event('input', { bubbles: true })); 1")
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--scale').trim()") == "1.3"
+    page.click("[data-scale-reset]")
+    assert page.evaluate("state.settings.scale") == 1
+    page.keyboard.press("Escape")
+    assert page.locator("#sizePop").count() == 0
     # 2.2.2: the row stays calm: Newly updated shows, the other badges wait until you point at a game
-    assert page.evaluate("[...document.querySelectorAll('.recent-row .copies, .recent-row .medals')].every(e => getComputedStyle(e).opacity === '0')")
+    assert page.evaluate("[...document.querySelectorAll('.recent-row .copies')].every(e => getComputedStyle(e).opacity === '0')")
+    assert page.evaluate("[...document.querySelectorAll('.recent-row .label .medals, .recent-row .label .badge')].every(e => getComputedStyle(e).display === 'none')")
     assert page.evaluate("[...document.querySelectorAll('.recent-row .freshline')].every(e => getComputedStyle(e).opacity !== '0')")
     # newest first; a game started from Masterlog jumps to the front
     page.evaluate("noteLaunch('Hades'); go('home'); 1")

@@ -59,7 +59,6 @@ function bookLibraryHTML() {
   const bActive = asSet(f.status).size + asSet(f.prio).size + asSet(f.formats).size + (f.author ? 1 : 0) + (f.series ? 1 : 0);
   return `<div class="toolbar"><div class="line">
       <input class="search" id="bsearch" type="search" placeholder="Search books, authors, series" value="${esc(f.q)}">
-      ${scaleSlider()}
       <select class="pick" id="bsort">${[["series", "By series"], ["author", "By author"], ["name", "By title"], ["priority", "By priority"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       ${modeSwitch()}
       <span class="total">${list.length} ${list.length === 1 ? "book" : "books"}</span>

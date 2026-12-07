@@ -834,6 +834,10 @@ body.away *, body.away *::before, body.away *::after { animation-play-state: pau
 .sheet td { padding-top: calc(6px * var(--scale)); padding-bottom: calc(6px * var(--scale)); }
 .scale { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .scale input { width: 110px; accent-color: var(--focus); }
+.sizepop { position: fixed; z-index: 70; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: 12px;
+  background: rgba(10, 20, 48, .96); border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, .5); animation: fadein .15s ease; }
+.sizepop b { font-size: 13.5px; font-weight: 500; color: var(--silver); white-space: nowrap; }
+.sizepop .scale input { width: 180px; }
 .seg.multi button[aria-pressed="true"] { background: rgba(74, 140, 255, .28); color: var(--glass); box-shadow: inset 0 0 0 1px rgba(127, 166, 255, .55); }
 
 /* ---------- status effects ---------- */
@@ -2707,6 +2711,25 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .sdfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; margin: 0 0 12px; }
 .sdfacts dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .sdfacts dd { margin: 2px 0 0; }
+/* 2.2.3: the rest of the game's page, right in the sidebar */
+.sdmore { display: flex; flex-direction: column; gap: 22px; margin-top: 26px; }
+.sdscores:empty, .sdshots:empty { display: none; }
+.sddlc h3 { font-weight: 400; font-size: 17px; margin: 0 0 10px; display: flex; gap: 8px; align-items: baseline; }
+.sdscores { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin: 4px 0 18px; font-size: 13px; color: var(--muted); }
+.sdscores .mini { display: inline-flex; align-items: center; gap: 8px; }
+.sdabout h3 { font-weight: 400; font-size: 17px; margin: 0 0 8px; }
+.sdabout p { margin: 0 0 10px; line-height: 1.6; color: var(--text, #DCE4F5); max-width: 78ch; }
+.sdabout .loading { color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.sdshots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.sdshots img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; background: rgba(255, 255, 255, .04); }
+.sddlcs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 16px; }
+.sddlcs li { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
+.sddlcs li.major { box-shadow: inset 2px 0 0 #FFC24D; }
+.sddlcs .dl-art { flex: none; width: 96px; aspect-ratio: 460 / 215; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .05); }
+.sddlcs .dl-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sddlcs .dl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sddlcs .dl-main b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sddlcs small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 900px) { .sidev { grid-template-columns: 1fr; margin: 6px 12px; } .sidelist { max-height: 45vh; position: static; } }
 
 /* ---------- 2.0: Dreamscape background (Settings → Sound and look → Background; Legacy keeps the towers) ---------- */
@@ -2782,8 +2805,10 @@ body[data-catalog="books"] #towers.dream { background: radial-gradient(140% 70% 
 .recent-row .rgroup { display: flex; flex-direction: column; flex: 0 0 auto; }
 .recent-row .rlabel { color: var(--muted); font-size: 13px; line-height: 16px; height: 16px; margin: -30px 0 14px; white-space: nowrap; }
 .recent-row .ritems { display: flex; align-items: flex-start; gap: 26px; }
-.recent-row .case :is(.copies, .fancards, .typetag, .drmtag, .medals, .badge, .pausemark, .flames, .fxglow, .sparks, .qc, .playtag) { opacity: 0; transition: opacity .18s; }
-.recent-row .case:is(:hover, :focus-visible, :focus-within) :is(.copies, .fancards, .typetag, .drmtag, .medals, .badge, .pausemark, .flames, .fxglow, .sparks, .qc, .playtag) { opacity: 1; }
+.recent-row .case :is(.copies, .fancards, .typetag, .drmtag, .pausemark, .flames, .fxglow, .sparks, .qc, .playtag) { opacity: 0; transition: opacity .18s; }
+.recent-row .case:is(:hover, :focus-visible, :focus-within) :is(.copies, .fancards, .typetag, .drmtag, .pausemark, .flames, .fxglow, .sparks, .qc, .playtag) { opacity: 1; }
+/* the badges beside a name take no room until you point at the game, so the text lines up */
+.recent-row .case:not(:hover, :focus-visible, :focus-within) .label :is(.badge, .medals) { display: none; }
 .recent-row .case .label .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .recent-row .case .label .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent-row .rfeat { display: flex; align-items: stretch; flex: 0 0 auto; border-radius: 12px; scroll-snap-align: start;
@@ -3009,10 +3034,16 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 .huntsec h3 { font-weight: 400; margin: 0 0 8px; display: inline-flex; gap: 8px; align-items: baseline; }
 .huntsec summary { cursor: pointer; list-style: none; }
 .huntrows { list-style: none; margin: 0; padding: 0; }
-.huntrow { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 6px 14px; align-items: center; padding: 8px 6px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
-.hart { width: 44px; height: 58px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .05); }
+.huntstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 4px 0 8px; }
+.huntstats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 14px 18px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .06); }
+.huntstats dd { margin: 0; font-size: 26px; font-weight: 300; color: var(--silver); font-variant-numeric: tabular-nums; }
+.huntstats dt { font-size: 13px; color: var(--muted); }
+.huntrow { display: grid; grid-template-columns: 72px 1fr auto auto; gap: 6px 18px; align-items: center; padding: 10px 6px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.huntrow .hname { font-size: 16px; }
+.huntrow .hbar { height: 8px; border-radius: 4px; }
+.hart { width: 72px; height: 96px; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, .05); box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
 .hart .art { display: block; width: 100%; height: 100%; }
-.hart .art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fadein .35s ease; }
+.hart .art img { width: 100%; height: 100%; object-fit: cover; display: block; animation: fadein .35s ease; image-rendering: auto; }
 .hmain { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .hname { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
@@ -3020,6 +3051,7 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 .hnum { color: var(--muted); font-variant-numeric: tabular-nums; }
 .hpin[aria-pressed="true"] { border-color: rgba(255, 196, 80, .6); color: #FFD27A; }
 .hlist { grid-column: 2 / -1; }
+@media (max-width: 760px) { .huntstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .achlist { list-style: none; margin: 6px 0 0; padding: 0; max-height: 420px; overflow: auto; }
 .achlist li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
 .achlist img, .achph { width: 36px; height: 36px; border-radius: 6px; flex: none; background: rgba(255, 255, 255, .06); }
@@ -3103,8 +3135,8 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 .holidaybox .mswitch small { color: var(--muted); font-size: 12px; }
 
 /* ---------- 2.2: holidays (part 8s) ---------- */
-.fest-fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
-.fest-fx .flake { position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .8; filter: blur(.4px);
+.fest-fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; opacity: .7; }
+.fest-fx .flake { position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .45; filter: blur(.4px);
   animation: festfall var(--d) linear var(--del) infinite; box-shadow: 0 0 6px rgba(255, 255, 255, .7); }
 @keyframes festfall { to { transform: translate(var(--w), 105vh); } }
 .fest-fx .sleigh { position: absolute; top: 9%; left: -260px; width: 220px; animation: festsleigh 22s linear 2s infinite; filter: drop-shadow(0 0 10px rgba(255, 230, 150, .5)); }
@@ -3147,19 +3179,20 @@ body.fest-easter .bar { box-shadow: 0 1px 0 rgba(255, 184, 230, .35); }
 @keyframes festin { from { opacity: 0; transform: translate(-50%, 30px) scale(.9); } }
 body.oled-idle .fest-fx, body.oled-dim .fest-fx { display: none; }
 /* 2.2.1: the scenery. It sits behind the library like the backdrop does, so it never covers a game. */
-.fest-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+/* kept faint (2.2.3): rows and text are see-through, so anything brighter shows through them */
+.fest-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; opacity: .32; filter: saturate(.75); }
 body.fest-xmas { background: radial-gradient(900px 520px at 50% -8%, rgba(255, 214, 140, .16), transparent 65%), radial-gradient(1200px 700px at 85% 0%, #1B3F73 0%, transparent 60%), radial-gradient(900px 600px at 0% 110%, #0F3A4A 0%, transparent 65%), #061226; }
 body.fest-xmas #towers { --tint: 220, 236, 255; }
 .fest-bg .drift { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; opacity: .3; }
 .fest-bg .drift svg, .fest-bg .graves svg, .fest-bg .meadow svg { width: 100%; height: 100%; display: block; }
-.fest-bg .tree { position: absolute; left: 1.5%; bottom: 26px; width: clamp(150px, 15vw, 250px); filter: drop-shadow(0 0 30px rgba(255, 214, 120, .25)); opacity: .9; }
+.fest-bg .tree { position: absolute; left: 1%; bottom: 22px; width: clamp(110px, 10vw, 170px); filter: drop-shadow(0 0 30px rgba(255, 214, 120, .25)); opacity: .9; }
 .fest-bg .tree.far { left: auto; right: 2%; bottom: 40px; width: clamp(90px, 8vw, 140px); opacity: .45; filter: blur(.6px) saturate(.8); }
 .fest-bg .tree svg, .fest-bg .gifts svg { display: block; width: 100%; }
 .fest-bg .tree .lt { animation: festblink 1.8s ease-in-out calc(var(--i) * -.37s) infinite; }
 .fest-bg .tree .tstar { transform-origin: 100px 22px; animation: feststar 3s ease-in-out infinite; filter: drop-shadow(0 0 6px #FFD45E); }
 @keyframes festblink { 50% { opacity: .2; } }
 @keyframes feststar { 50% { transform: scale(1.12) rotate(8deg); } }
-.fest-bg .gifts { position: absolute; left: calc(1.5% + clamp(120px, 12vw, 200px)); bottom: 22px; width: clamp(90px, 8vw, 130px); opacity: .9; }
+.fest-bg .gifts { position: absolute; left: calc(1% + clamp(90px, 8vw, 140px)); bottom: 20px; width: clamp(70px, 6vw, 100px); opacity: .9; }
 .fest-bg .train { position: absolute; bottom: 30px; left: -220px; width: 190px; animation: festtrain 38s linear 1s infinite; }
 .fest-bg .train .wh { transform-box: fill-box; transform-origin: center; }
 @keyframes festtrain { to { transform: translateX(calc(100vw + 260px)); } }

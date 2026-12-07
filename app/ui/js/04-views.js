@@ -395,7 +395,29 @@ function filtered() {
 }
 const multi = (set, name, options, labels = {}) => `<div class="seg multi" data-multi="${name}"><button aria-pressed="${!set.size}" data-v="All">All</button>${options.map(o => `<button aria-pressed="${set.has(o)}" data-v="${esc(o)}">${esc(labels[o] || o)}</button>`).join("")}</div>`;
 const seg = (obj, name, options) => `<div class="seg" data-seg="${name}">${options.map(o => `<button aria-pressed="${obj[name] === o}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`;
+/* one cover size for every tab (2.2.3): the button in the top bar opens it */
 const scaleSlider = () => `<label class="scale" title="Cover size"><span aria-hidden="true">▫</span><input type="range" id="scale" min="0.7" max="1.7" step="0.05" value="${state.settings.scale || 1}" aria-label="Cover size"><span aria-hidden="true">◻</span></label>`;
+function toggleSizePop(open) {
+  let pop = $("#sizePop");
+  const on = open ?? !pop;
+  if (!on) { pop?.remove(); $("#sizeBtn")?.setAttribute("aria-expanded", "false"); return; }
+  if (pop) return;
+  pop = document.createElement("div");
+  pop.id = "sizePop"; pop.className = "sizepop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Cover size");
+  pop.innerHTML = `<b>Cover size</b>${scaleSlider()}<button type="button" class="ghost small" data-scale-reset>Reset</button>`;
+  const btn = $("#sizeBtn"), r = btn.getBoundingClientRect();
+  pop.style.top = `${Math.round(r.bottom + 8)}px`; pop.style.right = `${Math.round(innerWidth - r.right)}px`;
+  document.body.append(pop);
+  btn.setAttribute("aria-expanded", "true");
+  pop.querySelector("#scale").focus();
+}
+document.addEventListener("click", e => {
+  if (e.target.closest("#sizeBtn")) return toggleSizePop();
+  if (e.target.closest("[data-scale-reset]")) { applyScale(1, true); const s = $("#scale"); if (s) s.value = 1; return; }
+  if ($("#sizePop") && !e.target.closest("#sizePop")) toggleSizePop(false);
+});
+document.addEventListener("input", e => { if (e.target.id === "scale") applyScale(+e.target.value, true); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#sizePop")) { e.stopPropagation(); toggleSizePop(false); $("#sizeBtn")?.focus(); } }, true);
 function applyScale(v, save) {
   v = Math.min(1.7, Math.max(0.7, v || 1));
   document.documentElement.style.setProperty("--scale", v);
@@ -465,7 +487,7 @@ function backlogHTML() {
   return `<div class="toolbar">
       <div class="line">
         <input class="search" id="search" type="search" placeholder="Search your backlog" value="${esc(f.q)}">
-        ${scaleSlider()}${modeSwitch()}
+        ${modeSwitch()}
         <span class="total">${list.length} ${list.length === 1 ? "game" : "games"} to play</span>
         ${f.plats.size || f.q ? `<button class="ghost small" id="clearFilters">Clear filters</button>` : ""}
       </div>
@@ -491,7 +513,6 @@ function libraryHTML() {
   return `${state.view === "wishlist" ? wishTabs() + wishFindHTML() : ""}<div class="toolbar">
       <div class="line">
         <input class="search" id="search" type="search" placeholder="Search games, genres, studios" value="${esc(f.q)}">
-        ${scaleSlider()}
         <select class="pick" id="sort">${[["priority", "Sort by priority"], ["name", "Sort by name"], ["score", "Sort by score"], ["played", "Recently played"], ["recent", "Recently finished"], ["hours", "Most hours"], ["newest", "Newest release"], ["oldest", "Oldest release"], ["platform", "Sort by platform"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${modeSwitch()}
         <button class="ghost small walkbtn" data-walk title="Walk through your library (Ctrl+L)">Walk the shelves</button>
