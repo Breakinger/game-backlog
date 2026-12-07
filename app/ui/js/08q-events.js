@@ -86,9 +86,9 @@ function fillRemind() {
   if (!box) return;
   const list = remindList().slice(0, 3), all = eventState.data?.events || [];
   api?.remind_plan?.(all.map(e => e.id));
-  if (!list.length || remindPrefs().off) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!list.length || remindPrefs().off) { box.hidden = true; box.innerHTML = ""; box.dataset.sig = ""; return; }
   box.hidden = false;
-  box.innerHTML = list.map(e => {
+  const html = list.map(e => {
     const live = e.state === "live", time = e.timed ? new Date(e.start * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
     const when = live ? (e.sale ? `On now, ends in ${countdown(e.end)}` : "Live now") : `${dayWord(e.start)}${time ? ` at ${time}` : ""} · in ${countdown(e.start)}`;
     const watch = (e.watch || [])[0];
@@ -100,6 +100,7 @@ function fillRemind() {
       <button type="button" class="ghost small" data-evshow="${esc(e.id)}">Details</button>
       <button type="button" class="evr-x" data-evhide="${esc(e.id)}" aria-label="Hide this reminder">×</button></div>`;
   }).join("");
+  if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }    // unchanged: leave it, and your focus, alone
 }
 
 /* ---------- the summer showcase season: from Summer Game Fest until TennoCon, every show, day by day ---------- */
@@ -180,12 +181,12 @@ async function paintEventsPane(note) {
     <p class="fine">Add any event. Give it a source (a news site, a feed or the event's own page) and Masterlog reads it for the date by itself, or type the date yourself.</p>
     <ul class="evcustom">${custom.map((c, i) => `<li><b>${esc(c.name)}</b><span class="fine">${c.start ? esc(new Date(c.start * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })) : c.source ? `Watching ${esc(c.source_title || c.source)}` : "Watching the news"}</span><button type="button" class="ghost small" data-evdel="${i}">Remove</button></li>`).join("") || `<li class="fine">None yet.</li>`}</ul>
     <div class="evadd" id="evAdd" role="group" aria-label="Add your own event">
-      <label>Name<input name="ev_name" type="text" required maxlength="80" placeholder="Ubisoft Forward"></label>
-      <label>Words to look for <small>(optional, commas between)</small><input name="ev_words" type="text" maxlength="160" placeholder="Ubisoft Forward, Ubi Forward"></label>
-      <label>Source <small>(optional: a news site, feed or the event's page)</small><input name="ev_source" type="text" maxlength="500" placeholder="news.ubisoft.com"></label>
-      <div class="evadd-row"><label>Date and time <small>(optional)</small><input name="ev_when" type="datetime-local"></label>
-        <label>Lasts <small>(hours)</small><input name="ev_hours" type="number" min="0.25" max="336" step="0.25" value="2"></label></div>
-      <label>Watch link <small>(optional)</small><input name="ev_link" type="url" maxlength="500" placeholder="https://www.youtube.com/@Ubisoft"></label>
+      <label>Name<input form="evNoForm" name="ev_name" type="text" maxlength="80" placeholder="Ubisoft Forward"></label>
+      <label>Words to look for <small>(optional, commas between)</small><input form="evNoForm" name="ev_words" type="text" maxlength="160" placeholder="Ubisoft Forward, Ubi Forward"></label>
+      <label>Source <small>(optional: a news site, feed or the event's page)</small><input form="evNoForm" name="ev_source" type="text" maxlength="500" placeholder="news.ubisoft.com"></label>
+      <div class="evadd-row"><label>Date and time <small>(optional)</small><input form="evNoForm" name="ev_when" type="datetime-local"></label>
+        <label>Lasts <small>(hours)</small><input form="evNoForm" name="ev_hours" type="number" min="0.25" max="336" step="0.25" value="2"></label></div>
+      <label>Watch link <small>(optional)</small><input form="evNoForm" name="ev_link" type="text" maxlength="500" placeholder="https://www.youtube.com/@Ubisoft"></label>
       <button class="primary" type="button" id="evAddBtn">Add event</button></div>
     <p class="fine" id="evNote" aria-live="polite">${esc(note || "")}</p>`;
 }
@@ -194,7 +195,8 @@ function saveEvPref(key, value) {
   api?.set_pref(key, value);
   loadEvents(true);
 }
-/* the Settings dialog is a form itself, so this is a group of fields, not a form of its own */
+/* the Settings dialog is a form itself, so this is a group of fields tied to no form (form="evNoForm"): they
+   never hold up Save or Close, and Enter here adds the event */
 async function addCustomEvent(box) {
   const f = Object.fromEntries([...box.querySelectorAll("input[name]")].map(i => [i.name.slice(3), i])), name = f.name.value.trim(), note = $("#evNote");
   if (!name) { note.textContent = "Give the event a name."; f.name.focus(); return; }

@@ -1111,8 +1111,8 @@ class Api:
             d, big = e["start"] - now, e["series"] in self.REMIND_BIG or e.get("custom") or e["series"].startswith("g:") or watch.get(e["id"])
             at = time.strftime("%H:%M", time.localtime(e["start"]))
             day = time.strftime("%A", time.localtime(e["start"]))
-            if e["sale"]:
-                stage, text = ("on", f"{e['title']} is on, until {time.strftime('%d %B', time.localtime(e['end'])).lstrip('0')}.") if e["state"] == "live" else (None, None)
+            if e["sale"]:      # a sale, once, on the day it starts
+                stage, text = ("on", f"{e['title']} is on, until {time.strftime('%d %B', time.localtime(e['end'])).lstrip('0')}.") if e["state"] == "live" and now - e["start"] < 86400 else (None, None)
             elif not big or d <= 0:
                 stage, text = None, None
             elif d <= 45 * 60:
@@ -2237,7 +2237,6 @@ class Api:
         and the big events of the games you follow: favourites and your top 10)."""
         try:
             follow = [str(n)[:80] for n in follow[:30]] if isinstance(follow, list) else []
-            self._events.follow = follow
             self._events.configure(self._settings.get("events_custom"), follow)
             return self._events.current()
         except Exception as e:

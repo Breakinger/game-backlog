@@ -263,8 +263,7 @@ async function loadEvents(force) {
   if (!force && eventState.data && Date.now() - eventState.t < 10 * 60 * 1000) return fillEvents();
   const d = await Promise.resolve(api.events(followNames())).catch(() => null);
   if (!d) return;
-  d.all = d.events || [];
-  d.events = visibleEvents(d.all);
+  d.events = visibleEvents(d.events || []);
   eventState.data = d; eventState.t = Date.now();
   fillEvents();
   if (!d.checked && !loadEvents.retry) { loadEvents.retry = true; setTimeout(() => loadEvents(true), 25000); }   // first look still running
@@ -453,7 +452,7 @@ async function fillSoon() {
 
 /* ---------- News ---------- */
 const NEWS_INFO = {
-  breaking: "IGN, PC Gamer, Kotaku, Eurogamer, Steam, Bloomberg and Jason Schreier, newest first.",
+  breaking: "The gaming press, newest first. Outlets picks which ones, or adds your own.",
   yours: "Patches, major updates and news for the games you're playing, own and want.",
   leaks: "Posts from the subreddits you follow, newest first. Comments stay on Reddit.",
 };

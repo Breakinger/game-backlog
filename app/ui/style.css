@@ -3004,7 +3004,8 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 .achlist .rar { color: var(--silver); font-variant-numeric: tabular-nums; }
 
 /* ---------- 2.2: sales on the Events banner (part 8q) ---------- */
-.ev-sale { max-width: 100%; }
+.ev-sale { width: max-content; max-width: 100%; }
+.ev-sale h5 { white-space: nowrap; }
 .ev-sale .ev-nomrow { grid-template-columns: repeat(var(--n, 6), minmax(0, 112px)); justify-content: end; }
 .ev-sale .ev-nom { position: relative; }
 .ev-sale .ev-nom .art { box-shadow: 0 0 0 1px rgba(91, 211, 138, .45), 0 8px 18px rgba(0, 0, 0, .45); }
