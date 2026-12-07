@@ -242,3 +242,19 @@ def test_a_joining_phone_makes_the_pc_check_in_often(pair_of):
     pc.cloud.hurry(60)
     assert pc.cloud.wake.is_set() and pc.cloud.fast_until > __import__("time").time() + 50
     assert cloud.FAST <= 15
+
+
+def test_add_your_phone_asks_the_script_whether_codes_are_on():
+    """2.3.1: the daily note of what the script can do said codes were off after Luka turned them on."""
+    import types
+    import main
+    seen = {}
+    stub = types.SimpleNamespace(
+        _settings={"script_info": {"v": 11, "totp": False, "t": 9e12}},
+        _need_script=lambda: types.SimpleNamespace(url="https://script.google.com/macros/s/x/exec", key="k"),
+        _call=lambda body, client=None: seen.setdefault("asked", body) and {"totp": True},
+        _cloud=types.SimpleNamespace(hurry=lambda *a: seen.setdefault("hurry", True)))
+    out = main.Api.phone_link(stub)
+    assert out.get("ok") and out["qr"].startswith("data:image/svg+xml") and seen["asked"]["action"] == "devices" and seen["hurry"]
+    stub._call = lambda body, client=None: {"totp": False}
+    assert "authenticator codes" in main.Api.phone_link(stub)["error"]

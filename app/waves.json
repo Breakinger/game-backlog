@@ -461,6 +461,16 @@
    "Emulation: EmuDeck and every emulator it supports, grouped by maker. Installed ones open from here; the rest open EmuDeck to install. Add your own sites there too; Masterlog doesn't list or suggest any",
    "Logos come from each app or its site the first time and stay on your PC",
    "The Modding tab has its own background: wrenches, cogwheels, tools and circuit lines drifting by"
+  ],
+  "hotfixes": [
+   {
+    "v": "2.3.1",
+    "date": "2026-12-07",
+    "notes": [
+     "Add your phone no longer says to turn on authenticator codes when they're already on (it read a day-old note instead of asking your script)",
+     "When no other device can send this PC the encryption key, Sync says so and how to start fresh, instead of waiting forever"
+    ]
+   }
   ]
  }
 ]
