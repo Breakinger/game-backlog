@@ -186,13 +186,13 @@ function yourPacks() {
 function packHTML(x) {
   const g = x.g || gameNamed(x.game);
   const tool = x.tool || x.via, tname = MOD_TOOL_NAME[tool] || (x.source ? PACK_SOURCE[x.source] : "");
-  const art = x.image ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(x.image)}">` : g ? `<span class="art" data-kind="game" data-id="${g.id}"></span>` : `<span class="mlogo big"><b>${esc(monoOf(x.name))}</b></span>`;
+  const art = webLink(x.image) ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(x.image)}">` : g ? `<span class="art" data-kind="game" data-id="${g.id}"></span>` : `<span class="mlogo big"><b>${esc(monoOf(x.name))}</b></span>`;
   const stats = [x.mine ? (x.kind === "row" ? "In your library" : "On this PC") : "", x.mods ? `${x.mods.toLocaleString()} mods` : "", fmtSize(x.size), x.likes ? `${x.likes.toLocaleString()} ${x.source === "nexus" ? "endorsements" : "ratings"}` : "", x.downloads ? `${(x.downloads / 1000).toFixed(x.downloads > 1e6 ? 0 : 1)}k downloads` : ""].filter(Boolean);
   const toolOn = (modS.data?.tools || []).find(t => t.id === tool && t.installed);
   let acts;
   if (x.mine && x.kind === "profile") acts = `${x.p.library ? `<button class="primary small" data-modplay="${esc(x.p.library)}" data-pid="${esc(x.p.id)}">${PLAY_SVG}<span>Play</span></button>` : ""}${toolOn ? `<button class="ghost small" data-modtool="${esc(tool)}">Open in ${esc(tname)}</button>` : ""}`;
   else if (x.mine) acts = `<button class="primary small" data-open="${g?.id}" data-kind="game">Details</button>`;
-  else acts = `<button class="primary small" data-url="${esc(x.url)}" title="Opens its page, where ${esc(MOD_TOOL_NAME[x.via] || "its app")} installs it">Get with ${esc(MOD_TOOL_NAME[x.via] || "its app")}</button>${toolOn ? `<button class="ghost small" data-modtool="${esc(x.via)}">Open ${esc(MOD_TOOL_NAME[x.via])}</button>` : ""}`;
+  else acts = `<button class="primary small" data-url="${esc(webLink(x.url))}" title="Opens its page, where ${esc(MOD_TOOL_NAME[x.via] || "its app")} installs it">Get with ${esc(MOD_TOOL_NAME[x.via] || "its app")}</button>${toolOn ? `<button class="ghost small" data-modtool="${esc(x.via)}">Open ${esc(MOD_TOOL_NAME[x.via])}</button>` : ""}`;
   return `<div class="mp ${x.mine ? "mown" : ""}"><span class="mpart">${art}${tname ? `<span class="mvia">${tool && MOD_TOOL_NAME[tool] ? logoHTML("tool", tool, tname, "mlogo xs") : ""}${esc(tname)}</span>` : ""}</span>
     <div class="mpbody"><b>${esc(x.name)}</b><span class="mpg">${esc(x.game || "")}</span>${x.about || x.detail ? `<small>${esc(String(x.about || x.detail).slice(0, 180))}</small>` : ""}
       ${stats.length ? `<div class="mpstat">${stats.map(esc).join(" · ")}</div>` : ""}<div class="macts">${acts}</div></div></div>`;
@@ -225,7 +225,8 @@ async function loadPacks(force) {
   modS.packs = d || { packs: [] };
   if (state.view === "modpacks") modRepaint();
 }
-const romSites = () => (Array.isArray(state.settings.rom_sites) ? state.settings.rom_sites : []).filter(s => s && s.url);
+const webLink = u => /^https?:\/\/[^\s/]+\.\S*$/i.test(String(u || "")) ? String(u) : "";
+const romSites = () => (Array.isArray(state.settings.rom_sites) ? state.settings.rom_sites : []).filter(s => s && webLink(s.url));
 function modEmuHTML() {
   const d = modS.data;
   if (!d) { loadModding(); return `${modTabs()}<div class="mwrap"><div class="news-loading"><span class="spinner"></span> Looking for EmuDeck…</div></div>`; }

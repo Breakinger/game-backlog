@@ -288,6 +288,14 @@ def start(cmd, on_end=None, name=""):
     means it handed over to something else). Returns None or a reason it couldn't start."""
     if not cmd:
         return "Masterlog couldn't find that app on this PC."
+    if WIN and cmd[0].lower().endswith((".lnk", ".url")):
+        try:
+            os.startfile(cmd[0])          # a shortcut opens the way Windows would open it
+        except OSError as e:
+            return f"Couldn't start {name or 'it'}: {e}"
+        return None
+    if not WIN and cmd[0].endswith(".sh") and not os.access(cmd[0], os.X_OK):
+        cmd = ["/bin/bash"] + list(cmd)
     try:
         cwd = os.path.dirname(cmd[0]) if os.path.isabs(cmd[0]) else None
         flags = 0x00000008 if WIN else 0        # DETACHED_PROCESS: closing Masterlog doesn't close it
@@ -553,18 +561,37 @@ def emulators(root):
 
 
 # ---------------------------------------------------------------- icons (fetched once, kept on this PC)
-_icon_gate = health.Gate("Mod icons", gap=0.3)
+_gates = {}
+_gates_lock = threading.Lock()
+
+
+def gate(url, gap=0.3):
+    """One polite gate per site: a site that turns Masterlog away rests on its own, not every other site with it."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    with _gates_lock:
+        if host not in _gates:
+            _gates[host] = health.Gate(host, gap=gap)
+        return _gates[host]
+
+
+def safe_url(u):
+    """Only web links leave Masterlog (a list from the internet can't make it open a file or a program)."""
+    u = str(u or "").strip()
+    return u if re.match(r"^https?://[^\s/]+\.[^\s]*$", u, re.I) else ""
 
 
 def _get(url, accept="*/*", limit=2_000_000, timeout=12):
-    _icon_gate.wait()
+    if not safe_url(url):
+        raise ValueError("not a web link")
+    g = gate(url)
+    g.wait()
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.read(limit), r.headers.get("Content-Type") or "", r.geturl()
     except urllib.error.HTTPError as e:
         if e.code in (403, 429, 503):
-            _icon_gate.refused()
+            g.refused()
         raise
 
 
@@ -679,7 +706,6 @@ def icon_source(kind, key):
 
 
 # ---------------------------------------------------------------- popular modpacks for the games you own
-_pack_gate = health.Gate("Modpack lists", gap=0.5)
 WJ_REPOS = "https://raw.githubusercontent.com/wabbajack-tools/mod-lists/master/repositories.json"
 WJ_GAMES = {  # Wabbajack game ids → names in your library
     "skyrimspecialedition": "The Elder Scrolls V: Skyrim Special Edition", "skyrim": "The Elder Scrolls V: Skyrim", "skyrimvr": "Skyrim VR",
@@ -693,7 +719,8 @@ WJ_GAMES = {  # Wabbajack game ids → names in your library
 
 
 def _getj(url, data=None, headers=None, timeout=20):
-    _pack_gate.wait()
+    g = gate(url, 0.5)
+    g.wait()
     h = {"User-Agent": UA, "Accept": "application/json", **(headers or {})}
     req = urllib.request.Request(url, data=data, headers=h)
     try:
@@ -701,7 +728,7 @@ def _getj(url, data=None, headers=None, timeout=20):
             return json.load(r)
     except urllib.error.HTTPError as e:
         if e.code in (403, 429, 503):
-            _pack_gate.refused()
+            g.refused()
         raise
 
 
@@ -743,7 +770,7 @@ def wabbajack_lists(repos=None, fetch=None):
             links = m.get("links") or {}
             out.append({"source": "wabbajack", "via": "wabbajack", "name": m.get("title") or "", "game_id": str(m.get("game") or "").lower(),
                         "about": (m.get("description") or "").strip(), "by": m.get("author") or "", "version": m.get("version") or "",
-                        "image": links.get("image") or "", "url": links.get("readme") or links.get("discordURL") or "https://www.wabbajack.org/gallery",
+                        "image": safe_url(links.get("image")), "url": safe_url(links.get("readme")) or "https://www.wabbajack.org/gallery",
                         "size": meta.get("SizeOfInstalledFiles") or 0, "mods": meta.get("NumberOfArchives") or 0})
     return out
 
@@ -761,8 +788,8 @@ def nexus_collections(domain, fetch=None):
     for c in (((d or {}).get("data") or {}).get("collectionsV2") or {}).get("nodes") or []:
         rev = c.get("latestPublishedRevision") or {}
         out.append({"source": "nexus", "via": "vortex", "name": c.get("name") or "", "game": (c.get("game") or {}).get("name") or "",
-                    "about": (c.get("summary") or "").strip(), "by": (c.get("user") or {}).get("name") or "", "image": (c.get("tileImage") or {}).get("url") or "",
-                    "url": f"https://www.nexusmods.com/games/{domain}/collections/{c.get('slug')}", "mods": rev.get("modCount") or 0,
+                    "about": (c.get("summary") or "").strip(), "by": (c.get("user") or {}).get("name") or "", "image": safe_url((c.get("tileImage") or {}).get("url")),
+                    "url": f"https://www.nexusmods.com/games/{_q(domain)}/collections/{_q(str(c.get('slug') or ''))}", "mods": rev.get("modCount") or 0,
                     "size": int(rev.get("totalSize") or 0), "likes": c.get("endorsements") or 0})
     return out
 
@@ -787,8 +814,9 @@ def thunderstore_communities(fetch=None, pages=12):
 
 def thunderstore_packs(ident, game, fetch=None):
     fetch = fetch or _getj
+    ident = re.sub(r"[^a-z0-9-]", "", str(ident).lower())
     cats = (fetch(f"https://thunderstore.io/api/cyberstorm/community/{ident}/filters/") or {}).get("package_categories") or []
-    cid = next((c["id"] for c in cats if str(c.get("slug")) == "modpacks"), None)
+    cid = next((str(c["id"]) for c in cats if str(c.get("slug")) == "modpacks" and str(c.get("id", "")).isdigit()), None)
     if not cid:
         return []
     d = fetch(f"https://thunderstore.io/api/cyberstorm/listing/{ident}/?ordering=most-downloaded&included_categories={cid}&nsfw=False&deprecated=False&page_size=4")
@@ -797,8 +825,8 @@ def thunderstore_packs(ident, game, fetch=None):
         if p.get("is_nsfw") or p.get("is_deprecated"):
             continue
         out.append({"source": "thunderstore", "via": "r2modman", "name": p.get("name", "").replace("_", " "), "game": game, "about": p.get("description") or "",
-                    "by": p.get("namespace") or "", "image": p.get("icon_url") or "", "mods": 0, "size": p.get("size") or 0,
-                    "url": f"https://thunderstore.io/c/{ident}/p/{p.get('namespace')}/{p.get('name')}/", "likes": p.get("rating_count") or 0,
+                    "by": p.get("namespace") or "", "image": safe_url(p.get("icon_url")), "mods": 0, "size": p.get("size") or 0,
+                    "url": f"https://thunderstore.io/c/{_q(ident)}/p/{_q(str(p.get('namespace') or ''))}/{_q(str(p.get('name') or ''))}/", "likes": p.get("rating_count") or 0,
                     "downloads": p.get("download_count") or 0})
     return out[:4]
 
@@ -807,7 +835,7 @@ def modrinth_packs(fetch=None):
     fetch = fetch or _getj
     d = fetch("https://api.modrinth.com/v2/search?facets=" + _q('[["project_type:modpack"]]') + "&index=downloads&limit=4")
     return [{"source": "modrinth", "via": "modrinth", "name": h.get("title") or "", "game": "Minecraft", "about": h.get("description") or "",
-             "by": h.get("author") or "", "image": h.get("icon_url") or "", "url": f"https://modrinth.com/modpack/{h.get('slug')}",
+             "by": h.get("author") or "", "image": safe_url(h.get("icon_url")), "url": f"https://modrinth.com/modpack/{_q(str(h.get('slug') or ''))}",
              "mods": 0, "size": 0, "downloads": h.get("downloads") or 0} for h in (d or {}).get("hits") or []]
 
 

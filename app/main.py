@@ -1957,9 +1957,9 @@ class Api:
                 c = None
         if c and not force and time.time() - c.get("t", 0) < 86400:
             return c
-        pc = {"Steam", "GOG", "Epic Games", "Epic", "PC", "PC (Other)", "Xbox PC", "Heroic", "itch.io", "Amazon", "EA", "Ubisoft Connect"}
+        pc = {"Steam", "GOG", "Epic Games", "Epic", "PC", "PC (Other)", "Xbox PC", "Heroic", "itch.io", "Amazon", "EA", "EA App", "Ubisoft Connect"}
         owned = [g["name"] for g in self._sheet_games() if g.get("name") and g.get("status") != "Wishlist"
-                 and (g.get("platform") in pc or g.get("play_on") == "PC" or re.search(r"minecraft", g["name"], re.I))]
+                 and (g.get("platform") in pc or g.get("play_on") in ("PC", "Steam Deck") or re.search(r"minecraft", g["name"], re.I))]
         try:
             names = modpacks.nexus_game_names(k) if (k := (self._vault.get("nexus") or {}).get("key")) else None
         except Exception:
