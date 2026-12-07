@@ -55,14 +55,54 @@ function sideDetailHTML(g) {
   const facts = [g.hours_text && ["Hours", g.hours_text], f.last_played && ["Last played", typeof f.last_played === "number" ? ago(f.last_played) : ago(String(f.last_played).slice(0, 10))],
     g.completed && ["Finished", fmtDate(g.completed)], g.score != null && ["Your score", scoreText(g.score)], g.genre && ["Genre", g.genre], g.developer && ["Made by", g.developer],
     f.achievements && ["Achievements", `${f.achievements.done} / ${f.achievements.total}`]].filter(Boolean);
-  return `<div class="sdhero" style="--accent:${p.accent}"><div class="sdcover">${caseHTML(g, { noLabel: true })}</div>
+  return `<div class="sdwrap" data-sdfor="${g.id}"><div class="sdhero" style="--accent:${p.accent}"><div class="sdcover">${caseHTML(g, { noLabel: true })}</div>
     <div class="sdtext"><h2>${esc(g.name)}</h2>
       <div class="sdpills"><span class="pill" style="--c:${STATUS_COLOR[st] || "#8F9BB3"}">${esc(st)}</span><span class="platpill" style="background:${p.chip};color:${p.chipText}">${esc(g.platform)}</span>${g.priority ? `<span class="pill" style="--c:${PRIO_LANE[g.priority]?.c}">${esc(g.priority)}</span>` : ""}${drmTag(g, "row")}</div>
       ${playButtonHTML(g)}
       <div class="sdbtns"><button type="button" class="ghost small" data-open="${g.id}" data-kind="game">Open page</button><button type="button" class="ghost small" data-fav="${g.id}">${isFav(g) ? "★ In Favourites" : "☆ Add to Favourites"}</button></div>
       ${facts.length ? `<dl class="sdfacts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
       ${friendsOnGameHTML(g)}
-      ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}</div></div>`;
+      ${g.notes ? `<p class="notes">${esc(g.notes)}</p>` : ""}
+      <div class="sdscores" id="sdScores"></div>
+      <section class="sdabout" id="sdAbout"><p class="loading"><span class="spinner"></span>Reading about it…</p></section></div></div>
+    <div class="sdmore">
+      <div class="sdshots" id="sdShots"></div>
+      <section class="sddlc" id="sdDlc" hidden></section>
+    </div></div>`;
+}
+/* the rest of the game's page, right here (2.2.3): what it's about, scores, a few pictures and its DLC, no extra click */
+function sideDlcHTML(g, list) {
+  if (!list?.length) return "";
+  const marks = state.dlcMarks?.[g.name] || {};
+  return `<h3>DLC <span class="count">${list.length}</span></h3><ul class="sddlcs">${list.slice(0, 12).map(d => `<li class="${d.major ? "major" : ""}">
+      <span class="dl-art">${d.art ? `<img alt="" loading="lazy" src="${esc(d.art)}">` : ""}</span>
+      <span class="dl-main"><b>${esc(shortDlc(g, d.name))}</b><small>${[d.major ? "Major expansion" : d.kind === "upgrade" ? "Upgrade / pass" : "", d.release, d.price].filter(Boolean).map(esc).join(" · ")}</small></span>
+      ${marks[d.name] ? `<span class="owntag">Owned</span>` : d.url ? `<button type="button" class="linkish" data-url="${esc(d.url)}">Store</button>` : ""}</li>`).join("")}</ul>
+    ${list.length > 12 ? `<button type="button" class="linkish" data-open="${g.id}" data-kind="game">All ${list.length} on its page</button>` : ""}`;
+}
+/* answers kept per game, so a re-render (sync, a status change) fills the pane at once instead of asking again */
+const sideAsk = new Map();
+function sideGet(g, what, call) {
+  const k = `${g.id}:${what}`;
+  if (!sideAsk.has(k)) { sideAsk.set(k, Promise.resolve().then(call).then(v => v ?? (sideAsk.delete(k), null), () => (sideAsk.delete(k), null))); if (sideAsk.size > 160) sideAsk.delete(sideAsk.keys().next().value); }
+  return sideAsk.get(k);
+}
+function fillSideDetail(g) {
+  if (!g || g.family) { const a = $("#sdAbout"); if (a) a.hidden = true; return; }
+  const seq = fillSideDetail.seq = (fillSideDetail.seq || 0) + 1;
+  const box = id => { const el = $(id); return el && fillSideDetail.seq === seq && el.closest("[data-sdfor]")?.dataset.sdfor === String(g.id) ? el : null; };
+  sideGet(g, "about", () => api?.about(g)).then(a => {
+    const el = box("#sdAbout"); if (!el) return;
+    const text = a?.text || a?.long || "";
+    el.innerHTML = text ? `<h3>About</h3>${paras(text, 3)}${a.long && a.text && a.long !== a.text ? `<details class="more"><summary>More</summary><div>${paras(a.long)}</div></details>` : ""}` : "";
+    el.hidden = !text;
+  }).catch(() => { const el = box("#sdAbout"); if (el) el.hidden = true; });
+  sideGet(g, "scores", () => getRatings(g)).then(r => { const el = box("#sdScores"); if (el) el.innerHTML = r ? miniScoresHTML(r) : ""; }).catch(() => {});
+  sideGet(g, "media", () => api?.media(g)).then(m => {
+    const el = box("#sdShots"); if (!el) return;
+    el.innerHTML = (m?.shots || []).slice(0, 4).map(s => `<img alt="" loading="lazy" decoding="async" src="${esc(s?.thumb || s?.full || s)}">`).join("");
+  }).catch(() => {});
+  sideGet(g, "dlcs", () => api?.dlcs(g)).then(d => { const el = box("#sdDlc"); if (!el) return; el.innerHTML = sideDlcHTML(g, d || []); el.hidden = !el.innerHTML; }).catch(() => {});
 }
 function sidePick(id, focus) {
   sideState.sel = +id;
@@ -70,7 +110,7 @@ function sidePick(id, focus) {
   const row = document.querySelector(`.srow[data-sid="${id}"]`);
   if (row) { row.classList.add("on"); row.setAttribute("aria-selected", "true"); row.tabIndex = 0; if (focus) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" }); } }
   const d = $("#sideDetail");
-  if (d) { d.innerHTML = sideDetailHTML(findItem("game", id)); activateArt(d); }
+  if (d) { const g = findItem("game", id); d.innerHTML = sideDetailHTML(g); activateArt(d); fillSideDetail(g); }
 }
 document.addEventListener("click", e => {
   const row = e.target.closest(".srow");
@@ -103,4 +143,4 @@ document.addEventListener("keydown", e => {
 }, true);
 // a redraw (new data, a status change) keeps your place in the list
 const renderBeforeSidebar = render;
-render = () => { const s = $(".sidescroll")?.scrollTop; renderBeforeSidebar(); const n = $(".sidescroll"); if (n && s) n.scrollTop = s; };
+render = () => { const s = $(".sidescroll")?.scrollTop; renderBeforeSidebar(); const n = $(".sidescroll"); if (n && s) n.scrollTop = s; if ($("#sideDetail [data-sdfor]")) fillSideDetail(findItem("game", sideState.sel)); };
