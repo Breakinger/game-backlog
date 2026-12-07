@@ -151,7 +151,7 @@ def test_first_run(page):
     page.locator("#quickAdd button[type=submit]").click()
     page.wait_for_timeout(1500)
     # the mock sync brings back a full library, but the first run stays until Done
-    assert "✓ Okami" in v.inner_text()
+    assert "Okami" in page.locator("#quickAdded .frspine:not(.blank)").first.inner_text()
     assert page.locator("#quickAdd input[name=status][value=Wishlist]").is_checked()
     page.locator("#frDone").click()
     page.wait_for_timeout(500)

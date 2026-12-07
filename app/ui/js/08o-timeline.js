@@ -32,23 +32,33 @@ function tlStreak(days) {
   }
   return best;
 }
+const tlCover = g => { const c = g && covers.get(coverKey(g)); return c ? `<img alt="" src="${c}">` : g ? `<div class="art" data-kind="game" data-id="${g.id}"></div>` : `<span>?</span>`; };
+const tlGame = name => state.games.find(g => g.name === name);
 function calendarHTML(year, days) {
   const first = new Date(year, 0, 1, 12), start = new Date(first);
   start.setDate(first.getDate() - ((first.getDay() + 6) % 7));     // the Monday on or before 1 January
-  const cells = [], today = isoDay(new Date());
-  for (let d = new Date(start); d.getFullYear() <= year && cells.length < 54 * 7; d.setDate(d.getDate() + 1)) {
+  const cells = [], months = [], today = isoDay(new Date());
+  let col = 0;
+  for (let d = new Date(start), i = 0; d.getFullYear() <= year && i < 54 * 7; d.setDate(d.getDate() + 1), i++) {
+    col = Math.floor(i / 7);
     const k = isoDay(d), inYear = d.getFullYear() === year, v = days.get(k);
+    if (inYear && d.getDate() === 1) months.push(`<span style="grid-column:${col + 1}">${TL_MONTHS[d.getMonth()]}</span>`);
     const lvl = !v ? 0 : v.mins < 60 ? 1 : v.mins < 120 ? 2 : v.mins < 240 ? 3 : 4;
     const tip = inYear ? `${DAY_FMT.format(d)}: ${v ? `${fmtMins(v.mins)} · ${[...v.games.keys()].slice(0, 3).join(", ")}` : "nothing played"}` : "";
     cells.push(inYear ? `<button type="button" class="tlday l${lvl}${k === today ? " today" : ""}${k === tl.day ? " sel" : ""}" data-tlday="${k}" title="${esc(tip)}" aria-label="${esc(tip)}"></button>` : `<i class="tlday out"></i>`);
   }
-  return `<div class="tlcal"><div class="tlmonths">${TL_MONTHS.map(m => `<span>${m}</span>`).join("")}</div><div class="tlgrid">${cells.join("")}</div>
+  const weeks = col + 1;
+  return `<div class="tlcal" style="--weeks:${weeks}"><div class="tlcalin">
+      <div class="tlmonths">${months.join("")}</div>
+      <div class="tlwk" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+      <div class="tlgrid">${cells.join("")}</div></div>
     <div class="tllegend"><span>Less</span>${[0, 1, 2, 3, 4].map(l => `<i class="tlday l${l}"></i>`).join("")}<span>More</span></div></div>`;
 }
 function dayDetailHTML(days) {
   if (!tl.day) return "";
   const d = days.get(tl.day), list = playLog.list.filter(e => e[0] === tl.day);
-  return `<div class="tldaybox"><h3>${esc(DAY_FMT.format(parseDate(tl.day)))}</h3>${d ? `<ul>${list.map(e => `<li><button type="button" class="linkish" data-tlgame="${esc(e[1])}">${esc(e[1])}</button><span>${fmtMins(e[2])}</span><small>${esc(e[3] === "Accounts" ? "from your accounts" : e[3] === "You" ? "hours you added" : e[3] ? `in ${e[3]}` : "")}</small></li>`).join("")}</ul>` : `<p class="fine">Nothing played that day.</p>`}</div>`;
+  const via = v => v === "Accounts" ? "from your accounts" : v === "You" ? "hours you added" : v ? `in ${v}` : "";
+  return `<div class="tldaybox"><h3>${esc(DAY_FMT.format(parseDate(tl.day)))}${d ? `<small>${fmtMins(d.mins)}</small>` : ""}</h3>${d ? `<ul>${list.map(e => `<li><span class="tlthumb">${tlCover(tlGame(e[1]))}</span><button type="button" class="linkish" data-tlgame="${esc(e[1])}">${esc(e[1])}</button><b>${fmtMins(e[2])}</b><small>${esc(via(e[3]))}</small></li>`).join("")}</ul>` : `<p class="fine">Nothing played that day.</p>`}</div>`;
 }
 /* one bar per game: started → finished, dropped, or today while you're still on it */
 function ganttHTML(year) {
@@ -68,13 +78,18 @@ function ganttHTML(year) {
   if (!rows.length) return "";
   rows.sort((x, y) => x.a - y.a);
   const pct = t => ((Math.min(Math.max(t, y0), y1) - y0) / span * 100).toFixed(2);
-  return `<section class="tlgantt"><h3>Games this year</h3><div class="tlgmonths">${TL_MONTHS.map(m => `<span>${m}</span>`).join("")}</div>
+  const todayLine = now >= y0 && now <= y1 ? `<div class="tlgover" aria-hidden="true"><i class="tltoday" style="left:${pct(now)}%"><em>Today</em></i></div>` : "";
+  const cap = (r, st) => r.ongoing ? `<i class="tlcap on" aria-hidden="true"></i>` : st === "Completed" ? `<i class="tlcap" aria-hidden="true">✓</i>` : st === "Dropped" || st === "Second chance" ? `<i class="tlcap x" aria-hidden="true">✗</i>` : "";
+  return `<section class="tlgantt"><h3>Games this year<small>${rows.length}</small></h3>
+    <div class="tlglegend">${[["Playing", "Playing"], ["Completed", "Finished"], ["Dropped", "Dropped"], ["Paused", "Paused"]].map(([s, l]) => `<span><i style="--c:${STATUS_COLOR[s]}"></i>${l}</span>`).join("")}</div>
+    <div class="tlgbody"><div class="tlgmonths">${TL_MONTHS.map(m => `<span>${m}</span>`).join("")}</div>
+    <div class="tlgrows">${todayLine}
     ${rows.slice(0, 80).map(r => {
-      const st = statusOf(r.g), left = pct(r.a), width = Math.max(0.6, pct(r.b) - left);
+      const st = statusOf(r.g), left = pct(r.a), width = Math.max(0.8, pct(r.b) - left), p = plat(r.g.platform);
       const tip = `${r.g.name}: started ${fmtDate(isoDay(new Date(r.a)))}${r.ongoing ? `, ${r.g.status.toLowerCase()}` : st === "Completed" ? `, finished ${fmtDate(r.g.completed)}` : st === "Dropped" || st === "Second chance" ? `, dropped ${fmtDate(r.g.dropped)}` : ""}`;
-      return `<div class="tlrow"><button type="button" class="tlname linkish" data-open="${r.g.id}" data-kind="game">${esc(r.g.name)}</button>
-        <div class="tltrack"><i class="tlbar${r.ongoing ? " on" : ""}" style="left:${left}%;width:${width}%;--c:${STATUS_COLOR[st] || "#8F9BB3"}" title="${esc(tip)}"></i></div></div>`;
-    }).join("")}</section>`;
+      return `<div class="tlrow"><button type="button" class="tlname" data-open="${r.g.id}" data-kind="game"><span class="tlthumb">${tlCover(r.g)}</span><span class="tlnm">${esc(r.g.name)}</span><span class="tlplat" style="--pc:${p.chip};--pt:${p.chipText || "#fff"}">${esc(p.tag || p.label.replace("PlayStation ", "PS").replace("Nintendo ", ""))}</span></button>
+        <div class="tltrack"><i class="tlbar${r.ongoing ? " on" : ""}" style="left:${left}%;width:${width}%;--c:${STATUS_COLOR[st] || "#8F9BB3"}" title="${esc(tip)}">${cap(r, st)}</i></div></div>`;
+    }).join("")}</div></div></section>`;
 }
 function timelineHTML() {
   const days = dayTotals(tl.year);
@@ -85,10 +100,19 @@ function timelineHTML() {
   const years = new Set([new Date().getFullYear(), ...playLog.list.map(e => +e[0].slice(0, 4)), ...state.games.map(g => g.started && +g.started.slice(0, 4)).filter(Boolean)]);
   const ys = [...years].sort();
   const prev = ys.filter(y => y < tl.year).pop(), next = ys.find(y => y > tl.year);
-  const gantt = ganttHTML(tl.year);
+  const gantt = ganttHTML(tl.year), streak = tlStreak(days), hrs = mins ? Math.round(mins / 60 * 10) / 10 : 0;
+  const best = [...days.entries()].sort((a, b) => b[1].mins - a[1].mins)[0];
+  const topG = top && tlGame(top[0]);
+  const facts = [
+    ["hours played", hrs], ["days with a game on", days.size], ["days in a row, at best", streak],
+    best && ["on your biggest day", fmtMins(best[1].mins)],
+  ].filter(Boolean);
   return `<div class="timeline">
-    <div class="tlhead"><button type="button" class="ghost small" data-tlyear="${prev || ""}" ${prev ? "" : "disabled"} aria-label="Earlier year">‹</button><h2>${tl.year}</h2><button type="button" class="ghost small" data-tlyear="${next || ""}" ${next ? "" : "disabled"} aria-label="Later year">›</button></div>
-    <div class="tlstats"><span><b>${mins ? Math.round(mins / 60 * 10) / 10 : 0}</b><small>hours</small></span><span><b>${days.size}</b><small>days played</small></span><span><b>${tlStreak(days)}</b><small>longest streak</small></span>${top ? `<span><b>${esc(top[0])}</b><small>most played · ${fmtMins(top[1])}</small></span>` : ""}</div>
+    <header class="tlhero">
+      <div class="tlyear"><button type="button" class="tlarrow" data-tlyear="${prev || ""}" ${prev ? "" : "disabled"} aria-label="Earlier year">‹</button><h2 aria-live="polite">${tl.year}</h2><button type="button" class="tlarrow" data-tlyear="${next || ""}" ${next ? "" : "disabled"} aria-label="Later year">›</button></div>
+      <dl class="tlfacts">${facts.map(([l, v]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      ${top ? `<button type="button" class="tltop" data-tlgame="${esc(top[0])}"><span class="tlthumb big">${tlCover(topG)}</span><span><small>Played the most</small><b>${esc(top[0])}</b><em>${fmtMins(top[1])}</em></span></button>` : ""}
+    </header>
     ${calendarHTML(tl.year, days)}
     ${dayDetailHTML(days)}
     ${!playLog.list.length ? `<p class="fine tlempty">Your calendar fills in as you play: games you start in an emulator from Masterlog are timed, hours your linked accounts add show up on the day they appear, and so do hours you type in Modify.</p>` : ""}
