@@ -6,12 +6,16 @@
 function renderTabs() {
   document.body.dataset.catalog = state.catalog;
   document.querySelectorAll(".catalog").forEach(c => c.setAttribute("aria-selected", String(c.dataset.catalog === state.catalog)));
-  const on = v => state.view === v || (v === "wishlist" && WISH_VIEWS.includes(state.view));
+  const on = v => state.view === v || (v === "wishlist" && WISH_VIEWS.includes(state.view)) || (v === "stats" && HIST_VIEWS.includes(state.view));
   $("#tabs").innerHTML = TABS[state.catalog].map(t => t === "|" ? `<span class="tabsep" aria-hidden="true"></span>`
     : `<button class="tab" data-view="${t[0]}" role="tab" aria-selected="${on(t[0])}">${t[1]}</button>`).join("");
 }
 /* the Wishlist has three faces: the games, their deals, and when the unreleased ones come out */
 const WISH_VIEWS = ["wishlist", "deals", "soon"];
+/* History has three faces too: your years, the Play timeline, and achievement hunting (2.2) */
+const HIST_VIEWS = ["stats", "timeline", "hunt"];
+const histTabs = () => `<nav class="subtabs" role="tablist" aria-label="History">${[["stats", "Years"], ["timeline", "Timeline"], ["hunt", "Achievements"]].map(([v, l]) =>
+  `<button class="subtab" data-view="${v}" role="tab" aria-selected="${state.view === v}">${l}</button>`).join("")}</nav>`;
 const wishTabs = () => `<nav class="subtabs" role="tablist" aria-label="Wishlist">${[["wishlist", "Wishlist"], ["deals", "Deals"], ["soon", "Coming soon"]].map(([v, l]) =>
   `<button class="subtab" data-view="${v}" role="tab" aria-selected="${state.view === v}">${l}</button>`).join("")}</nav>`;
 // a redraw keeps your place: whatever had focus (by game, tab or id) gets it back
@@ -42,7 +46,9 @@ function renderView() {
   const empty = isBooks() ? !state.books.length && !state.games.length : !state.games.length;
   if (empty) { v.innerHTML = welcomeHTML(); bindWelcome(); return; }
   if (state.view === "home") v.innerHTML = homeHTML();
-  else if (state.view === "stats") v.innerHTML = yearsHTML();
+  else if (state.view === "stats") v.innerHTML = histTabs() + yearsHTML();
+  else if (state.view === "timeline") { v.innerHTML = histTabs() + timelineHTML(); activateArt(v); drainLazy(v); loadTimeline(); return; }
+  else if (state.view === "hunt") { v.innerHTML = histTabs() + huntHTML(); activateArt(v); drainLazy(v); return; }
   else if (state.view === "ranking") { v.innerHTML = rankingHTML(); activateArt(v); loadVirtualArt(v); fillClassicAwards(); return; }
   else if (state.view === "deals") { v.innerHTML = dealsHTML(); activateArt(v); loadDeals(false); return; }
   else if (state.view === "backlog") v.innerHTML = backlogHTML();

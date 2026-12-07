@@ -77,7 +77,7 @@ async function start() {
   bindGlobal(); tick(); every(15000, tick);
   if (!api) { $("#intro")?.remove(); towers(); render(); return; }
   state.settings = await api.get_settings();
-  applySound(); applyScale(state.settings.scale || 1); applyFx();
+  applySound(); applyScale(state.settings.scale || 1); applyFx(); applySimple();
   // started with Windows into the tray: no intro, and rest until the window is opened
   if (state.settings.launched_hidden) setBackground(true);
   loadLogos();

@@ -602,7 +602,7 @@ function bookAboutHTML(b, i) {
 const GAME_FORM = [["name", "Name", "text"], ["status", "Status", "select"], ["priority", "Priority", "select"], ["platform", "Platform", "select"], ["play_on", "Play on", "select"],
   ["format", "Format", "select"], ["upgrade", "Upgrade", "select"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
   ["type", "Category", "select"], ["migrate_to", "Migrate to", "select"],
-  ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"],
+  ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"], ["started", "Started on", "start"],
   ["release", "Release date", "date"], ["genre", "Genre", "text"], ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"],
   ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"], ["modded", "Modded", "check"]];
 const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["series", "Series", "text"], ["number", "Number in series", "number"],
@@ -611,7 +611,7 @@ const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["se
 /* ---------- Modify: the game's details, laid out the way you think about them ---------- */
 const CHIP_FIELDS = new Set(["status", "priority", "play_on", "format", "type"]);
 const FORM_GROUPS = {
-  games: [["Progress", ["status", "priority", "completed", "dropped"]], ["Where you play it", ["platform", "play_on", "format", "type", "upgrade", "migrate_to"]], ["Your take", ["hours", "score"]], ["Details", ["release", "genre", "store_link", "notes"]]],
+  games: [["Progress", ["status", "priority", "started", "completed", "dropped"]], ["Where you play it", ["platform", "play_on", "format", "type", "upgrade", "migrate_to"]], ["Your take", ["hours", "score"]], ["Details", ["release", "genre", "store_link", "notes"]]],
   books: [["Progress", ["status", "priority"]], ["The book", ["author", "series", "number", "format"]], ["Your take", ["score"]], ["Details", ["store_link", "notes"]]],
 };
 const NONE_LABEL = { priority: "None", type: "Normal", play_on: "Any", format: "Not set" };
@@ -653,6 +653,7 @@ function fieldHTML(cat, [k, label, type], item) {
       <button type="button" class="mclear" data-scoreclear title="No score">Clear</button></div><input type="hidden" name="score" value="${has ? v : ""}"></div>`;
   }
   if (type === "number") return `<label class="mf num" data-field="${k}">${label}<span class="stepper"><button type="button" data-step="-1" aria-label="Less">−</button><input name="${k}" type="number" step="${k === "number" ? 1 : 0.1}" min="0" value="${v ?? ""}" placeholder="–"><button type="button" data-step="1" aria-label="More">+</button></span></label>`;
+  if (type === "start") return `<label class="mf" data-field="${k}">${label}<input name="${k}" type="date" value="${esc(v || "")}" max="${localToday()}"><small class="mhint">Filled in when you set it to Playing or first play it. It places the game on your Play timeline.</small></label>`;
   if (type === "date") return `<label class="mf" data-field="${k}">${label}<input name="${k}" type="date" value="${esc(v || "")}" max="2100-12-31"><small class="mhint">Set it when two games share a name (an original and its remake): it picks the right cover and details.</small></label>`;
   if (type === "textarea") return `<label class="mf wide" data-field="${k}">${label}<textarea name="${k}" rows="3" placeholder="Anything worth remembering">${esc(v || "")}</textarea></label>`;
   if (type === "check") return `<label class="mswitch" data-field="${k}"><input name="${k}" type="checkbox" ${v ? "checked" : ""}><i aria-hidden="true"></i><span>${label}</span></label>`;
@@ -717,7 +718,7 @@ async function saveEdit(cat, item, changes, quiet) {
   if (changes.status === "Read" && !item.finished && tab === "books") item.finished = new Date().toISOString().slice(0, 10);
   render(); if (panelItem) refreshPanelHead();
   // a day you picked replaces the date the sheet stamps by itself
-  const force = tab === "games" ? Object.keys(WHEN_STATUS).filter(k => k in changes) : [];
+  const force = tab === "games" ? [...Object.keys(WHEN_STATUS), "started"].filter(k => k in changes) : [];
   const res = await Promise.resolve(api?.edit(tab, before.row, before.name, changes, force.length ? force : null)).catch(e => ({ error: String(e) }));
   if (!res || res.error) {
     Object.assign(item, before); render(); if (panelItem) refreshPanelHead();

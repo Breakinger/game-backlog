@@ -28,18 +28,21 @@ function playTag(g, where) {
 function playButtonHTML(g) {
   const c = installedOf(g);
   if (!c.length) return "";
-  const label = x => `${STORE_NAME[x.store] || x.store}${VIA_NAME[x.via] && x.via !== x.store ? ` via ${VIA_NAME[x.via]}` : ""}`;
+  const label = copyLabel;
   return `<div class="playbar"><button type="button" class="playbtn" data-play="${g.id}" data-store="${esc(c[0].store)}">${PLAY_SVG}<span>Play</span></button>
-    <small>${c.length > 1 ? `Installed with ${c.map((x, i) => `<button type="button" class="linkish ${i ? "" : "on"}" data-play="${g.id}" data-store="${esc(x.store)}">${esc(label(x))}</button>`).join(" · ")}` : `Installed with ${esc(label(c[0]))}`}</small></div>`;
+    <small>${c.length > 1 ? `Installed with ${c.map((x, i) => `<button type="button" class="linkish ${i ? "" : "on"}" data-play="${g.id}" data-store="${esc(x.store)}">${esc(label(x))}</button>`).join(" · ")}` : `Installed with ${esc(label(c[0]))}`}${sessionLine(g)}</small></div>`;
 }
+/* "Steam via Heroic", or for an emulated game "PCSX2 (PlayStation 2 ROM)" */
+const copyLabel = x => x.store === "emu" ? `${x.emulator || "an emulator"} (${x.system || "emulated"})` : `${STORE_NAME[x.store] || x.store}${VIA_NAME[x.via] && x.via !== x.store ? ` via ${VIA_NAME[x.via]}` : ""}`;
 async function playGame(g, store) {
   const c = installedOf(g);
   if (!c.length) return toast(`${g.name} isn't installed on this PC.`, "err");
   const pick = c.find(x => x.store === store) || c[0];
-  toast(`Starting ${g.name} with ${STORE_NAME[pick.store] || pick.store}…`);
+  if (pick.store === "emu" && pick.ready === false) return toast(`${pick.emulator || "The emulator"} for ${pick.system || "this system"} isn't set up yet. Install it with EmuDeck, then try again.`, "err");
+  toast(`Starting ${g.name} with ${pick.store === "emu" ? pick.emulator || "its emulator" : STORE_NAME[pick.store] || pick.store}…`);
   const r = await Promise.resolve(api?.play(g.name, pick.store)).catch(e => ({ error: String(e) }));
   if (r?.error) { toast(r.error, "err"); loadInstalled(true); }
-  else { noteLaunch(g.name); try { FX.play.open?.(); } catch {} }
+  else { noteLaunch(g.name); try { FX.play.open?.(); } catch {} if (r?.emulator) setTimeout(pollNowPlaying, 1500); }
 }
 // a capture listener, so pressing ▶ on a cover starts the game instead of opening its page
 document.addEventListener("click", e => {

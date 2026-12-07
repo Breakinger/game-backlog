@@ -34,6 +34,7 @@ import assistant
 import backup
 import friends
 import launch
+import emu
 import chrome
 import snapshots
 import cloud
@@ -80,15 +81,16 @@ DEFAULTS = {"sheet_url": sheet.DEFAULT_SHEET, "sheet_key": "", "sgdb_key": "", "
             "native_titlebar": False, "smooth_scroll": True, "pad_scroll": 1.0}
 PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh_minutes", "sound_on", "ambient_volume", "fx_volume", "intro", "big_picture",
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
-         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim")
+         "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
+         "simple_mode", "first_run_done", "hunting", "tray_now_playing")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
+MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
-                "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups")
+                "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -321,6 +323,7 @@ class Api:
         threading.Thread(target=self._account_loop, daemon=True).start()
         self._updater = updater.Updater()
         self._updater.cleanup()
+        self._now, self._steam_now, self._last_session = None, None, None
         self._sync_lock = threading.Lock()
         self._client = None
         self._window = None
@@ -689,7 +692,15 @@ class Api:
         try:
             if not client.headers:
                 client.read()
+            before = next((g for g in self._sheet_games() if g.get("row") == row), None) if tab == "games" and "hours" in changes else None
             out = client.update(tab, row, name, changes, force=force if isinstance(force, list) else None)
+            if before and not (self._facts().get(name) or {}).get("minutes"):
+                try:
+                    d = (float(changes.get("hours") or 0) - float(before.get("hours") or 0)) * 60
+                    if 0 < d <= 24 * 60:
+                        self._log(name, d, "You")
+                except (TypeError, ValueError):
+                    pass
             new = (changes.get("name") or "").strip()
             if tab == "games" and new and new != name:
                 for p in client.read().get("plays") or []:   # keep replays attached to the renamed game
@@ -1064,6 +1075,8 @@ class Api:
             if any(self._accounts.linked(s) for s in accounts.SOURCES):
                 try:
                     self._accounts.sync()
+                    self._facts_cache = None
+                    self._log_account_minutes()
                 except Exception:
                     pass
             time.sleep(30 * 60)
@@ -1566,7 +1579,13 @@ class Api:
             n = n or names.get(accounts._norm(it["name"]))
             if n:
                 out.setdefault(n, []).append(it)
-        return out, items
+        try:
+            em = self._emu(force)["items"]
+        except Exception:
+            em = []
+        for it in em:
+            out.setdefault(it["game"], []).append(it)
+        return out, items + em
 
     def installed(self, force=False):
         """What's installed on this PC, for the Play buttons: {name: [{store, platform, id}]} plus how many were found."""
@@ -1575,7 +1594,7 @@ class Api:
         except Exception as e:
             return {"games": {}, "found": 0, "error": str(e)}
         return {"games": {n: [{"store": x["store"], "platform": launch.STORE_PLATFORM.get(x["store"]), "id": x["id"], "via": x.get("via", x["store"]),
-                                   "last": x.get("last") or 0}
+                                   "last": x.get("last") or 0, **({"emulator": x["emulator"], "system": x["label"], "ready": x["ready"]} if x["store"] == "emu" else {})}
                               for x in v] for n, v in m.items()},
                 "found": len(items), "stores": sorted({x["store"] for x in items})}
 
@@ -1586,10 +1605,158 @@ class Api:
         pick = next((x for x in copies if x["store"] == store), copies[0] if copies else None)
         if not pick:
             return {"error": f"{name} doesn't seem to be installed on this PC."}
+        if pick["store"] == "emu":
+            if (self._now or {}).get("proc_game") == name:
+                return {"error": f"{name} is already running."}
+            started, err = emu.play(pick, self._emu()["root"], on_end=lambda mins, at, via: self._session_end(name, mins, at, via))
+            if err:
+                return {"error": err}
+            self._now = {"game": name, "since": time.time(), "via": started, "proc_game": name}
+            self._tray_refresh()
+            return {"ok": True, "store": "emu", "emulator": started}
         err = launch.play(pick)
         if err:
             return {"error": err}
         return {"ok": True, "store": pick["store"]}
+
+    # ----- EmuDeck (2.2): emulated games on this PC -----
+    def _emu(self, force=False):
+        return emu.scan(self._sheet_games(), self._settings.get("emu_folder") or None, force)
+
+    def emu_status(self, force=False):
+        """For Settings → Emulation: where EmuDeck is, its systems and emulators, and ROMs that aren't in your library."""
+        try:
+            d = self._emu(bool(force))
+        except Exception as e:
+            return {"error": str(e)}
+        if force:
+            launch._cache["t"] = 0
+        return {"root": d["root"], "how": d["how"], "error": d.get("error"), "folder": self._settings.get("emu_folder") or "",
+                "systems": d["systems"], "matched": len(d["items"]), "loose": d["loose"][:400], "loose_count": len(d["loose"])}
+
+    def emu_pick_folder(self):
+        import webview
+        paths = self._window.create_file_dialog(webview.FOLDER_DIALOG) if self._window else None
+        if not paths:
+            return None
+        p = paths[0] if isinstance(paths, (list, tuple)) else paths
+        if not emu.as_root(p):
+            return {"error": "That folder has no roms folder in it. Pick your Emulation folder (the one EmuDeck made)."}
+        self._settings["emu_folder"] = emu.as_root(p)
+        self._write_settings()
+        return self.emu_status(True)
+
+    def emu_clear_folder(self):
+        self._settings.pop("emu_folder", None)
+        self._write_settings()
+        return self.emu_status(True)
+
+    def emu_add(self, ids):
+        """Adds ROMs that aren't in your library yet, as Library games on their own platform."""
+        d = self._emu()
+        want = set(ids or [])
+        added, failed = [], []
+        for r in d["loose"]:
+            if r["id"] not in want:
+                continue
+            try:
+                self._store.add("games", {"game": r["name"], "status": "Library", "platform": r["platform"] or "Emulation"})
+                added.append(r["name"])
+            except Exception as e:
+                failed.append({"name": r["name"], "error": str(e)})
+        if added:
+            self._last_data = None
+            emu._cache["t"] = 0
+        return {"added": added, "failed": failed}
+
+    # ----- Play timeline (2.2): sessions from emulators, linked accounts and your own hours -----
+    def _log(self, game, minutes, via, start=None, day=None):
+        if not game or minutes < 1:
+            return
+        start = start or time.time()
+        self._store.log_add(day or time.strftime("%Y-%m-%d", time.localtime(start)), game, minutes, via, int(start))
+        self._mark_started(game, day or time.strftime("%Y-%m-%d", time.localtime(start)))
+
+    def _mark_started(self, game, day):
+        """The first day you played a game is its start date, unless one is already set."""
+        try:
+            g = next((x for x in self._sheet_games() if x.get("name") == game), None)
+            if g and not g.get("started"):
+                self._store.update("games", g["row"], game, {"started": day})
+        except Exception:
+            pass
+
+    def _session_end(self, game, minutes, start, via):
+        if (self._now or {}).get("proc_game") == game:
+            self._now = None
+        self._log(game, minutes, via, start)
+        self._last_session = {"game": game, "minutes": round(minutes), "via": via, "t": time.time()}
+        self._tray_refresh()
+
+    def _log_account_minutes(self):
+        """Hours your linked accounts added since last time land on today in the timeline."""
+        try:
+            facts = self._accounts.match(self._sheet_games())["facts"]
+        except Exception:
+            return
+        path = os.path.join(self._dir, "minutes_seen.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                seen = json.load(f)
+        except Exception:
+            seen = None
+        now = {n: int(f.get("minutes") or 0) for n, f in facts.items() if f.get("minutes")}
+        if seen is not None:
+            for n, m in now.items():
+                d = m - int(seen.get(n) or 0)
+                if n in seen and 0 < d <= 24 * 60:
+                    self._log(n, d, "Accounts")
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(now, f)
+        os.replace(path + ".tmp", path)
+
+    def play_log(self):
+        return {"log": self._store.log(), "now": self.now_playing()}
+
+    def now_playing(self):
+        """What you're playing right now: a game Masterlog started in an emulator, or the game Steam says is running."""
+        n = self._now
+        if n:
+            return {"game": n["game"], "since": n["since"], "via": n["via"]}
+        appid = launch.steam_running()
+        if appid:
+            st = self._steam_now if (self._steam_now or {}).get("appid") == appid else None
+            if not st:
+                facts = self._facts()
+                name = next((k for k, f in facts.items() if str(f.get("appid") or "") == appid), None)
+                st = self._steam_now = {"appid": appid, "game": name, "since": time.time()}
+            if st.get("game"):
+                return {"game": st["game"], "since": st["since"], "via": "Steam"}
+        else:
+            self._steam_now = None
+        return None
+
+    # ----- Achievement hunting (2.2) -----
+    def achievement_list(self, name):
+        """A game's achievements from Steam (needs your linked Steam account), easiest locked ones first."""
+        f = self._facts().get(name) or {}
+        appid, c = f.get("appid"), self._vault.get("steam")
+        if not appid:
+            return {"error": "Achievement details come from Steam, and this game isn't matched to your Steam library.", "nosteam": True}
+        if not c:
+            return {"error": "Link your Steam account in Settings → Accounts to see achievement details.", "nosteam": True}
+        cache = self.__dict__.setdefault("_ach_cache", {})
+        hit = cache.get(str(appid))
+        if hit and time.time() - hit[0] < 1800:
+            return hit[1]
+        try:
+            items = accounts.Steam.achievement_list(c["key"], c["sid"], appid)
+        except Exception as e:
+            return {"error": f"Steam didn't answer: {e}"}
+        items.sort(key=lambda a: (a["done"], -(a["rarity"] if a["rarity"] is not None else -1)))
+        out = {"items": items, "appid": appid, "done": sum(1 for a in items if a["done"]), "total": len(items)}
+        cache[str(appid)] = (time.time(), out)
+        return out
 
     # ----- friends (Steam and PSN, read-only) -----
     def friends(self, force=False):
@@ -2503,8 +2670,28 @@ class Api:
     def _tray_start(self):
         import tray
         if getattr(self, "_tray", None) is None:
-            self._tray = tray.Tray(resource("icon.png"), self._show_window, self.quit_app)
+            self._tray = tray.Tray(resource("icon.png"), self._show_window, self.quit_app, now=self._tray_line, on_game=self._tray_open_game)
         return self._tray.start()
+
+    def _tray_line(self):
+        if self._settings.get("tray_now_playing") is False:
+            return {}
+        import tray
+        now = self.now_playing()
+        return {"text": tray.now_text(now, self._last_session), "game": (now or self._last_session or {}).get("game")}
+
+    def _tray_refresh(self):
+        t = getattr(self, "_tray", None)
+        if t:
+            threading.Thread(target=t.refresh, daemon=True).start()
+
+    def _tray_open_game(self, game):
+        self._show_window()
+        if game and self._window:
+            try:
+                self._window.evaluate_js(f"window.openGameByName && openGameByName({json.dumps(game)})")
+            except Exception:
+                pass
 
     def _tray_stop(self):
         t = getattr(self, "_tray", None)

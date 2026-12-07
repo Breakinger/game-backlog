@@ -99,6 +99,19 @@ def steam_root():
     return None
 
 
+def steam_running():
+    """The app id of the game Steam is running right now, or None (Steam notes it in the registry / registry.vdf)."""
+    if WIN:
+        import winreg
+        v = _reg_value(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "RunningAppID")
+    else:
+        v = (vdf_values(_read(os.path.expanduser("~/.steam/registry.vdf")), "RunningAppID") or [None])[0]
+    try:
+        return str(int(v)) if v and int(v) > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def vdf_values(text, key):
     return re.findall(r'"%s"\s+"([^"]*)"' % re.escape(key), text, flags=re.I)
 
