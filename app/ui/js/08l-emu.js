@@ -23,7 +23,8 @@ function sessionLine(g) {
   if (!mine.length) return "";
   const last = mine.reduce((a, b) => ((b[4] || 0) > (a[4] || 0) ? b : a));
   const total = mine.reduce((s, e) => s + (+e[2] || 0), 0);
-  return ` · Last session ${fmtMins(last[2])}${last[3] ? ` in ${esc(last[3])}` : ""}${mine.length > 1 ? ` · ${fmtMins(total)} in all` : ""}`;
+  const shown = installedOf(g).some(c => c.emulator === last[3]);     // "Installed with DuckStation" already says where
+  return ` · Last session ${fmtMins(last[2])}${last[3] && !shown ? ` in ${esc(last[3])}` : ""}${mine.length > 1 ? ` · ${fmtMins(total)} in all` : ""}`;
 }
 
 /* ----- Now playing ----- */

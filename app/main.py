@@ -1636,7 +1636,8 @@ class Api:
 
     def emu_pick_folder(self):
         import webview
-        paths = self._window.create_file_dialog(webview.FOLDER_DIALOG) if self._window else None
+        kind = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG
+        paths = self._window.create_file_dialog(kind) if self._window else None
         if not paths:
             return None
         p = paths[0] if isinstance(paths, (list, tuple)) else paths
@@ -1659,11 +1660,11 @@ class Api:
         for r in d["loose"]:
             if r["id"] not in want:
                 continue
-            try:
-                self._store.add("games", {"game": r["name"], "status": "Library", "platform": r["platform"] or "Emulation"})
+            out = self.add("games", {"name": r["name"], "status": "Library", "platform": r["platform"] or "Emulation"})
+            if out.get("error"):
+                failed.append({"name": r["name"], "error": out["error"]})
+            else:
                 added.append(r["name"])
-            except Exception as e:
-                failed.append({"name": r["name"], "error": str(e)})
         if added:
             self._last_data = None
             emu._cache["t"] = 0
@@ -1702,7 +1703,9 @@ class Api:
         path = os.path.join(self._dir, "minutes_seen.json")
         try:
             with open(path, encoding="utf-8") as f:
-                seen = json.load(f)
+                last = json.load(f)
+            # only a recent count says which day the hours belong to; after days away they'd all land on today
+            seen = last["m"] if time.time() - float(last.get("t") or 0) < 36 * 3600 else None
         except Exception:
             seen = None
         now = {n: int(f.get("minutes") or 0) for n, f in facts.items() if f.get("minutes")}
@@ -1712,7 +1715,7 @@ class Api:
                 if n in seen and 0 < d <= 24 * 60:
                     self._log(n, d, "Accounts")
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(now, f)
+            json.dump({"t": time.time(), "m": now}, f)
         os.replace(path + ".tmp", path)
 
     def play_log(self):

@@ -297,8 +297,6 @@ def _emu_dirs(root):
     for env in ("APPDATA", "LOCALAPPDATA"):
         if os.environ.get(env):
             bases += [os.path.join(os.environ[env], "emudeck", "EmulationStation-DE", "Emulators"), os.path.join(os.environ[env], "EmuDeck", "Emulators")]
-    if root:
-        bases.append(os.path.join(os.path.dirname(root), "Emulators"))
     return [b for b in dict.fromkeys(bases) if os.path.isdir(b)]
 
 
@@ -408,9 +406,10 @@ def scan(games, custom=None, force=False):
 
 
 def inside(path, root):
+    """True for a file under root/roms (folders linked in from another drive count: EmuDeck links them that way)."""
     try:
-        a = os.path.normcase(os.path.realpath(path))
-        b = os.path.normcase(os.path.realpath(os.path.join(root, "roms")))
+        a = os.path.normcase(os.path.abspath(path))
+        b = os.path.normcase(os.path.abspath(os.path.join(root, "roms")))
         return os.path.commonpath([a, b]) == b
     except (ValueError, OSError):
         return False

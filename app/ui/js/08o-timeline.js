@@ -8,7 +8,7 @@
 const tl = { year: new Date().getFullYear(), day: null };
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const DAY_FMT = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-const MONTHS = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(2026, m, 1)));
+const TL_MONTHS = Array.from({ length: 12 }, (_, m) => new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(2026, m, 1)));
 function loadTimeline() {
   if (Date.now() - playLog.t > 60e3) loadPlayLog(true).then(() => { if (state.view === "timeline") bgRender(); });
 }
@@ -23,7 +23,7 @@ function dayTotals(year) {
   }
   return days;
 }
-function streak(days) {
+function tlStreak(days) {
   let best = 0, run = 0, prev = null;
   for (const k of [...days.keys()].sort()) {
     const t = parseDate(k).getTime();
@@ -42,7 +42,7 @@ function calendarHTML(year, days) {
     const tip = inYear ? `${DAY_FMT.format(d)}: ${v ? `${fmtMins(v.mins)} · ${[...v.games.keys()].slice(0, 3).join(", ")}` : "nothing played"}` : "";
     cells.push(inYear ? `<button type="button" class="tlday l${lvl}${k === today ? " today" : ""}${k === tl.day ? " sel" : ""}" data-tlday="${k}" title="${esc(tip)}" aria-label="${esc(tip)}"></button>` : `<i class="tlday out"></i>`);
   }
-  return `<div class="tlcal"><div class="tlmonths">${MONTHS.map(m => `<span>${m}</span>`).join("")}</div><div class="tlgrid">${cells.join("")}</div>
+  return `<div class="tlcal"><div class="tlmonths">${TL_MONTHS.map(m => `<span>${m}</span>`).join("")}</div><div class="tlgrid">${cells.join("")}</div>
     <div class="tllegend"><span>Less</span>${[0, 1, 2, 3, 4].map(l => `<i class="tlday l${l}"></i>`).join("")}<span>More</span></div></div>`;
 }
 function dayDetailHTML(days) {
@@ -68,7 +68,7 @@ function ganttHTML(year) {
   if (!rows.length) return "";
   rows.sort((x, y) => x.a - y.a);
   const pct = t => ((Math.min(Math.max(t, y0), y1) - y0) / span * 100).toFixed(2);
-  return `<section class="tlgantt"><h3>Games this year</h3><div class="tlgmonths">${MONTHS.map(m => `<span>${m}</span>`).join("")}</div>
+  return `<section class="tlgantt"><h3>Games this year</h3><div class="tlgmonths">${TL_MONTHS.map(m => `<span>${m}</span>`).join("")}</div>
     ${rows.slice(0, 80).map(r => {
       const st = statusOf(r.g), left = pct(r.a), width = Math.max(0.6, pct(r.b) - left);
       const tip = `${r.g.name}: started ${fmtDate(isoDay(new Date(r.a)))}${r.ongoing ? `, ${r.g.status.toLowerCase()}` : st === "Completed" ? `, finished ${fmtDate(r.g.completed)}` : st === "Dropped" || st === "Second chance" ? `, dropped ${fmtDate(r.g.dropped)}` : ""}`;
@@ -88,7 +88,7 @@ function timelineHTML() {
   const gantt = ganttHTML(tl.year);
   return `<div class="timeline">
     <div class="tlhead"><button type="button" class="ghost small" data-tlyear="${prev || ""}" ${prev ? "" : "disabled"} aria-label="Earlier year">‹</button><h2>${tl.year}</h2><button type="button" class="ghost small" data-tlyear="${next || ""}" ${next ? "" : "disabled"} aria-label="Later year">›</button></div>
-    <div class="tlstats"><span><b>${mins ? Math.round(mins / 60 * 10) / 10 : 0}</b><small>hours</small></span><span><b>${days.size}</b><small>days played</small></span><span><b>${streak(days)}</b><small>longest streak</small></span>${top ? `<span><b>${esc(top[0])}</b><small>most played · ${fmtMins(top[1])}</small></span>` : ""}</div>
+    <div class="tlstats"><span><b>${mins ? Math.round(mins / 60 * 10) / 10 : 0}</b><small>hours</small></span><span><b>${days.size}</b><small>days played</small></span><span><b>${tlStreak(days)}</b><small>longest streak</small></span>${top ? `<span><b>${esc(top[0])}</b><small>most played · ${fmtMins(top[1])}</small></span>` : ""}</div>
     ${calendarHTML(tl.year, days)}
     ${dayDetailHTML(days)}
     ${!playLog.list.length ? `<p class="fine tlempty">Your calendar fills in as you play: games you start in an emulator from Masterlog are timed, hours your linked accounts add show up on the day they appear, and so do hours you type in Modify.</p>` : ""}

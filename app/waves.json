@@ -371,7 +371,7 @@
   "title": "Memory Card",
   "major": "2.1",
   "from": 73,
-  "to": null,
+  "to": 77,
   "date": "2026-12-06",
   "highlights": [
    "Your library now lives on each device, so every click and edit is instant and works offline",
@@ -387,6 +387,26 @@
    "Updates are signed, and Masterlog refuses any update that isn't",
    "Fixed: with the taskbar on auto-hide, it now pops up over a maximized Masterlog",
    "Sheet connection script 11 (paste once; Settings shows how)"
+  ]
+ },
+ {
+  "n": 16,
+  "title": "Save State",
+  "major": "2.2",
+  "from": 78,
+  "to": null,
+  "date": "2026-12-07",
+  "highlights": [
+   "EmuDeck: Masterlog finds EmuDeck on your PC or Steam Deck by itself (or pick the Emulation folder in Settings → Emulation) and reads the games in its roms folder",
+   "Emulated games that are in your library count as Installed, show in the Installed filter and the Installed on this PC row, and Play starts them in the right emulator (PCSX2 for PS2, DuckStation for PS1, and so on)",
+   "The game page names the emulator and shows your last session and the time played in it",
+   "ROMs that aren't in your library are listed in Settings → Emulation, to add one by one or all at once. Masterlog never downloads ROMs, BIOS files or emulators",
+   "Simple mode: only Backlog, Completed and Wishlist, like a plain list, with everything else out of sight (per device, Settings → Sound & look)",
+   "A new first run: add games by hand with a quick form, link accounts (optional), or bring your library from another device, all side by side, plus the Simple mode choice",
+   "Play timeline (History → Timeline): a calendar of the hours you played each day, and a bar for each game from the day you started it to the day you finished",
+   "Started on: filled in when a game goes to Playing or you first play it, and you can set it in Modify",
+   "Now playing: a chip in the top bar and a line in the tray icon's menu show the game running and for how long",
+   "Achievement hunting (History → Achievements): your hunt list, the games closest to 100%, and each game's locked achievements, easiest first"
   ]
  }
 ]
