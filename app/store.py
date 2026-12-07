@@ -46,6 +46,8 @@ FALLBACK_OPTIONS = {
               "Format": ["Physical", "E-book", "Audiobook"]},
 }
 TABS = tuple(HEADERS)
+LOG = "log:"               # meta "log:<device>": the sessions this device saw (2.2 Play timeline)
+LOG_MAX = 6000
 MAX_TEXT = 20000           # one cell; the sheet's own limit is 50,000
 MAX_ROWS = 50000
 
@@ -129,6 +131,21 @@ class Store:
         self.meta[k] = v
         self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", (k, json.dumps(v, ensure_ascii=False)))
 
+    def log(self):
+        """Every device's sessions together: [[day, game, minutes, via, started], …]."""
+        out = []
+        for k, m in self.meta.items():
+            if k.startswith(LOG) and isinstance(m, dict) and isinstance(m.get("v"), list):
+                out += m["v"]
+        return out
+
+    def log_add(self, day, game, minutes, via, start=0):
+        with self.lock:
+            mine = list(self.shared(LOG + self.device, []) or [])
+            mine.append([day, str(game)[:300], round(min(float(minutes), 24 * 60), 1), str(via)[:40], int(start or 0)])
+            self.set_meta(LOG + self.device, mine[-LOG_MAX:])
+        self._changed()
+
     def shared(self, k, default=None):
         m = self.meta.get(k)
         return m.get("v", default) if isinstance(m, dict) and "t" in m else default
@@ -167,6 +184,8 @@ class Store:
 
     # ---------- the sheet's formulas ----------
     def _stamp(self, tab, f, ft, before, force, t):
+        if tab == "games" and f.get("status") == "Playing" and not f.get("_started") and "_started" not in force:
+            f["_started"], ft["_started"] = today(), [t, self.device]
         for stab, date, by, when in STAMPS:
             if stab != tab or date in force:
                 continue
@@ -185,9 +204,9 @@ class Store:
         r = self.rows[uid]
         f, ft = r["f"], r["ft"]
         before = dict(f)
-        force = {sheet.TABS[tab].get(x, x) for x in force or ()}
+        force = {"_started" if x == "started" else sheet.TABS[tab].get(x, x) for x in force or ()}
         for k, v in values.items():
-            k = sheet.norm_header(k) if k not in sheet.TABS[tab] else sheet.TABS[tab][k]
+            k = "_started" if tab == "games" and k == "started" else sheet.norm_header(k) if k not in sheet.TABS[tab] else sheet.TABS[tab][k]
             if k in COMPUTED[tab]:
                 continue
             v = cell(v)
@@ -259,6 +278,9 @@ class Store:
                     table.append((r["row"], [f.get(k, "") for k in keys]))
                 self.headers[tab] = headers
                 out[tab] = parse(headers, table)
+                if tab == "games":
+                    for g, r in zip(out[tab], rows):
+                        g["started"] = r["f"].get("_started") or None
                 tab_opts = {**FALLBACK_OPTIONS.get(tab, {}), **(opts.get(tab) or {})}
                 out[tab + "_options"] = sheet.options_for(tab, tab_opts)
             out["ranking"] = [{"rank": i + 1, "game": n} for i, n in enumerate(self.shared("ranking", []) or [])]
@@ -367,7 +389,7 @@ class Store:
     def snapshot(self):
         with self.lock:
             rows = [{"u": uid, "tab": r["tab"], "f": dict(r["f"]), "ft": dict(r["ft"]), "del": r.get("del", 0)} for uid, r in self.rows.items()]
-            meta = {k: v for k, v in self.meta.items() if k in ("ranking", "options", "title") and isinstance(v, dict) and "t" in v}
+            meta = {k: v for k, v in self.meta.items() if (k in ("ranking", "options", "title") or k.startswith(LOG)) and isinstance(v, dict) and "t" in v}
             return {"rows": rows, "meta": meta}
 
     def merge(self, snap):
@@ -401,8 +423,10 @@ class Store:
                         self._save_row(uid)
                         changed += 1
                 for k, m in (snap.get("meta") or {}).items():
-                    if k not in ("ranking", "options", "title") or not isinstance(m, dict):
+                    if k not in ("ranking", "options", "title") and not k.startswith(LOG) or not isinstance(m, dict):
                         continue
+                    if k == LOG + self.device:
+                        continue                 # this device's own play log is only ever written here
                     cur = self.meta.get(k)
                     if not isinstance(cur, dict) or "t" not in cur or (m.get("t", 0), str(m.get("d", ""))) > (cur["t"], str(cur.get("d", ""))):
                         if valid_meta(k, m.get("v")):
@@ -486,6 +510,11 @@ def valid_rows(rows):
 
 
 def valid_meta(k, v):
+    if isinstance(k, str) and k.startswith(LOG):
+        return (len(k) <= 60 and isinstance(v, list) and len(v) <= LOG_MAX and all(
+            isinstance(e, list) and len(e) == 5 and isinstance(e[0], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", e[0])
+            and isinstance(e[1], str) and 0 < len(e[1]) <= 300 and isinstance(e[2], (int, float)) and 0 < e[2] <= 24 * 60
+            and isinstance(e[3], str) and len(e[3]) <= 40 and isinstance(e[4], int) and e[4] >= 0 for e in v))
     if k == "ranking":
         return isinstance(v, list) and len(v) <= 2000 and all(isinstance(x, str) and len(x) <= 300 for x in v)
     if k == "title":

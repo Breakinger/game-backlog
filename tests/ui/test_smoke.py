@@ -676,7 +676,7 @@ def test_recent_games_row_and_installed_filter(page):
     page.click('[data-multi="status"] button[data-v="Installed"]')
     page.wait_for_timeout(500)
     names = page.evaluate("filtered().map(g => g.name)")
-    assert names == ["Hades", "Hollow Knight"], names
+    assert names == ["Hades", "Hollow Knight", "Metal Gear Solid"], names     # an emulated game counts as installed too (2.2)
     page.evaluate("state.filter.status = new Set(); state.filter.sort = 'priority'; uiSet('launched', {}); api.account_data = __accountData; go('home'); 1")
     ok(page)
 

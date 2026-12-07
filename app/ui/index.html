@@ -27,6 +27,7 @@
   <nav class="tabs" role="tablist" id="tabs"></nav>
   <div class="status">
     <button class="update-btn" id="updateBtn" hidden></button>
+    <button type="button" class="nowplay" id="nowPlay" hidden></button>
     <button class="icon" id="bigBtn" title="Big Picture mode (F11)" aria-label="Big Picture mode">
       <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 4v-4h2v6h-6v-2h4z"/></svg>
     </button>
@@ -84,6 +85,7 @@
       <span class="sgroup">Your library</span>
       <button type="button" data-stab="sheet" aria-selected="true">Sync &amp; security</button>
       <button type="button" data-stab="accounts">Accounts</button>
+      <button type="button" data-stab="emu">Emulation</button>
       <button type="button" data-stab="keys">Keys &amp; services</button>
       <button type="button" data-stab="pcs">Your PCs</button>
       <button type="button" data-stab="assistant">Assistant</button>
@@ -94,6 +96,7 @@
       <button type="button" data-stab="pad">Controller</button>
       <span class="sgroup">Shopping</span>
       <button type="button" data-stab="deals">Deals &amp; regions</button>
+      <button type="button" data-stab="events">Events &amp; sales</button>
       <span class="sgroup">Help</span>
       <button type="button" data-stab="health">Source status</button>
       <button type="button" data-stab="about">About</button>
@@ -174,6 +177,8 @@
       <div id="accountsBox"></div>
     </div>
 
+    <div class="spane" data-spane="emu" hidden><div id="emuBox"></div></div>
+    <div class="spane" data-spane="events" hidden><div id="eventsBox" class="eventsbox"></div></div>
     <div class="spane" data-spane="deals" hidden>
       <label>Steam store region
         <select name="steam_cc">
@@ -213,6 +218,9 @@
     <div class="spane" data-spane="assistant" hidden><div id="assistantBox"></div></div>
 
     <div class="spane" data-spane="sound" hidden>
+      <div id="holidayBox" class="holidaybox"></div>
+      <label class="check simplepick"><input type="checkbox" id="simpleMode"> Simple mode: only Backlog, Completed and Wishlist, like a plain list</label>
+      <p class="fine">Hides everything else on this device: Home, Library, Top 100, History, Friends, Books, News and the extra buttons. Your accounts stay linked in Settings and keep filling the three lists. Turn it off here any time.</p>
       <label class="check"><input type="checkbox" name="sound_on"> Sound</label>
       <div class="ambpick"><div><b>Ambience track</b><span id="ambState">None chosen.</span></div>
         <button type="button" class="ghost small" id="ambChoose">Choose file…</button><button type="button" class="ghost small" id="ambClear" hidden>Remove</button></div>
@@ -283,6 +291,7 @@
         <small>In the tray Masterlog rests: nothing moves or checks for news, while card idling carries on. Open it again from the icon, or quit it from the icon's menu.</small>
       </label>
       <label class="check"><input type="checkbox" name="start_with_windows"> Start with Windows, quietly in the tray: no window, no intro, just the icon until you open it</label>
+      <label class="check"><input type="checkbox" id="trayNow"> Now playing in the tray: the tray icon's menu and tooltip show the game you're playing and for how long</label>
       <p class="fine" id="startupNote"></p>
     </div>
     <div class="spane" data-spane="logos" hidden>
@@ -430,6 +439,14 @@
 <script src="js/08i-recent.js"></script>
 <script src="js/08j-oled.js"></script>
 <script src="js/08k-sync.js"></script>
+<script src="js/08l-emu.js"></script>
+<script src="js/08m-simple.js"></script>
+<script src="js/08n-firstrun.js"></script>
+<script src="js/08o-timeline.js"></script>
+<script src="js/08p-hunt.js"></script>
+<script src="js/08q-events.js"></script>
+<script src="js/08r-news.js"></script>
+<script src="js/08s-holidays.js"></script>
 <script src="js/09-start.js"></script>
 </body>
 </html>

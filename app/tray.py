@@ -145,11 +145,27 @@ class Instance:
 
 # ---------------------------------------------------------------- the icon
 
+def now_text(now, last=None, t=None):
+    """The Now playing line: "Shadow of the Colossus · 42 min in PCSX2", or the last session for an hour after it."""
+    import time
+    t = t or time.time()
+    if now and now.get("game"):
+        mins = max(0, int((t - (now.get("since") or t)) // 60))
+        took = f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"
+        return f"{now['game']} · {took}" + (f" in {now['via']}" if now.get("via") and now["via"] != "Steam" else "")
+    if last and t - (last.get("t") or 0) < 3600:
+        m = int(last.get("minutes") or 0)
+        return f"Last played {last['game']} · {m // 60} h {m % 60:02d} min" if m >= 60 else f"Last played {last['game']} · {m} min"
+    return ""
+
+
 class Tray:
-    def __init__(self, icon_path, on_open, on_quit):
+    def __init__(self, icon_path, on_open, on_quit, now=None, on_game=None):
         self.icon = None
         self.icon_path, self.on_open, self.on_quit = icon_path, on_open, on_quit
+        self.now, self.on_game = now, on_game      # () -> {"text", "game"} for the Now playing line; open a game's page
         self.told = False
+        self._line = {}
 
     def start(self):
         if self.icon or not available():
@@ -160,12 +176,37 @@ class Tray:
             image = Image.open(self.icon_path)
         except Exception:
             image = Image.new("RGBA", (64, 64), (20, 70, 168, 255))
-        menu = pystray.Menu(pystray.MenuItem("Open Masterlog", lambda *a: self.on_open(), default=True),
+        menu = pystray.Menu(pystray.MenuItem(lambda item: "▶ " + (self._line.get("text") or ""), lambda *a: self.on_game and self.on_game(self._line.get("game")),
+                                             visible=lambda item: bool(self._line.get("text"))),
+                            pystray.MenuItem("Open Masterlog", lambda *a: self.on_open(), default=True),
                             pystray.Menu.SEPARATOR,
                             pystray.MenuItem("Quit Masterlog", lambda *a: self.on_quit()))
         self.icon = pystray.Icon("Masterlog", image, "Masterlog", menu)
         self.icon.run_detached()
+        self.refresh()
+        threading.Thread(target=self._tick, daemon=True, name="tray now playing").start()
         return True
+
+    def refresh(self):
+        """Now playing: the first line of the menu and the tooltip, updated every half minute."""
+        if not self.icon or not self.now:
+            return
+        try:
+            line = self.now() or {}
+        except Exception:
+            line = {}
+        self._line = line
+        try:
+            self.icon.title = ("Masterlog · " + line["text"])[:127] if line.get("text") else "Masterlog"
+            self.icon.update_menu()
+        except Exception:
+            pass
+
+    def _tick(self):
+        import time
+        while self.icon:
+            time.sleep(30)
+            self.refresh()
 
     def notify(self, text, title="Masterlog"):
         """A desktop notification from the tray icon (price alerts while Masterlog is in the tray)."""

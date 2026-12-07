@@ -105,6 +105,90 @@ def parse_feed(raw, source):
     return out
 
 
+MAX_PAGE = 4 * 1024 * 1024
+FEED_PATHS = ("feed", "rss", "feed.xml", "rss.xml", "atom.xml", "index.xml", "feeds/posts/default")
+
+
+def safe_url(text):
+    """A web address you typed, tidied: http(s) only, with https:// added when it's left out. None if it isn't one."""
+    u = (text or "").strip()
+    if not u or len(u) > 500 or any(c.isspace() for c in u):
+        return None
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I):
+        u = "https://" + u
+    p = urllib.parse.urlsplit(u)
+    if p.scheme.lower() not in ("http", "https") or not p.hostname or "." not in p.hostname or p.username or p.password:
+        return None
+    return u
+
+
+def _fetch_text(url, timeout=15):
+    req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA, "Accept": "application/rss+xml, application/atom+xml, text/xml, text/html;q=0.9, */*;q=0.5",
+                                               "Accept-Language": "en-US,en;q=0.9"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(MAX_PAGE), r.geturl()
+
+
+def _feed_title(raw):
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return ""
+    t = root.findtext("channel/title") or root.findtext("atom:title", "", NS) or ""
+    return html.unescape(t).strip()
+
+
+def discover(text, label=None):
+    """Find the news feed behind an address you typed: the feed itself, a feed the page links to, or one at a
+    usual place (/feed, /rss…). {"kind": "feed", "url", "title", "items"}, or {"kind": "page", "url", "title",
+    "text"} when the page has no feed (events can still read dates from it), or {"error"}."""
+    url = safe_url(text)
+    if not url:
+        return {"error": "That doesn't look like a web address. Paste the site's address, like www.gematsu.com."}
+    try:
+        raw, final = _fetch_text(url)
+    except Exception as e:
+        return {"error": f"Couldn't open {urllib.parse.urlsplit(url).hostname} ({e.__class__.__name__})."}
+
+    def as_feed(raw, u):
+        try:
+            items = parse_feed(raw, label or "")
+        except Exception:
+            return None
+        title = _feed_title(raw) or urllib.parse.urlsplit(u).hostname
+        return {"kind": "feed", "url": u, "title": title, "items": [dict(i, source=label or title) for i in items]}
+
+    head = raw[:600].lstrip().lower()
+    if head.startswith(b"<?xml") or b"<rss" in head or b"<feed" in head:
+        f = as_feed(raw, final)
+        if f:
+            return f
+    page = raw.decode("utf-8", "replace")
+    cands = []
+    for m in re.finditer(r"<link\b[^>]*>", page, re.I):
+        tag = m.group(0)
+        if re.search(r"rel=[\"']?alternate", tag, re.I) and re.search(r"type=[\"']?application/(rss|atom)\+xml", tag, re.I):
+            h = re.search(r"href=[\"']([^\"']+)", tag, re.I)
+            if h:
+                cands.append(urllib.parse.urljoin(final, html.unescape(h.group(1))))
+    base = "{0.scheme}://{0.netloc}/".format(urllib.parse.urlsplit(final))
+    cands += [urllib.parse.urljoin(base, p) for p in FEED_PATHS]
+    for c in list(dict.fromkeys(cands))[:10]:
+        if not safe_url(c):
+            continue
+        try:
+            raw2, final2 = _fetch_text(c, timeout=10)
+        except Exception:
+            continue
+        f = as_feed(raw2, final2)
+        if f and f["items"]:
+            return f
+    tm = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
+    title = _clean(tm.group(1), 80) if tm else urllib.parse.urlsplit(final).hostname
+    body = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", page)
+    return {"kind": "page", "url": final, "title": title, "text": _clean(body, 20000)}
+
+
 BROWSER_FETCH = {"fn": None}   # set by the app: reads a Reddit page through its own browser engine
 REDDIT_APP = {"id": None}   # optional: your own free Reddit app ID (Settings), the reliable way past Reddit's blocks
 _reddit_token = {"token": None, "until": 0}

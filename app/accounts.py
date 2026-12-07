@@ -131,6 +131,36 @@ class Steam:
         return {"done": done, "total": len(ach)}
 
 
+    @staticmethod
+    def achievement_list(key, sid, appid, lang="english"):
+        """Every achievement of a game: name, description, icon, whether you have it (and when), and how many
+        players have it (rarity). Hidden ones keep their description to themselves until you unlock them."""
+        q = lambda path: f"{Steam.API}/{path}&appid={int(appid)}"
+        k = urllib.parse.quote(key)
+        mine = (_http(q(f"ISteamUserStats/GetPlayerAchievements/v1/?key={k}&steamid={sid}&l={lang}")).get("playerstats") or {}).get("achievements") or []
+        try:
+            schema = ((_http(q(f"ISteamUserStats/GetSchemaForGame/v2/?key={k}&l={lang}")).get("game") or {}).get("availableGameStats") or {}).get("achievements") or []
+        except Exception:
+            schema = []
+        try:
+            glob = (_http(q("ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?format=json").replace("appid=", "gameid=")).get("achievementpercentages") or {}).get("achievements") or []
+        except Exception:
+            glob = []
+        info = {a.get("name"): a for a in schema}
+        pct = {a.get("name"): float(a.get("percent") or 0) for a in glob}
+        out = []
+        for a in mine:
+            api_name = a.get("apiname")
+            s_ = info.get(api_name) or {}
+            done = bool(a.get("achieved"))
+            hidden = bool(s_.get("hidden"))
+            out.append({"id": api_name, "name": s_.get("displayName") or a.get("name") or api_name,
+                        "desc": (s_.get("description") or a.get("description") or "") if done or not hidden else "",
+                        "hidden": hidden and not done, "icon": (s_.get("icon") if done else s_.get("icongray")) or s_.get("icon") or "",
+                        "done": done, "at": int(a.get("unlocktime") or 0) or None, "rarity": round(pct.get(api_name, 0), 1) if api_name in pct else None})
+        return out
+
+
 # ---------------- PlayStation (unofficial mobile-app endpoints) ----------------
 
 class PSN:

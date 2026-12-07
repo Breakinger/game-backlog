@@ -261,8 +261,9 @@ const PARTICLES = { winter: 18, autumn: 14, spring: 14, halloween: 10, tga: 16, 
 async function loadEvents(force) {
   if (!api?.events) return;
   if (!force && eventState.data && Date.now() - eventState.t < 10 * 60 * 1000) return fillEvents();
-  const d = await Promise.resolve(api.events()).catch(() => null);
+  const d = await Promise.resolve(api.events(followNames())).catch(() => null);
   if (!d) return;
+  d.events = visibleEvents(d.events || []);
   eventState.data = d; eventState.t = Date.now();
   fillEvents();
   if (!d.checked && !loadEvents.retry) { loadEvents.retry = true; setTimeout(() => loadEvents(true), 25000); }   // first look still running
@@ -287,6 +288,8 @@ function eventSide(e) {
     }).join("")}</div></div>`;
   }
   if (e.sale) {
+    const row = saleSide(e);
+    if (row) return row;
     const on = Object.values(dealState.data?.games || {}).filter(x => x?.steam?.discount > 0).length;
     const spots = [[4, 18, -8], [30, 2, 6], [56, 26, -4], [16, 58, 9], [44, 62, -10], [72, 54, 5]];
     return `<div class="ev-tags" aria-hidden="true">${["-90%", "-75%", "-50%", "-33%", "-60%", "-20%"].map((t, i) => `<i style="left:${spots[i][0]}%;top:${spots[i][1]}%;transform:rotate(${spots[i][2]}deg)">${t}</i>`).join("")}</div>${on ? `<p class="ev-onsale"><b>${on}</b> of your wishlist games are discounted right now</p>` : ""}`;
@@ -297,7 +300,7 @@ function eventCard(e, i) {
   const btns = [
     ...(e.watch || []).map(([l, u]) => `<button type="button" class="${e.state === "live" ? "primary" : "ghost"} ev-btn" data-url="${esc(u)}">${e.state === "ended" ? "Replay on" : "Watch on"} ${esc(l)}</button>`),
     ...(e.links || []).map(([l, u]) => `<button type="button" class="ghost ev-btn" data-url="${esc(u)}">${esc(l)}</button>`),
-    e.sale ? `<button type="button" class="ghost ev-btn" data-evdeals>Your wishlist deals</button>` : "",
+    e.sale ? `<button type="button" class="ghost ev-btn" data-evdeals>Your wishlist deals</button>` : remindBtn(e),
     e.url ? `<button type="button" class="linkish ev-src" data-url="${esc(e.url)}" title="${esc(e.headline || "")}">Announced on ${esc(e.source || "the news")}</button>` : "",
   ].join("");
   const n = PARTICLES[e.theme] || 0;
@@ -329,6 +332,7 @@ function fillEventsNow() {
   const box = $("#eventsHome");
   if (!box) return;
   const list = eventState.data?.events || [];
+  fillRemind(); fillSeason();
   if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
   eventState.i = Math.min(eventState.i, list.length - 1);
@@ -448,7 +452,7 @@ async function fillSoon() {
 
 /* ---------- News ---------- */
 const NEWS_INFO = {
-  breaking: "IGN, PC Gamer, Kotaku, Eurogamer, Steam, Bloomberg and Jason Schreier, newest first.",
+  breaking: "The gaming press, newest first. Outlets picks which ones, or adds your own.",
   yours: "Patches, major updates and news for the games you're playing, own and want.",
   leaks: "Posts from the subreddits you follow, newest first. Comments stay on Reddit.",
 };
@@ -462,7 +466,7 @@ function uiSet(k, v) {
 }
 function newsShellHTML(sec) {
   return `<section class="news" data-sec="${sec}"><header class="news-head"><div><h1>${esc(TABS.news.find(t => t[0] === sec)?.[1] || "News")}</h1><p class="muted">${esc(NEWS_INFO[sec] || "")}</p></div>
-    <div class="news-acts">${sec === "leaks" ? `<button class="ghost small" id="subsOpen">Subreddits</button><button class="ghost small" id="redditOpen" title="Your subreddits in a Reddit window, like a browser. Sign in there once if Reddit keeps saying no.">Open Reddit</button>` : ""}<button class="ghost small" id="newsRefresh">Refresh</button></div></header>
+    <div class="news-acts">${sec === "breaking" ? `<button class="ghost small" id="outletsOpen">Outlets</button>` : ""}${sec === "leaks" ? `<button class="ghost small" id="subsOpen">Subreddits</button><button class="ghost small" id="redditOpen" title="Your subreddits in a Reddit window, like a browser. Sign in there once if Reddit keeps saying no.">Open Reddit</button>` : ""}<button class="ghost small" id="newsRefresh">Refresh</button></div></header>
     <div class="news-filter" id="newsFilter"></div><div id="newsBody"><div class="news-loading"><span class="spinner"></span> Loading the latest…</div></div></section>`;
 }
 async function loadNews(sec, force) {
