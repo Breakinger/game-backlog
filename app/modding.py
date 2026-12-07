@@ -494,7 +494,7 @@ EMUDECK = [
     ("azahar", "Azahar", "3DS", "Nintendo", "https://avatars.githubusercontent.com/azahar-emu?s=256"),
     ("melonds", "melonDS", "DS", "Nintendo", "https://avatars.githubusercontent.com/melonDS-emu?s=256"),
     ("mgba", "mGBA", "GB · GBC · GBA", "Nintendo", "https://avatars.githubusercontent.com/mgba-emu?s=256"),
-    ("rmg", "Rosalie's Mupen GUI", "N64", "Nintendo", ""),
+    ("rmg", "Rosalie's Mupen GUI", "N64", "Nintendo", "https://rmg.app"),
     ("xemu", "xemu", "Xbox", "Microsoft", "https://avatars.githubusercontent.com/xemu-project?s=256"),
     ("xenia", "Xenia", "Xbox 360", "Microsoft", "https://avatars.githubusercontent.com/xenia-project?s=256"),
     ("flycast", "Flycast", "Dreamcast", "Sega and arcade", ""),
@@ -630,15 +630,31 @@ def fetch_icon(src):
     if re.search(r"avatars\.githubusercontent\.com|\.(png|jpe?g|webp|svg|ico)(\?|$)", src, re.I):
         data, ctype, _ = _get(src, "image/*")
         return _data_uri(data, ctype) if _is_image(data, ctype) else None
-    page, _, final = _get(src, "text/html", 600_000)
-    for u in page_icon_urls(page.decode("utf-8", "ignore"), final)[:3] + [urllib.parse.urljoin(final, "/apple-touch-icon.png"), urllib.parse.urljoin(final, "/favicon.ico")]:
-        try:
-            data, ctype, _ = _get(u, "image/*")
-        except Exception:
-            continue
-        if data and _is_image(data, ctype):
-            return _data_uri(data, ctype)
-    return None
+    try:
+        page, _, final = _get(src, "text/html", 600_000)
+        for u in page_icon_urls(page.decode("utf-8", "ignore"), final)[:3] + [urllib.parse.urljoin(final, "/apple-touch-icon.png"), urllib.parse.urljoin(final, "/favicon.ico")]:
+            try:
+                data, ctype, _ = _get(u, "image/*")
+            except Exception:
+                continue
+            if data and _is_image(data, ctype):
+                return _data_uri(data, ctype)
+    except Exception:
+        pass
+    return favicon_service(src)
+
+
+def favicon_service(src):
+    """Sites behind a bot check (Nexus Mods, CurseForge, RPCS3) turn every app away, even an honest one.
+    Google's public favicon service has their icon; it answers 404 when it doesn't."""
+    host = urllib.parse.urlsplit(src).hostname
+    if not host:
+        return None
+    try:
+        data, ctype, _ = _get("https://www.google.com/s2/favicons?" + urllib.parse.urlencode({"domain": host, "sz": 128}), "image/*")
+    except Exception:
+        return None
+    return _data_uri(data, ctype) if _is_image(data, ctype) else None
 
 
 def exe_icon(path, out_png):
@@ -701,7 +717,7 @@ def icon_source(kind, key):
     if kind == "emu":
         return next((e[4] for e in EMUDECK if e[0] == key), None) or None
     if kind == "emudeck":
-        return "https://avatars.githubusercontent.com/dragoonDorise?s=256"
+        return "https://avatars.githubusercontent.com/EmuDeck?s=256"  # EmuDeck's own logo (its GitHub organization)
     return None
 
 
