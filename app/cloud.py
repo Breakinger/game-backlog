@@ -27,6 +27,7 @@ LABEL = b"masterlog library v1"
 PREFIX = "sync:"
 SNAPS = PREFIX + "~snaps"
 DEBOUNCE = 3.0
+FAST = 10                  # seconds between check-ins while a phone is joining
 POLL = 120
 BACKOFF = (10, 30, 60, 120, 300)
 MAX_FILE = 40 * 1024 * 1024
@@ -68,6 +69,7 @@ class Cloud:
         self.devices = {}                                          # what the script says each device last sent
         self.others = []                                           # other devices that already sync their library
         self.stopped = False
+        self.fast_until = 0                                        # until then, check in every FAST seconds
         self.edits = 0                                             # changes made since this run started
         self.wake = threading.Event()
         store.on_change = self.touch
@@ -211,12 +213,20 @@ class Cloud:
             while not self.stopped:
                 busy = getattr(self.api, "_hidden", False)
                 every = max(60, int(float(getattr(self.api, "_settings", {}).get("refresh_minutes") or 2) * 60))
-                self.wake.wait(every * (3 if busy else 1))
+                every *= 3 if busy else 1
+                if time.time() < self.fast_until:      # a phone is joining: it waits for the key this PC sends
+                    every = FAST
+                self.wake.wait(every)
                 self.wake.clear()
                 if not self.stopped:
                     self.run()
         threading.Thread(target=loop, daemon=True).start()
         self.soon(1.5)
+
+    def hurry(self, seconds=600):
+        """Check in every few seconds for a while (a new phone waits on this PC for the encryption key)."""
+        self.fast_until = time.time() + seconds
+        self.wake.set()
 
     def nudge(self):
         """Masterlog came back to the front: look for news from your other devices now."""

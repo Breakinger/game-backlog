@@ -210,7 +210,7 @@ function render() {
       const name = g.game || g.book || "", cover = S.covers[norm(name)];
       return `<li><button type="button" data-open="${esc(g.u)}"><span class="cv">${cover ? `<img alt="" loading="lazy" src="${esc(cover)}">` : `<i>${esc(name.slice(0, 18))}</i>`}</span>
         <span class="tx"><b>${esc(name)}</b><small>${esc(isBooks ? [g.author, st(g)].filter(Boolean).join(" · ") : [g.platform, st(g), g.hours ? `${g.hours} h` : ""].filter(Boolean).join(" · "))}</small></span></button></li>`;
-    }).join("") || `<li class="empty">${Object.keys(S.lib.rows).length ? "Nothing here." : "Your library arrives in a moment…"}</li>`}</ul>`;
+    }).join("") || `<li class="empty">${Object.keys(S.lib.rows).length ? "Nothing here." : !S.conf?.seal ? "Waiting for your PC to send the key. Open Masterlog on your PC: it takes a few seconds once it's open." : "Your library arrives in a moment…"}</li>`}</ul>`;
   const q = $("#q");
   q.addEventListener("input", () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); });
 }

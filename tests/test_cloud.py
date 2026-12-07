@@ -233,3 +233,12 @@ def test_review_pass_fixes(pair_of, tmp_path):
     pc.store.update("games", 1, "Alan Wake", {"priority": "Low"})
     pc.script = None
     assert pc.cloud.flush(1)
+
+
+def test_a_joining_phone_makes_the_pc_check_in_often(pair_of):
+    script, pc, laptop = pair_of
+    pc.store.import_sheet(RAW)
+    assert pc.cloud.fast_until == 0
+    pc.cloud.hurry(60)
+    assert pc.cloud.wake.is_set() and pc.cloud.fast_until > __import__("time").time() + 50
+    assert cloud.FAST <= 15

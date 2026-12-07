@@ -665,7 +665,10 @@ def test_recent_games_row_and_installed_filter(page):
     labels = page.eval_on_selector_all(".recentshelf .rlabel", "els => els.map(e => e.textContent.trim())")
     assert labels[0] == "Yesterday" and "This week" in labels and labels[-1] == "Continue playing", labels
     feat = page.inner_text(".recentshelf .rfeat")
-    assert name in feat and "Last two weeks: 28 min" in feat and "Total: 10 hrs" in feat
+    assert name in feat and "28 min\nlast two weeks" in feat and "10 hrs\nin total" in feat and "Last played" in feat
+    # 2.2.2: the row stays calm: Newly updated shows, the other badges wait until you point at a game
+    assert page.evaluate("[...document.querySelectorAll('.recent-row .copies, .recent-row .medals')].every(e => getComputedStyle(e).opacity === '0')")
+    assert page.evaluate("[...document.querySelectorAll('.recent-row .freshline')].every(e => getComputedStyle(e).opacity !== '0')")
     # newest first; a game started from Masterlog jumps to the front
     page.evaluate("noteLaunch('Hades'); go('home'); 1")
     page.wait_for_timeout(500)
