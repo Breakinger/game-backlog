@@ -141,6 +141,15 @@ def test_achievement_hunting(page):
     page.wait_for_timeout(800)
     sizes = page.evaluate("[...document.querySelectorAll('.hart img')].map(i => [i.getBoundingClientRect().width, i.parentElement.getBoundingClientRect().width])")
     assert sizes and all(abs(w - pw) < 1 for w, pw in sizes)
+    # 2.2.3: the numbers at the top sit apart as tiles, covers are bigger, and a game you own twice shows once
+    gaps = page.evaluate("[...document.querySelectorAll('.huntstats > div')].map(d => d.getBoundingClientRect().left)")
+    assert len(gaps) == 4 and all(b - a > 100 for a, b in zip(gaps, gaps[1:]))
+    assert page.evaluate("document.querySelector('.hart').getBoundingClientRect().width") >= 70
+    before = page.locator(".huntrow .hname", has_text="Stray").count()
+    page.evaluate("state.games.push({ ...state.games.find(g => g.name === 'Stray'), id: 990001, platform: 'Xbox Series' }); render(); 1")
+    page.wait_for_timeout(400)
+    assert page.locator(".huntrow .hname", has_text="Stray").count() == before
+    page.evaluate("state.games = state.games.filter(g => g.id !== 990001); render(); 1")
     ok(page)
 
 

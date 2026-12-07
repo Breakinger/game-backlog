@@ -429,6 +429,17 @@
      "Phone: after you scan the QR code, your PC sends the phone its key within seconds (it used to wait for the next sync, up to 30 minutes or more)",
      "Phone: while it waits for that key, it says so and tells you to open Masterlog on your PC, instead of \"Your library arrives in a moment\""
     ]
+   },
+   {
+    "v": "2.2.3",
+    "date": "2026-12-07",
+    "notes": [
+     "Holiday scenery is much fainter and smaller, so it stays behind your games instead of showing through them",
+     "Cover size has one button in the top bar that works on every tab, Home included (the sliders in each toolbar are gone)",
+     "Sidebar view shows the game's scores, what it's about, pictures and DLC right there, no page to open",
+     "Recent games on Home: names line up again, badges and medals appear when you point at a game",
+     "Achievements: the numbers at the top are spaced out as tiles, rows and covers are bigger and sharper, and a game you own twice shows once"
+    ]
    }
   ]
  }

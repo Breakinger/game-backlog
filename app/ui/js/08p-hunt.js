@@ -41,7 +41,14 @@ function huntListHTML(g) {
 }
 function huntHTML() {
   const G = state.games.filter(g => g.status !== "Wishlist");
-  const tracked = G.map(g => [g, huntProgress(g)]).filter(x => x[1]);
+  /* one row per game: two copies of the same game (say Steam and a second store) show once, the further one wins */
+  const best = new Map();
+  for (const g of G) {
+    const p = huntProgress(g); if (!p) continue;
+    const k = g.name.toLowerCase().replace(/[™®©]/g, "").replace(/\s+/g, " ").trim(), had = best.get(k);
+    if (!had || p.pct > had[1].pct || (p.pct === had[1].pct && p.plat && !had[1].plat)) best.set(k, [g, p]);
+  }
+  const tracked = [...best.values()];
   if (!tracked.length) return `<div class="welcome"><h1>Achievement hunting</h1><p class="intro">Link Steam, Xbox or PlayStation in Settings → Accounts and your achievements and trophies show up here: what's closest to 100%, what's done, and what's still locked.</p>
     <div class="actions"><button class="primary" data-hunt-accounts>Link accounts</button></div></div>`;
   const pins = huntPins(), byName = new Map(tracked.map(x => [x[0].name, x]));
@@ -53,7 +60,7 @@ function huntHTML() {
   const plats = tracked.filter(([, p]) => p.plat).length;
   const list = (title, rows, empty) => `<section class="huntsec"><h3>${title}${rows.length ? ` <span class="count">${rows.length}</span>` : ""}</h3>${rows.length ? `<ul class="huntrows">${rows.map(([g, p]) => huntRowHTML(g, p)).join("")}</ul>` : `<p class="fine">${empty}</p>`}</section>`;
   return `<div class="hunt">
-    <div class="tlstats"><span><b>${tracked.length}</b><small>games with achievements</small></span><span><b>${unlocked}</b><small>achievements unlocked</small></span><span><b>${avg}%</b><small>average completion</small></span><span><b>${perfect.length}</b><small>at 100%${plats ? ` · ${plats} platinum${plats > 1 ? "s" : ""}` : ""}</small></span></div>
+    <dl class="huntstats"><div><dt>games with achievements</dt><dd>${tracked.length}</dd></div><div><dt>achievements unlocked</dt><dd>${unlocked.toLocaleString()}</dd></div><div><dt>average completion</dt><dd>${avg}%</dd></div><div><dt>at 100%${plats ? `, ${plats} platinum${plats > 1 ? "s" : ""}` : ""}</dt><dd>${perfect.length}</dd></div></dl>
     ${list("Your hunt list", pinned, "Press Hunt on any game below to keep it here.")}
     ${list("Closest to 100%", close, "Nothing started yet.")}
     ${perfect.length ? `<details class="huntsec"><summary><h3>Finished off <span class="count">${perfect.length}</span></h3></summary><ul class="huntrows">${perfect.map(([g, p]) => huntRowHTML(g, p)).join("")}</ul></details>` : ""}

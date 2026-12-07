@@ -277,7 +277,6 @@ function bindGlobal() {
   view.addEventListener("keydown", e => { if (e.target.id === "wfindQ" && e.key === "Enter") { e.preventDefault(); clearTimeout(wishFindTimer); if (e.target.value.trim().length >= 2) runWishFind(e.target.value.trim()); } });
   view.addEventListener("change", e => {
     if (e.target.id === "rankAdd" && e.target.value.trim()) { const n = e.target.value.trim(); if (!state.ranking.some(x => rankKey(x) === rankKey(n))) { state.ranking.push(n); saveRanking(`${n} added at #${state.ranking.length}. Drag it where it belongs.`); } return; }
-    if (e.target.id === "scale") applyScale(+e.target.value, true);
     if (e.target.id === "sort") { state.filter.sort = e.target.value; render(); if (["newest", "oldest"].includes(e.target.value)) loadReleaseDates(); }
     if (e.target.id === "bsort") { state.bfilter.sort = e.target.value; render(); }
     if (e.target.classList.contains("cellsel")) {
