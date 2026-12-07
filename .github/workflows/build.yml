@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  IMPORTS: "import anthropic, segno, store, cloud, snapshots, startguard, alerts, recap, friends, launch, emu, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
+  IMPORTS: "import anthropic, segno, store, cloud, modding, snapshots, startguard, alerts, recap, friends, launch, emu, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
 
 jobs:
   tests:
