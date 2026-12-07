@@ -120,7 +120,8 @@ class Cloud:
                 self._pull(client, got.get("state") or {}, key)
             if not key:
                 self.state = "nokey"      # a device you allowed waits for one of your others to send the key
-                self.error = "Waiting for one of your other devices to send the encryption key. Open Masterlog there."
+                self.error = ("Waiting for one of your other devices to send the encryption key. Open Masterlog there." if self.others else
+                              "None of your other devices has sent your library yet, so none can send the key. If your first device is gone, use Lock out every other device in Settings → Sync & security: this PC starts fresh with a new key.")
                 return False
             if not self.store.ready:      # first start: nothing to send until the library is filled
                 self.state, self.error = "ok", ""

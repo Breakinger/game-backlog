@@ -2890,6 +2890,10 @@ class Api:
             out = self._call({"action": "totp_confirm", "code": (code or "").strip(), "recovery": [hashlib.sha256(c.encode()).hexdigest() for c in codes]})
             if out.get("error"):
                 return out
+            info = self._settings.get("script_info")
+            if isinstance(info, dict):
+                info["totp"] = True          # codes are on now, not at the next daily check
+                self._write_settings()
             return {"ok": True, "codes": [c[:5] + "-" + c[5:] for c in codes]}
         except Exception as e:
             return {"error": str(e)}
@@ -2964,8 +2968,8 @@ class Api:
         nothing without a code from your authenticator app; the part after # never leaves the phone."""
         try:
             client = self._need_script()
-            info = self._script_info(client) or {}
-            if not info.get("totp"):
+            # ask the script itself: the daily note of what it can do may be older than turning codes on
+            if not self._call({"action": "devices"}, client).get("totp"):
                 return {"error": "Turn on authenticator codes first: the phone joins with one."}
             url = WEB_APP + "#c=" + base64.urlsafe_b64encode(client.url.encode()).decode().rstrip("=")
             self._cloud.hurry()          # the phone gets its key from this PC: send it within seconds, not at the next sync
