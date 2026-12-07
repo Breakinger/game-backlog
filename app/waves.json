@@ -408,6 +408,19 @@
    "Now playing: a chip in the top bar and a line in the tray icon's menu show the game running and for how long",
    "Achievement hunting (History → Achievements): your hunt list, the games closest to 100%, and each game's locked achievements, easiest first",
    "Big sales on Home: Steam's seasonal, publisher and franchise sales (read from Steam's own pages), plus PlayStation, Nintendo, Xbox, Epic, Fanatical, Humble and Green Man Gaming sales, each with the wishlist games it covers and their discounts", "Console store sales show only when you own games for that console, unless you switch a store on or off in Settings → Events & sales", "Events: Xbox Developer Direct is its own event, the big events of your favourite and top 10 games are followed too (TennoCon, a Destiny 2 Showcase), and you can add your own events with a source Masterlog reads for the date by itself", "Reminders: a banner on Home and a tray notification 2 days before, the day before and on the day of a big event, and 30 minutes before when you press Remind me", "Summer showcase season: from Summer Game Fest until TennoCon, Home lists every show day by day, from Summer Game Fest's own schedule", "Holidays: Christmas from 1 December with something special on Christmas Day (7 January or 25 December, by your region), New Year's Eve countdown and fireworks, Easter (Orthodox or Western) and Halloween. Settings → Sound & look", "News: Breaking news is now just News, and Outlets lets you turn outlets off or add any site with a news feed", "Prettier first run (your games stand on a shelf as you add them) and a Play timeline with more character", "Recent games on Home: the newest game's card is narrower", "Fixed: QR codes for authenticator setup and adding your phone now show (they were a broken image in 2.1)"
+  ],
+  "hotfixes": [
+   {
+    "v": "2.2.1",
+    "date": "2026-12-07",
+    "notes": [
+     "Closest to 100% shows the game covers again, not a blurry corner of them",
+     "History → Timeline is no longer blank before Masterlog has timed anything: the days your sheet says you started, finished or dropped a game, and the last day your accounts saw each game played, are marked on the calendar, and games without a start date still get a bar",
+     "Sales such as Steam's Konami Publisher Sale show on Home right after updating, instead of up to three hours later",
+     "Settings → Accounts is tidier: the status sits under each name and the buttons stay on one line",
+     "Holidays go all out: a Christmas tree with twinkling lights, presents, baubles, snow and a toy train on Christmas Day; a graveyard, full moon, spider and ghosts for Halloween; a meadow with a bunny and eggs (red on the Orthodox calendar) for Easter; confetti and gold lights for New Year. The scenery sits behind your games and never covers one"
+    ]
+   }
   ]
  }
 ]

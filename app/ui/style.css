@@ -3100,20 +3100,18 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 @keyframes festfall { to { transform: translate(var(--w), 105vh); } }
 .fest-fx .sleigh { position: absolute; top: 9%; left: -260px; width: 220px; animation: festsleigh 22s linear 2s infinite; filter: drop-shadow(0 0 10px rgba(255, 230, 150, .5)); }
 @keyframes festsleigh { 0% { transform: translate(0, 0); } 50% { transform: translate(60vw, -30px); } 100% { transform: translate(calc(100vw + 300px), 10px); } }
-.fest-fx .star { position: absolute; left: var(--x); top: var(--y); width: 3px; height: 3px; border-radius: 50%; background: #FFE9A0; box-shadow: 0 0 8px 2px rgba(255, 220, 120, .7); animation: festtwinkle 3.5s ease-in-out var(--del) infinite; }
+.fest-bg .star { position: absolute; left: var(--x); top: var(--y); width: 3px; height: 3px; border-radius: 50%; background: #FFE9A0; box-shadow: 0 0 8px 2px rgba(255, 220, 120, .7); animation: festtwinkle 3.5s ease-in-out var(--del) infinite; }
 @keyframes festtwinkle { 50% { opacity: .15; transform: scale(.5); } }
-.fest-fx .burst { position: absolute; left: var(--x); top: var(--y); width: 0; height: 0; }
-.fest-fx .burst b { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; animation: festburst 2.6s ease-out var(--del) infinite; transform: rotate(var(--a)) translateY(0); }
+.fest-bg .burst { position: absolute; left: var(--x); top: var(--y); width: 0; height: 0; }
+.fest-bg .burst b { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; animation: festburst 2.6s ease-out var(--del) infinite; transform: rotate(var(--a)) translateY(0); }
 @keyframes festburst { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scale(1.4); } 70% { opacity: .9; } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-90px) scale(.6); } }
-.fest-fx .egg { position: absolute; bottom: -50px; left: var(--x); width: 26px; animation: festegg 14s ease-in-out var(--del) infinite; }
-@keyframes festegg { 0% { transform: translateY(0) rotate(var(--r)); } 50% { transform: translateY(-40vh) rotate(calc(var(--r) * -1)); } 100% { transform: translateY(-110vh) rotate(var(--r)); } }
 .fest-fx .bat { position: absolute; top: var(--y); left: -80px; width: 54px; opacity: .85; animation: festbat var(--d) linear var(--del) infinite; }
 @keyframes festbat { 0% { transform: translate(0, 0) scaleY(1); } 25% { transform: translate(28vw, -20px) scaleY(.6); } 50% { transform: translate(55vw, 15px) scaleY(1); } 75% { transform: translate(80vw, -10px) scaleY(.6); } 100% { transform: translate(calc(100vw + 120px), 0) scaleY(1); } }
-.fest-fx .pumpkins { position: absolute; right: 18px; bottom: 12px; display: flex; gap: 6px; }
-.fest-fx .pumpkins i { width: 42px; filter: drop-shadow(0 0 12px rgba(255, 140, 40, .6)); animation: festglow 3s ease-in-out infinite; }
-.fest-fx .pumpkins i:nth-child(2n) { animation-delay: -1.5s; width: 34px; }
+.fest-bg .pumpkins { position: absolute; right: 18px; bottom: 12px; display: flex; gap: 6px; }
+.fest-bg .pumpkins i { width: 42px; filter: drop-shadow(0 0 12px rgba(255, 140, 40, .6)); animation: festglow 3s ease-in-out infinite; }
+.fest-bg .pumpkins i:nth-child(2n) { animation-delay: -1.5s; width: 34px; }
 @keyframes festglow { 50% { filter: drop-shadow(0 0 22px rgba(255, 140, 40, .95)); } }
-.fest-fx .fog { position: absolute; inset: auto -20% 0 -20%; height: 30vh; background: radial-gradient(60% 100% at 50% 100%, rgba(170, 150, 200, .22), transparent 70%); animation: festfog 12s ease-in-out infinite alternate; }
+.fest-bg .fog { position: absolute; inset: auto -20% 0 -20%; height: 30vh; background: radial-gradient(60% 100% at 50% 100%, rgba(170, 150, 200, .22), transparent 70%); animation: festfog 12s ease-in-out infinite alternate; }
 @keyframes festfog { to { transform: translateX(8%); } }
 /* the top bar dresses up too */
 body.fest-xmas .bar { box-shadow: inset 0 -2px 0 rgba(255, 255, 255, .06), 0 1px 0 rgba(255, 255, 255, .05); }
@@ -3139,7 +3137,71 @@ body.fest-easter .bar { box-shadow: 0 1px 0 rgba(255, 184, 230, .35); }
 .festhello.bye { opacity: 0; transform: translate(-50%, 20px); transition: .35s; }
 @keyframes festin { from { opacity: 0; transform: translate(-50%, 30px) scale(.9); } }
 body.oled-idle .fest-fx, body.oled-dim .fest-fx { display: none; }
-@media (prefers-reduced-motion: reduce) { .fest-fx { display: none; } body.fest-xmas .bar::after, .festhello { animation: none; } }
+/* 2.2.1: the scenery. It sits behind the library like the backdrop does, so it never covers a game. */
+.fest-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+body.fest-xmas { background: radial-gradient(900px 520px at 50% -8%, rgba(255, 214, 140, .16), transparent 65%), radial-gradient(1200px 700px at 85% 0%, #1B3F73 0%, transparent 60%), radial-gradient(900px 600px at 0% 110%, #0F3A4A 0%, transparent 65%), #061226; }
+body.fest-xmas #towers { --tint: 220, 236, 255; }
+.fest-bg .drift { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; opacity: .3; }
+.fest-bg .drift svg, .fest-bg .graves svg, .fest-bg .meadow svg { width: 100%; height: 100%; display: block; }
+.fest-bg .tree { position: absolute; left: 1.5%; bottom: 26px; width: clamp(150px, 15vw, 250px); filter: drop-shadow(0 0 30px rgba(255, 214, 120, .25)); opacity: .9; }
+.fest-bg .tree.far { left: auto; right: 2%; bottom: 40px; width: clamp(90px, 8vw, 140px); opacity: .45; filter: blur(.6px) saturate(.8); }
+.fest-bg .tree svg, .fest-bg .gifts svg { display: block; width: 100%; }
+.fest-bg .tree .lt { animation: festblink 1.8s ease-in-out calc(var(--i) * -.37s) infinite; }
+.fest-bg .tree .tstar { transform-origin: 100px 22px; animation: feststar 3s ease-in-out infinite; filter: drop-shadow(0 0 6px #FFD45E); }
+@keyframes festblink { 50% { opacity: .2; } }
+@keyframes feststar { 50% { transform: scale(1.12) rotate(8deg); } }
+.fest-bg .gifts { position: absolute; left: calc(1.5% + clamp(120px, 12vw, 200px)); bottom: 22px; width: clamp(90px, 8vw, 130px); opacity: .9; }
+.fest-bg .train { position: absolute; bottom: 30px; left: -220px; width: 190px; animation: festtrain 38s linear 1s infinite; }
+.fest-bg .train .wh { transform-box: fill-box; transform-origin: center; }
+@keyframes festtrain { to { transform: translateX(calc(100vw + 260px)); } }
+.fest-bg .baubles i { position: absolute; top: var(--barH, 72px); width: 20px; transform-origin: 50% calc(-1 * var(--l)); transform: translateY(var(--l)); animation: festswing 4.5s ease-in-out var(--del) infinite; }
+.fest-bg .baubles i::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 1px; height: var(--l); background: linear-gradient(rgba(255, 255, 255, .15), rgba(255, 255, 255, .6)); }
+.fest-bg .baubles svg { display: block; width: 100%; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .4)); }
+@keyframes festswing { 0%, 100% { transform: translateY(var(--l)) rotate(-6deg); } 50% { transform: translateY(var(--l)) rotate(6deg); } }
+
+body.fest-halloween { background: radial-gradient(800px 500px at 82% 8%, rgba(255, 190, 90, .14), transparent 60%), radial-gradient(1200px 600px at 50% 120%, rgba(255, 110, 30, .22), transparent 60%), radial-gradient(1000px 700px at 0% 0%, #2A1046 0%, transparent 65%), #0D0618; }
+body.fest-halloween #towers { --tint: 255, 170, 90; }
+.fest-bg .moon { position: absolute; right: 7%; top: 110px; width: clamp(110px, 11vw, 190px); filter: drop-shadow(0 0 40px rgba(255, 220, 140, .55)); opacity: .9; }
+.fest-bg .moon svg, .fest-bg .bunny svg { display: block; width: 100%; }
+.fest-bg .graves { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; opacity: .95; }
+.fest-bg.bg-halloween .pumpkins { position: absolute; right: 4%; bottom: 18px; display: flex; gap: 8px; align-items: flex-end; }
+.fest-bg .ghost { position: absolute; left: var(--x); top: 30%; width: 54px; opacity: 0; animation: festghost 12s ease-in-out var(--del) infinite; }
+@keyframes festghost { 0%, 100% { opacity: 0; transform: translateY(20px); } 30%, 60% { opacity: .55; transform: translateY(-20px); } }
+.fest-bg .web { position: absolute; left: 0; top: var(--barH, 72px); width: 120px; }
+.fest-bg .spider { position: absolute; right: 12px; top: var(--barH, 72px); width: 24px; animation: festspider 7s ease-in-out infinite; }
+.fest-bg .spider::before { content: ""; position: absolute; left: 50%; bottom: 80%; width: 1px; height: 400px; background: rgba(233, 228, 245, .35); }
+@keyframes festspider { 0%, 100% { transform: translateY(10px); } 45%, 55% { transform: translateY(130px); } }
+.fest-bg .web svg, .fest-bg .spider svg, .fest-fx .fly svg { display: block; width: 100%; }
+
+body.fest-easter { background: radial-gradient(1100px 600px at 50% 115%, rgba(255, 184, 230, .2), transparent 60%), radial-gradient(900px 500px at 85% -5%, rgba(159, 208, 255, .2), transparent 60%), radial-gradient(900px 600px at 0% 0%, #22306E 0%, transparent 65%), #0C1636; }
+body.fest-easter #towers { --tint: 255, 200, 235; }
+.fest-bg .meadow { position: absolute; left: 0; right: 0; bottom: 0; height: 130px; opacity: .8; }
+.fest-bg .bunny { position: absolute; left: 7%; bottom: 44px; width: 70px; animation: festpeek 9s ease-in-out infinite; }
+.fest-bg .bunny .ears { transform-origin: 40px 44px; animation: festears 3s ease-in-out infinite; }
+@keyframes festpeek { 0%, 100% { transform: translateY(40px); } 20%, 70% { transform: translateY(0); } }
+@keyframes festears { 0%, 80%, 100% { transform: rotate(0); } 88% { transform: rotate(-6deg); } }
+.fest-bg .nest { position: absolute; right: 5%; bottom: 20px; display: flex; align-items: flex-end; }
+.fest-bg .nest i { width: 26px; margin-left: -4px; transform: rotate(var(--r)); }
+.fest-bg .nest i:nth-child(2n) { width: 22px; }
+.fest-bg .nest svg { display: block; width: 100%; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .35)); }
+.fest-fx .fly { position: absolute; top: var(--y); left: -50px; width: 36px; animation: festfly var(--d) linear var(--del) infinite; }
+.fest-fx .fly .wl, .fest-fx .fly .wr { transform-origin: 20px 15px; animation: festflap .35s ease-in-out infinite alternate; }
+@keyframes festflap { to { transform: scaleX(.55); } }
+@keyframes festfly { 0% { transform: translate(0, 0); } 25% { transform: translate(26vw, -30px); } 50% { transform: translate(52vw, 20px); } 75% { transform: translate(78vw, -24px); } 100% { transform: translate(calc(100vw + 80px), 0); } }
+.fest-fx .bunting { position: absolute; left: 0; right: 0; top: var(--barH, 72px); display: flex; justify-content: space-between; padding: 0 6px; }
+.fest-fx .bunting i { width: 18px; height: 16px; background: var(--c); clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: .85; }
+.fest-fx .bunting i:nth-child(2n) { margin-top: 3px; }
+.fest-fx .petal { position: absolute; top: -12px; left: var(--x); width: 9px; height: 6px; border-radius: 60% 10% 60% 10%; background: #FFC2DA; opacity: .8; animation: festfall var(--d) linear var(--del) infinite; }
+
+body.fest-ny, body.fest-nye { background: radial-gradient(900px 500px at 50% -10%, rgba(255, 212, 94, .16), transparent 65%), radial-gradient(1200px 700px at 80% 0%, #1E2C6E 0%, transparent 60%), radial-gradient(900px 600px at 0% 110%, #2A1A5E 0%, transparent 65%), #070B22; }
+body.fest-ny #towers, body.fest-nye #towers { --tint: 255, 226, 150; }
+body.fest-ny .bar, body.fest-nye .bar { position: relative; }
+body.fest-ny .bar::after, body.fest-nye .bar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 8px; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle at 6px 4px, #FFD45E 0 2px, transparent 3px) 0 0 / 34px 8px, radial-gradient(circle at 23px 4px, #F2F5FA 0 1.5px, transparent 2.5px) 0 0 / 34px 8px; animation: festlights 1.2s steps(2) infinite; }
+.fest-fx .confetti { position: absolute; top: -14px; left: var(--x); width: 7px; height: 11px; background: var(--c); transform: rotate(var(--r)); animation: festconf var(--d) linear var(--del) infinite; }
+@keyframes festconf { to { transform: translate(4vw, 106vh) rotate(calc(var(--r) + 720deg)); } }
+body.oled-idle .fest-bg, body.oled-dim .fest-bg { display: none; }
+@media (prefers-reduced-motion: reduce) { .fest-fx { display: none; } .fest-bg * { animation: none !important; } body.fest-xmas .bar::after, body.fest-ny .bar::after, body.fest-nye .bar::after, .festhello { animation: none; } }
 .settings .eventsbox label.mswitch, .settings .holidaybox label.mswitch, .subsdlg .outlets label.mswitch { flex-direction: row; align-items: center; gap: 12px; }
 .settings .evstore { flex-direction: row; align-items: center; justify-content: space-between; }
 .settings .evstore select { width: 150px; }

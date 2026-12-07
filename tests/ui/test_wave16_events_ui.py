@@ -141,6 +141,10 @@ def test_holidays(page):
         page.evaluate(f"festPreview('{day}'); 1")
         assert page.evaluate(f"document.body.classList.contains('{cls}')"), day
         assert page.locator("#festFx").count() == 1
+        # 2.2.1: the scenery behind the library (tree, graveyard, meadow, fireworks or stars)
+        scene = {"fest-xmas": ".tree", "fest-halloween": ".graves", "fest-easter": ".bunny", "fest-ny": ".burst", "fest-nye": ".star"}[cls]
+        assert page.locator(f"#festBg {scene}").count() >= 1, day
+        assert page.evaluate("getComputedStyle($('#festBg')).zIndex") == "0"
         if hello:
             assert hello in page.inner_text("#festHello"), day
             page.locator("#festHello button").click()
@@ -153,7 +157,7 @@ def test_holidays(page):
     page.evaluate("festPreview('2027-01-07'); 1")
     assert not page.evaluate("document.body.classList.contains('fest-xmas')")
     page.evaluate("state.settings.holidays = { off: true }; festPreview('2026-12-25'); 1")
-    assert page.locator("#festFx").count() == 0
+    assert page.locator("#festFx").count() == 0 and page.locator("#festBg").count() == 0
     page.evaluate("state.settings.holidays = {}; festPreview(null); 1")
     ok(page)
 

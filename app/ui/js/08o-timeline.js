@@ -103,7 +103,7 @@ function ganttHTML(year) {
     const endIso = g.status === "Completed" ? g.completed : g.status === "Dropped" ? g.dropped : null;
     const ongoing = ["Playing", "Paused"].includes(g.status), lp = ongoing && playedAt(g);
     // no start date known: the bar begins where Masterlog first saw it played (or is just the finishing day)
-    const s = g.started || firstPlayed[g.name] || (lp ? isoDay(new Date(Math.min(lp, now))) : endIso);
+    const s = g.started || firstPlayed[g.name] || (lp && lp >= y0 ? isoDay(new Date(Math.min(lp, now))) : endIso);
     if (!s) continue;
     const a = parseDate(s).getTime(), b = endIso ? parseDate(endIso).getTime() : ongoing ? Math.min(now, y1) : a;
     if (b < y0 || a > y1 || b < a) continue;
