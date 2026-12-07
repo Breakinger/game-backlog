@@ -170,3 +170,11 @@ def test_tray_now_playing_line():
     assert tray.now_text({"game": "Hades", "since": 1, "via": "Steam"}, t=1 + 125 * 60) == "Hades · 2 h 05 min"
     assert tray.now_text(None, {"game": "Ico", "minutes": 95, "t": 0}, t=60) == "Last played Ico · 1 h 35 min"
     assert tray.now_text(None, {"game": "Ico", "minutes": 95, "t": 0}, t=7200) == ""
+
+
+def test_qr_codes_are_images_a_page_can_draw():
+    import main
+    uri = main._qr("otpauth://totp/Masterlog?secret=ABCDEFGH")
+    assert uri.startswith("data:image/svg+xml")
+    import urllib.parse
+    assert "xmlns" in urllib.parse.unquote(uri)       # without it, an <img> shows a broken picture (2.1)

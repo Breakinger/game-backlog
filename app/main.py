@@ -3224,8 +3224,8 @@ for _n in TOUCHES:
 def _qr(text):
     """A QR code as an SVG data link (segno: small, pure Python)."""
     import segno
-    svg = segno.make(text, error="m").svg_inline(scale=5, dark="#0b1020", light="#ffffff", border=2)
-    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+    # svg_data_uri keeps the xmlns attribute an <img> needs (svg_inline leaves it out, so 2.1 showed a broken image)
+    return segno.make(text, error="m").svg_data_uri(scale=5, dark="#0b1020", light="#ffffff", border=2)
 
 
 def _safe(fn, *a):
