@@ -559,6 +559,9 @@ def steam_spotlight_sales(get):
     return out
 
 
+STORE_V = 2          # bump when refresh() starts saving something new, so the first look after an update reads it
+
+
 class Events:
     def __init__(self, data_dir, feeds=None):
         self.path = os.path.join(data_dir, "events.json")
@@ -632,6 +635,7 @@ class Events:
                 seen.append(s)
             store["seen"] = seen
             store["t"] = now
+            store["v"] = STORE_V
             # the official promotional art for each event on show: the announcement's own picture, or the image the
             # official site shares for itself (its og:image), looked up at most once a day per page
             art = dict(store.get("art") or {})
@@ -702,7 +706,10 @@ class Events:
     def current(self, now=None, refresh=True):
         """Events live now or starting soon, most important first."""
         now = now or time.time()
-        if refresh and time.time() - (self.store.get("t") or 0) > 3 * 3600 and not self.busy:
+        # a stale list, or one saved by an older Masterlog that didn't read everything this one does (2.2 added
+        # Steam's publisher sales and the summer schedule): read again now rather than up to three hours later
+        reading = refresh and not self.busy and (time.time() - (self.store.get("t") or 0) > 3 * 3600 or self.store.get("v") != STORE_V)
+        if reading:
             threading.Thread(target=self.refresh, daemon=True).start()
         pool = []
         for k in KNOWN:
@@ -746,4 +753,4 @@ class Events:
         rank = {"live": 0, "soon": 1, "ended": 2}
         prio = lambda e: 0 if e["series"] == "tga" else 1 if not e["sale"] else 2
         out.sort(key=lambda e: (rank[e["state"]], prio(e), e["start"]))
-        return {"events": out, "checked": self.store.get("t") or 0, "season": season(self.store, now)}
+        return {"events": out, "checked": self.store.get("t") or 0, "reading": bool(reading) or self.busy, "season": season(self.store, now)}

@@ -266,7 +266,7 @@ async function loadEvents(force) {
   d.events = visibleEvents(d.events || []);
   eventState.data = d; eventState.t = Date.now();
   fillEvents();
-  if (!d.checked && !loadEvents.retry) { loadEvents.retry = true; setTimeout(() => loadEvents(true), 25000); }   // first look still running
+  if ((!d.checked || d.reading) && !loadEvents.retry) { loadEvents.retry = true; setTimeout(() => loadEvents(true), 25000); }   // a fresh look is still running
 }
 function eventWhen(e) {
   const local = new Date(e.start * 1000);
