@@ -344,10 +344,10 @@ async function renderAccounts() {
   const st = await Promise.resolve(api?.accounts_status()).catch(() => null) || {};
   box.innerHTML = Object.entries(ACCOUNTS).map(([k, a]) => {
     const s = st[k] || {};
-    if (a.soon) return `<div class="acct"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b><span class="st">Experimental, coming in a later update. Nintendo doesn't share libraries, so this will use the Parental Controls app's play time.</span></div></div>`;
+    if (a.soon) return `<div class="acct"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><span class="acct-id"><span class="acct-name"><b>${a.name}</b></span><span class="st">Experimental, coming in a later update. Nintendo doesn't share libraries, so this will use the Parental Controls app's play time.</span></span></div></div>`;
     const state_ = s.error ? `<span class="st err">${esc(s.error)}</span>` : s.linked ? `<span class="st ok">Linked${s.who ? ` as ${esc(s.who)}` : ""}${s.games ? ` · ${s.games} games` : ""}${s.synced ? ` · synced ${ago(s.synced)}` : ""}</span>` : `<span class="st">${k === "heroic" && !s.found ? "Heroic not found on this PC" : "Not linked"}</span>`;
-    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><b>${a.name}</b>${a.exiled ? `<span class="exiletag" title="Launchers you're phasing out">Exiled</span>` : ""}${state_}<span class="spacer"></span>
-      ${s.linked ? `<button type="button" class="ghost small" data-unlink="${k}">Unlink</button>` : `<button type="button" class="primary small" data-linkopen="${k}">Link</button>`}</div>
+    return `<div class="acct" data-acct="${k}"><div class="acct-head"><span class="sw" style="background:${a.color}"></span><span class="acct-id"><span class="acct-name"><b>${a.name}</b>${a.exiled ? `<span class="exiletag" title="Launchers you're phasing out">Exiled</span>` : ""}</span>${state_}</span>
+      <span class="acct-act">${s.linked ? `<button type="button" class="ghost small" data-unlink="${k}">Unlink</button>` : `<button type="button" class="primary small" data-linkopen="${k}">Link</button>`}</span></div>
       <div class="form" data-linkform="${k}" hidden>${a.help}${a.fields.map(([n, l, t]) => `<label>${l}<input name="acct_${k}_${n}" type="${t}" autocomplete="off"></label>`).join("")}
         <div class="row"><span class="spacer"></span><button type="button" class="primary small" data-link="${k}">${k === "heroic" ? "Link Heroic" : a.exiled ? "Read this PC" : k === "xbox" ? "Sign in with Microsoft" : `Link ${a.name}`}</button></div></div></div>`;
   }).join("") + familyRowHTML() + `<div class="row"><button type="button" class="ghost small" id="syncAccounts">Check accounts now</button><button type="button" class="ghost small" id="reviewImports">Review games not in Masterlog</button><button type="button" class="ghost small" id="showHidden">Hidden games</button></div>`;
@@ -355,9 +355,9 @@ async function renderAccounts() {
 function familyRowHTML() {
   const d = familyState.data || {};
   const st = !d.linked ? `<span class="st">Not linked</span>` : d.none ? `<span class="st">You're not in a Steam Family</span>`
-    : `<span class="st ok">${d.apps?.length || 0} shared games${d.family ? ` from ${esc(d.family)}` : ""}${d.t ? ` · checked ${ago(new Date(d.t * 1000).toISOString())}` : ""}${d.valid ? "" : " · sign in again to refresh"}</span>`;
-  return `<div class="acct"><div class="acct-head"><span class="sw" style="background:#66C0F4"></span><b>Steam Family</b>${st}<span class="spacer"></span>
-    ${d.linked ? `<button type="button" class="ghost small" data-famlink>${d.valid ? "Check now" : "Sign in again"}</button><button type="button" class="ghost small" data-famunlink>Unlink</button>` : `<button type="button" class="primary small" data-famlink>Sign in to Steam</button>`}</div>
+    : `<span class="st${d.valid ? " ok" : ""}">${d.apps?.length || 0} shared games${d.family ? ` from ${esc(d.family)}` : ""}${d.t ? ` · checked ${ago(new Date(d.t * 1000).toISOString())}` : ""}${d.valid ? "" : " · sign in again to refresh"}</span>`;
+  return `<div class="acct"><div class="acct-head"><span class="sw" style="background:#66C0F4"></span><span class="acct-id"><span class="acct-name"><b>Steam Family</b></span>${st}</span>
+    <span class="acct-act">${d.linked ? `<button type="button" class="ghost small" data-famlink>${d.valid ? "Check now" : "Sign in again"}</button><button type="button" class="ghost small" data-famunlink>Unlink</button>` : `<button type="button" class="primary small" data-famlink>Sign in to Steam</button>`}</span></div>
     <p class="fine">Shows the games your family shares with you, in Library → Steam Family and on Home. You sign in on Steam's own page in a Masterlog window; Masterlog keeps only a short-lived read-only token, on this PC.</p></div>`;
 }
 async function linkFamily() {

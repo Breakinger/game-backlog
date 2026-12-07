@@ -12,7 +12,10 @@ URL = (ROOT / "dev" / "preview.html").as_uri()
 PAD = """
 window.__pad = { connected: true, id: 'test', index: 0, mapping: 'standard', axes: [0,0,0,0], buttons: Array.from({length:17}, () => ({pressed:false, value:0})) };
 navigator.getGamepads = () => [window.__pad];
-window.tap = async (i) => { __pad.buttons[i].pressed = true; await new Promise(r => setTimeout(r, 80)); __pad.buttons[i].pressed = false; await new Promise(r => setTimeout(r, 80)); };
+// hold each press for a few frames: a slow headless machine can draw fewer than 10 frames a second,
+// and a press that starts and ends between two frames is never seen
+const frames = n => new Promise(r => { const f = () => --n ? requestAnimationFrame(f) : r(); requestAnimationFrame(f); });
+window.tap = async (i) => { __pad.buttons[i].pressed = true; await frames(3); __pad.buttons[i].pressed = false; await frames(3); };
 """
 
 

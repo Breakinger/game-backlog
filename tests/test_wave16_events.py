@@ -173,3 +173,21 @@ def test_news_outlets_you_choose():
     names = [s[2] for s in api._news_sources()]
     assert "Kotaku" not in names and "IGN" in names and names[-1] == "Gematsu" and "Bad" not in names
     assert api._news_sources()[-1] == ("rss", ["https://www.gematsu.com/feed"], "Gematsu")
+
+
+def test_an_update_reads_the_new_sources_at_once(monkeypatch):
+    """2.2.1: a list saved by 2.1 (no Steam publisher sales in it) is read again on the first look, not hours later."""
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "events.json"), "w") as f:
+        json.dump({"t": time.time() - 60, "steam": [], "seen": []}, f)
+    E = events.Events(d)
+    started = []
+    monkeypatch.setattr(E, "refresh", lambda: started.append(1))
+    r = E.current()
+    time.sleep(0.2)
+    assert started and r["reading"]
+    E.store["v"] = events.STORE_V
+    started.clear()
+    r = E.current()
+    time.sleep(0.2)
+    assert not started and not r["reading"]

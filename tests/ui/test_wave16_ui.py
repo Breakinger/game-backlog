@@ -94,6 +94,24 @@ def test_timeline(page):
     ok(page)
 
 
+def test_timeline_before_the_play_log(page):
+    """2.2.1: with no hours logged yet, the sheet's dates and last played still mark the calendar."""
+    page.evaluate("go('timeline'); 1")
+    page.wait_for_timeout(500)
+    page.evaluate("window.__keepLog = playLog.list; playLog.list = []; playLog.t = Date.now(); render(); 1")
+    page.wait_for_timeout(500)
+    assert page.locator(".tlgrid .tlday.mk").count() >= 2
+    assert page.locator(".tlgrid .tlday.mk.fin").count() >= 1
+    txt = page.locator(".tlfacts").inner_text()
+    assert "games finished" in txt and "hours played" not in txt
+    day = page.locator(".tlgrid .tlday.mk.fin").first
+    day.click()
+    page.wait_for_timeout(300)
+    assert "Finished" in page.locator(".tldaybox").inner_text()
+    page.evaluate("playLog.list = window.__keepLog; tl.day = null; render(); 1")
+    ok(page)
+
+
 def test_started_on_in_modify(page):
     page.evaluate("openGameByName('Hades'); 1")
     page.wait_for_timeout(700)
@@ -118,6 +136,20 @@ def test_achievement_hunting(page):
     page.wait_for_timeout(300)
     assert page.evaluate("state.settings.hunting") == ["Stray"]
     assert "Your hunt list 1" in page.locator(".hunt").inner_text().replace("\n", " ")
+    # 2.2.1: covers fill their tile instead of showing a corner of the full-size picture
+    page.evaluate("document.querySelectorAll('.hunt details').forEach(d => d.open = true); 1")
+    page.wait_for_timeout(800)
+    sizes = page.evaluate("[...document.querySelectorAll('.hart img')].map(i => [i.getBoundingClientRect().width, i.parentElement.getBoundingClientRect().width])")
+    assert sizes and all(abs(w - pw) < 1 for w, pw in sizes)
+    ok(page)
+
+
+def test_accounts_buttons_stay_on_one_line(page):
+    page.evaluate("openSettings(false, 'accounts'); 1")
+    page.wait_for_timeout(900)
+    rows = page.evaluate("[...document.querySelectorAll('#accountsBox .acct-act button')].map(b => [b.textContent.trim(), b.getBoundingClientRect().height])")
+    assert rows and all(h < 44 for _, h in rows), rows
+    page.evaluate("$('#settings').close(); 1")
     ok(page)
 
 
