@@ -2968,6 +2968,25 @@ class Api:
         except Exception as e:
             return {"error": str(e)}
 
+    def library_everywhere(self):
+        """One-time choice: this device's library, covers, banners and settings become every device's. The
+        others swap theirs for it at their next sync, after keeping a snapshot of what they had."""
+        try:
+            if not self._store.ready:
+                return {"error": "This device has no library yet."}
+            if not self._cloud.key():
+                return {"error": "This device doesn't have the encryption key yet, so it can't send its library."}
+            out = self._store.take_over()
+            meta = self._settings.setdefault("state_meta", {})
+            for name in self._state_sections():
+                meta[name] = {"hash": None, "t": time.time()}   # counts as changed here now: newest, so it wins everywhere
+            self._write_settings()
+            self._cloud.touch()
+            self._cloud.hurry()
+            return out
+        except Exception as e:
+            return {"error": str(e) or "Couldn't send this library to your other devices."}
+
     def phone_link(self):
         """Add a phone: a QR code for the phone version. It carries only your connection link, which opens
         nothing without a code from your authenticator app; the part after # never leaves the phone."""

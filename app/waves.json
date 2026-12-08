@@ -475,6 +475,14 @@
      "Modpacks: filter by game and by launcher, and a slider for how many mods a pack has",
      "Settings → Your PCs: the old \"through your sheet\" text is gone; Sync & security keeps your devices in step, and the Wi-Fi copy is for setting up a new PC"
     ]
+   },
+   {
+    "v": "2.3.2",
+    "date": "2026-12-08",
+    "notes": [
+     "Settings → Sync & security: Use this device's library everywhere. Pick the device whose library you want (games, books, covers, banners, settings) and your other PCs, Deck and phone swap theirs for it at their next sync. Each keeps a snapshot of what it had first",
+     "No new connection script needed: version 11 is the last one you'll ever paste"
+    ]
    }
   ]
  }

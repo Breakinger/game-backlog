@@ -104,8 +104,21 @@ def test_phone_joins_reads_and_edits(served, tmp_path):
         pg.fill("#editForm [name=notes]", "<script>alert(1)</script>")
         pg.click("#editForm button[value=save]"); pg.wait_for_timeout(4500)
         assert not pg.locator(".list script").count()
+        pc.cloud.run()
+        alien = {g["name"]: g for g in pc.store.read()["games"]}["Alien: Isolation"]
+        assert (alien["status"], alien["hours"], alien["notes"]) == ("Playing", 7.5, "<script>alert(1)</script>")
+        # "Use this device's library everywhere" on the PC: the phone swaps its copy for the PC's
+        pg.evaluate("""() => { S.lib.rows["0123456789abcdef"] = { tab: "games", f: { game: "Only on the phone" }, ft: { game: [1, "phone"] }, del: 0 }; render(); }""")
+        pc.store.add("games", {"name": "Hades"})
+        pc.store.take_over()
+        pc.cloud.run()
+        pg.click("#syncBtn"); pg.wait_for_timeout(2500)
+        pg.click("[data-view=all]"); pg.wait_for_timeout(300)
+        names = pg.locator(".list b").all_inner_texts()
+        assert names == ["Alan Wake", "Alien: Isolation", "Hades"], names
+        assert pg.evaluate("S.lib.meta.epoch.v.from") == "pc"
         b.close()
     pc.cloud.run()
-    alien = {g["name"]: g for g in pc.store.read()["games"]}["Alien: Isolation"]
-    assert (alien["status"], alien["hours"], alien["notes"]) == ("Playing", 7.5, "<script>alert(1)</script>")
+    assert "Only on the phone" not in {g["name"] for g in pc.store.read()["games"]}
+    assert pc.store.meta["epoch"]["v"]["from"] == "pc"
     assert not errors, errors

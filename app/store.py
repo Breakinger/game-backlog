@@ -389,12 +389,18 @@ class Store:
     def snapshot(self):
         with self.lock:
             rows = [{"u": uid, "tab": r["tab"], "f": dict(r["f"]), "ft": dict(r["ft"]), "del": r.get("del", 0)} for uid, r in self.rows.items()]
-            meta = {k: v for k, v in self.meta.items() if (k in ("ranking", "options", "title") or k.startswith(LOG)) and isinstance(v, dict) and "t" in v}
+            meta = {k: v for k, v in self.meta.items() if (k in ("ranking", "options", "title", "epoch") or k.startswith(LOG)) and isinstance(v, dict) and "t" in v}
             return {"rows": rows, "meta": meta}
 
     def merge(self, snap):
         """Takes another device's copy in, field by field. Returns how many rows changed here."""
         changed = 0
+        sm = snap.get("meta") if isinstance(snap.get("meta"), dict) else {}
+        theirs, mine_e = _epoch(sm.get("epoch")), _epoch(self.meta.get("epoch"))
+        if theirs < mine_e:
+            return 0          # that device hasn't taken the library you chose yet: what it sends is from before
+        if theirs > mine_e:
+            return self._adopt(snap)
         with self.lock:
             self.db.execute("BEGIN")
             try:
@@ -440,6 +446,73 @@ class Store:
         if changed:
             self._changed(local=False)
         return changed
+
+    # ---------- "Use this device's library everywhere" ----------
+    def take_over(self):
+        """This device's library becomes everyone's: every field stamped now, and a new library "epoch" that
+        tells the other devices to swap theirs for this one (their own rows go, after a snapshot)."""
+        with self.lock:
+            t = _now()
+            self.db.execute("BEGIN")
+            try:
+                for uid, r in self.rows.items():
+                    if self.alive(r):
+                        for k in r["f"]:
+                            r["ft"][k] = [t, self.device]
+                    else:
+                        r["del"] = t + 1
+                    self._save_row(uid)
+                for k in ("ranking", "options", "title"):
+                    if isinstance(self.meta.get(k), dict) and "t" in self.meta[k]:
+                        self.set_meta(k, self.meta[k].get("v"))
+                self.set_meta("epoch", {"id": uuid.uuid4().hex, "from": self.device})
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+        self._changed()
+        return {"ok": True, "rows": sum(1 for r in self.rows.values() if self.alive(r))}
+
+    def _adopt(self, snap):
+        """Another device's library was chosen for everyone: this one is swapped for it (a snapshot of what was
+        here is kept first, so nothing is lost for good)."""
+        m = snap["meta"]["epoch"]
+        if not valid_meta("epoch", m.get("v")) or not isinstance(snap.get("rows"), list):
+            return 0
+        try:
+            import snapshots
+            snapshots.save(os.path.dirname(self.path), self.snapshot(), "before-swap-" + time.strftime("%Y-%m-%d-%H%M"))
+        except Exception:
+            pass
+        theirs = {item["u"]: item for item in valid_rows(snap.get("rows"))}
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                for uid, r in self.rows.items():
+                    if uid not in theirs and (self.alive(r) or not r.get("del")):
+                        r["del"] = max([int(m.get("t") or 0)] + [x[0] for x in r["ft"].values()]) + 1
+                        self._save_row(uid)
+                for uid, item in theirs.items():
+                    r = self.rows.get(uid)
+                    if r is None:
+                        r = self.rows[uid] = {"tab": item["tab"], "f": {}, "ft": {}, "del": 0, "row": None}
+                    elif r["tab"] != item["tab"]:
+                        continue
+                    r["f"], r["ft"], r["del"] = dict(item["f"]), dict(item["ft"]), item["del"]
+                    self._save_row(uid)
+                for k, v in snap["meta"].items():
+                    if (k in ("ranking", "options", "title") or k.startswith(LOG)) and k != LOG + self.device \
+                            and isinstance(v, dict) and valid_meta(k, v.get("v")):
+                        self.meta[k] = {"v": v["v"], "t": int(v.get("t") or 0), "d": str(v.get("d", ""))[:40]}
+                        self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", (k, json.dumps(self.meta[k], ensure_ascii=False)))
+                self.meta["epoch"] = {"v": m["v"], "t": int(m.get("t") or 0), "d": str(m.get("d", ""))[:40]}
+                self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)", ("epoch", json.dumps(self.meta["epoch"])))
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+        self._changed()          # sent back up soon, so this device's copy is the chosen library too
+        return len(theirs) or 1
 
     def restore_snapshot(self, snap):
         """Back to a snapshot, as a new edit (so it wins on every device): its rows come back as they were,
@@ -509,7 +582,14 @@ def valid_rows(rows):
         yield {"u": uid, "tab": tab, "f": clean_f, "ft": clean_ft, "del": d}
 
 
+def _epoch(m):
+    """Which "library everywhere" choice a copy belongs to, comparable: (time, device)."""
+    return (int(m.get("t") or 0), str(m.get("d", ""))) if isinstance(m, dict) and isinstance(m.get("t"), int) else (0, "")
+
+
 def valid_meta(k, v):
+    if k == "epoch":
+        return isinstance(v, dict) and isinstance(v.get("id"), str) and len(v["id"]) <= 40 and isinstance(v.get("from"), str) and len(v["from"]) <= 40
     if isinstance(k, str) and k.startswith(LOG):
         return (len(k) <= 60 and isinstance(v, list) and len(v) <= LOG_MAX and all(
             isinstance(e, list) and len(e) == 5 and isinstance(e[0], str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", e[0])

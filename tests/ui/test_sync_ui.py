@@ -113,6 +113,21 @@ def test_snapshots_restore_takes_two_clicks(page):
     ok(page)
 
 
+def test_use_this_devices_library_everywhere_takes_two_clicks(page):
+    page.evaluate("openSettings(false, 'sheet'); 1")
+    page.wait_for_timeout(900)
+    b = page.locator("[data-everywhere]")
+    b.scroll_into_view_if_needed()
+    b.click()
+    assert b.inner_text().startswith("Click again")
+    b.click()
+    page.wait_for_timeout(600)
+    assert "take this library (412 items)" in page.locator("#toast").inner_text()
+    assert b.inner_text() == "Sent to your other devices" and b.is_disabled()
+    page.evaluate("$('#settings').close(); 1")
+    ok(page)
+
+
 def test_a_new_device_joins_with_a_code(page):
     page.evaluate("afterConnect({ need_code: 'Backlog' }); 1")
     page.wait_for_timeout(400)

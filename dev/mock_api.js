@@ -56,6 +56,7 @@
     pair_code: async code => wait(code === "123456" ? { ok: true, title: "Backlog" } : { error: "That code isn't right." }),
     device_revoke: async (id, code) => wait(code === "123456" ? { ok: true } : { error: "That code isn't right." }),
     lockdown: async code => wait(code === "123456" ? { ok: true } : { error: "That code isn't right." }),
+    library_everywhere: async () => wait({ ok: true, rows: 412 }),
     phone_link: async () => wait({ ok: true, url: "https://example.invalid/#c=x", qr: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSc4MCcgaGVpZ2h0PSc4MCcvPg==" }),
     snapshot_list: async () => ({ device: [{ name: "2026-12-05", t: Date.now() / 1000, size: 40000 }, { name: "2026-12-04", t: Date.now() / 1000 - 86400, size: 40000 }], drive: { "ml-snap-03.bin": "2026-12-05" } }),
     snapshot_restore: async () => wait({ ok: true, rows: 120 }),

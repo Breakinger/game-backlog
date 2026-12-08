@@ -258,3 +258,42 @@ def test_add_your_phone_asks_the_script_whether_codes_are_on():
     assert out.get("ok") and out["qr"].startswith("data:image/svg+xml") and seen["asked"]["action"] == "devices" and seen["hurry"]
     stub._call = lambda body, client=None: {"totp": False}
     assert "authenticator codes" in main.Api.phone_link(stub)["error"]
+
+
+def test_use_this_devices_library_everywhere(pair_of, tmp_path):
+    """Laptop connected first with its own copy; Luka picks the PC's library for every device (one time)."""
+    script, pc, laptop = pair_of
+    laptop.store.import_sheet(RAW)
+    laptop.store.add("games", {"name": "Only on the laptop"})
+    a = laptop.games()["Alien: Isolation"]
+    laptop.store.update("games", a["row"], a["name"], {"status": "Dropped", "hours": 99})
+    laptop.cloud.run()
+    pc.store.import_sheet(RAW)
+    pc.store.add("games", {"name": "Hades"})
+    pc.store.delete("games", pc.games()["Alan Wake"]["row"], "Alan Wake")
+    deck = Device(tmp_path, "deck", script, base64.b64decode(pc._vault["sync"]["key"]))
+    deck.cloud.run()                                   # the deck took the laptop's copy before the choice
+    out = pc.store.take_over()
+    assert out == {"ok": True, "rows": 4}             # Alien, Hades, the Alan Wake replay, Dune
+    pc.cloud.run()
+    assert set(pc.games()) == {"Alien: Isolation", "Hades"}      # the laptop's older copy is ignored on the PC
+    laptop.cloud.run()
+    assert set(laptop.games()) == {"Alien: Isolation", "Hades"}  # swapped: its own extra game and edits are gone
+    assert laptop.games()["Alien: Isolation"]["status"] == "Library"
+    assert any(x["name"].startswith("before-swap-") for x in snapshots.listing(laptop.dir))     # what it had is kept
+    # the deck still sends its pre-choice copy: nobody takes it; then it swaps too
+    deck.store.add("games", {"name": "Deck leftovers"})
+    assert deck.cloud.pending and deck.cloud.run(push_only=True)
+    pc.cloud.run(); laptop.cloud.run()
+    assert "Deck leftovers" not in pc.games() and "Deck leftovers" not in laptop.games()
+    deck.cloud.seen = {}
+    deck.cloud.run()
+    assert set(deck.games()) == {"Alien: Isolation", "Hades"}
+    # from now on edits flow both ways as usual
+    h = laptop.games()["Hades"]
+    laptop.store.update("games", h["row"], h["name"], {"priority": "High"})
+    laptop.cloud.run(); pc.cloud.run(); deck.cloud.run()
+    assert pc.games()["Hades"]["priority"] == "High" and deck.games()["Hades"]["priority"] == "High"
+    for d in (pc, laptop, deck):
+        if d.cloud.timer:
+            d.cloud.timer.cancel()
