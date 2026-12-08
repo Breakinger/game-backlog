@@ -101,6 +101,9 @@ async function paintSecurity() {
     <div class="row"><button type="button" class="ghost small" data-phone>Add your phone</button>
       ${s.totp ? `<button type="button" class="ghost small danger" data-lockdown>Lock out every other device</button>` : ""}</div>
     <div id="phoneBox"></div>
+    <h3>Use this device's library everywhere</h3>
+    <p class="fine">For when one device has the library you want: your other devices swap theirs for this one's (games, books, covers, banners and settings) the next time they sync. Each keeps a snapshot of what it had first. You only need this once.</p>
+    <div class="row"><button type="button" class="ghost small" data-everywhere>Use this device's library everywhere</button></div>
     <h3>Export</h3>
     <div class="row"><button type="button" class="ghost small" data-export="csv">Save as CSV (zip)</button>
       ${s.sheet === false ? "" : `<button type="button" class="ghost small" data-export="sheet">Write to my Google Sheet</button>`}</div>
@@ -116,7 +119,7 @@ async function paintSnapshots() {
   const item = (label, name, where) => `<li>${esc(label)} <span class="spacer"></span><button type="button" class="linkish" data-restore="${esc(name)}" data-where="${where}">Restore</button></li>`;
   box.innerHTML = `<details class="howto"><summary>Snapshots: your library as it was on each of the last 30 days</summary>
     <p class="fine">One a day on this PC and one in your Drive (encrypted). Restoring brings every game, replay, book and your ranking back to that day on all your devices; what you added after it is removed. A snapshot of right now is kept first, so you can go back.</p>
-    <ul class="snaplist">${(s.device || []).map(x => item(x.name === "before-restore" ? "Just before your last restore" : x.name, x.name, "device")).join("") || `<li class="fine">The first one is made today.</li>`}</ul>
+    <ul class="snaplist">${(s.device || []).map(x => item(x.name === "before-restore" ? "Just before your last restore" : x.name.startsWith("before-swap-") ? `Just before this device took another's library (${x.name.slice(12, 22)})` : x.name, x.name, "device")).join("") || `<li class="fine">The first one is made today.</li>`}</ul>
     ${drive.length ? `<p class="fine">In your Drive (for a new or replaced PC):</p><ul class="snaplist">${drive.map(([f, day]) => item(day, f, "drive")).join("")}</ul>` : ""}
   </details>`;
 }
@@ -210,6 +213,16 @@ document.addEventListener("click", async e => {
     if (r?.error) toast(r.error, "err");
     else if (r.tabs) toast(`Written to your sheet: ${Object.values(r.tabs).reduce((n, x) => n + x.changed, 0)} rows changed, ${Object.values(r.tabs).reduce((n, x) => n + x.added, 0)} added.`, "ok");
     else toast(`Saved ${r.file}.`, "ok");
+  }
+  const ev = t.closest("[data-everywhere]");
+  if (ev) {
+    if (!ev.dataset.armed) { ev.dataset.armed = "1"; ev.textContent = "Click again: replace the library on every other device"; return; }
+    ev.disabled = true;
+    const r = await Promise.resolve(api.library_everywhere()).catch(err => ({ error: String(err) }));
+    if (r?.error) { toast(r.error, "err"); ev.disabled = false; return; }
+    toast(`Done. Your other devices take this library (${r.rows} items) the next time they sync.`, "ok");
+    ev.textContent = "Sent to your other devices";
+    sync(true);
   }
   const rs = t.closest("[data-restore]");
   if (rs) {

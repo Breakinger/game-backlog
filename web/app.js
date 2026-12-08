@@ -76,25 +76,59 @@ async function sealFile(obj) {
 /* ---------- your library: rows with a time on every field, newest edit wins (store.py) ---------- */
 const alive = r => !r.del || Math.max(0, ...Object.values(r.ft).map(t => t[0])) > r.del;
 const later = (a, b) => !b || a[0] > b[0] || (a[0] === b[0] && String(a[1]) > String(b[1]));
+function cleanRow(it) {
+  if (!it || typeof it.u !== "string" || !/^[0-9a-f]{8,40}$/.test(it.u) || !TABS.includes(it.tab) || typeof it.f !== "object" || typeof it.ft !== "object") return null;
+  const out = { u: it.u, tab: it.tab, f: {}, ft: {}, del: Number.isInteger(it.del) && it.del > 0 ? it.del : 0 };
+  for (const [k, t] of Object.entries(it.ft).slice(0, 80)) {
+    const v = it.f[k] ?? "";
+    if (!FIELD.test(k) || typeof v !== "string" || !Array.isArray(t) || t.length !== 2 || !Number.isInteger(t[0]) || typeof t[1] !== "string") continue;
+    out.f[k] = v.slice(0, MAX_TEXT); out.ft[k] = [t[0], t[1].slice(0, 40)];
+  }
+  return out;
+}
+/* "Use this device's library everywhere" on a PC starts a new library epoch: copies from before it are ignored,
+   and a newer one replaces what's here (store.py does the same) */
+const epochOf = m => m && typeof m === "object" && Number.isInteger(m.t) ? [m.t, String(m.d || "")] : [0, ""];
+const epochCmp = (a, b) => a[0] - b[0] || (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0);
+const validEpoch = v => v && typeof v === "object" && typeof v.id === "string" && v.id.length <= 40 && typeof v.from === "string" && v.from.length <= 40;
 function merge(snap) {
+  const cmp = epochCmp(epochOf(snap?.meta?.epoch), epochOf(S.lib.meta.epoch));
+  if (cmp < 0) return 0;
+  if (cmp > 0) return adopt(snap);
   let n = 0;
-  for (const it of Array.isArray(snap?.rows) ? snap.rows.slice(0, 50000) : []) {
-    if (!it || typeof it.u !== "string" || !/^[0-9a-f]{8,40}$/.test(it.u) || !TABS.includes(it.tab) || typeof it.f !== "object" || typeof it.ft !== "object") continue;
-    const del = Number.isInteger(it.del) && it.del > 0 ? it.del : 0;
+  for (const raw of Array.isArray(snap?.rows) ? snap.rows.slice(0, 50000) : []) {
+    const it = cleanRow(raw);
+    if (!it) continue;
     const mine = S.lib.rows[it.u] || (S.lib.rows[it.u] = { tab: it.tab, f: {}, ft: {}, del: 0 });
     if (mine.tab !== it.tab) continue;
-    for (const [k, t] of Object.entries(it.ft).slice(0, 80)) {
-      const v = it.f[k] ?? "";
-      if (!FIELD.test(k) || typeof v !== "string" || !Array.isArray(t) || t.length !== 2 || !Number.isInteger(t[0]) || typeof t[1] !== "string") continue;
-      if (later(t, mine.ft[k])) { mine.f[k] = v.slice(0, MAX_TEXT); mine.ft[k] = [t[0], t[1].slice(0, 40)]; n++; }
-    }
-    if (del > (mine.del || 0)) { mine.del = del; n++; }
+    for (const [k, t] of Object.entries(it.ft)) if (later(t, mine.ft[k])) { mine.f[k] = it.f[k]; mine.ft[k] = t; n++; }
+    if (it.del > (mine.del || 0)) { mine.del = it.del; n++; }
   }
   for (const k of ["ranking", "options", "title"]) {
     const m = snap?.meta?.[k], cur = S.lib.meta[k];
     if (m && typeof m === "object" && Number.isInteger(m.t) && (!cur || m.t > cur.t)) { S.lib.meta[k] = { v: m.v, t: m.t, d: String(m.d || "").slice(0, 40) }; n++; }
   }
   return n;
+}
+function adopt(snap) {
+  const e = snap.meta.epoch;
+  if (!validEpoch(e.v) || !Array.isArray(snap.rows)) return 0;
+  const theirs = {};
+  for (const raw of snap.rows.slice(0, 50000)) { const it = cleanRow(raw); if (it) theirs[it.u] = it; }
+  for (const [u, r] of Object.entries(S.lib.rows))
+    if (!theirs[u]) r.del = Math.max(e.t, ...Object.values(r.ft).map(t => t[0])) + 1;
+  for (const [u, it] of Object.entries(theirs)) {
+    const mine = S.lib.rows[u];
+    if (mine && mine.tab !== it.tab) continue;
+    S.lib.rows[u] = { tab: it.tab, f: it.f, ft: it.ft, del: it.del };
+  }
+  for (const k of ["ranking", "options", "title"]) {
+    const m = snap.meta[k];
+    if (m && typeof m === "object" && Number.isInteger(m.t)) S.lib.meta[k] = { v: m.v, t: m.t, d: String(m.d || "").slice(0, 40) };
+  }
+  S.lib.meta.epoch = { v: { id: e.v.id, from: e.v.from }, t: e.t, d: String(e.d || "").slice(0, 40) };
+  S.lib.pending = S.lib.pending || Date.now(); S.edits = (S.edits || 0) + 1;     // send the chosen library back up as this phone's copy
+  return Object.keys(theirs).length || 1;
 }
 function live(tab) {
   return Object.entries(S.lib.rows).filter(([, r]) => r.tab === tab && alive(r)).map(([u, r]) => ({ u, ...r.f }))
