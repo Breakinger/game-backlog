@@ -122,7 +122,7 @@ def test_news_tab_and_your_outlets(page):
 
 def test_summer_showcase_season(page):
     page.evaluate("""(() => { const now = Date.now() / 1000; window.__season = { start: now - 86400, end: now + 20 * 86400, tennocon: true, shows: [
-      { title: 'Wholesome Direct', start: now + 3600, kind: 'Partner Showcase', hours: 1, url: 'https://www.summergamefest.com/events/wholesome' },
+      { title: 'Wholesome Direct', start: now, kind: 'Partner Showcase', hours: 1, url: 'https://www.summergamefest.com/events/wholesome' },
       { title: 'TennoCon', start: now + 19 * 86400, kind: 'Warframe convention', hours: 8, watch: [['YouTube', 'x']] }] }; })()""")
     home(page)
     box = page.locator("#seasonHome")

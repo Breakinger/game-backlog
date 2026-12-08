@@ -468,13 +468,7 @@
     "date": "2026-12-07",
     "notes": [
      "Add your phone no longer says to turn on authenticator codes when they're already on (it read a day-old note instead of asking your script)",
-     "When no other device can send this PC the encryption key, Sync says so and how to start fresh, instead of waiting forever"
-    ]
-   },
-   {
-    "v": "2.3.2",
-    "date": "2026-12-07",
-    "notes": [
+     "When no other device can send this PC the encryption key, Sync says so and how to start fresh, instead of waiting forever",
      "Modding: Nexus Mods, CurseForge, RPCS3 and others show their logos now (their sites turn apps away, so Masterlog asks a public icon service instead), and installed mod managers show their own app icon",
      "EmuDeck shows its real logo",
      "Modding now has the game's art behind it, like its game page",
