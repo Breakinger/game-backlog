@@ -2733,16 +2733,17 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 @media (max-width: 900px) { .sidev { grid-template-columns: 1fr; margin: 6px 12px; } .sidelist { max-height: 45vh; position: static; } }
 
 /* ---------- 2.0: Dreamscape background (Settings → Sound and look → Background; Legacy keeps the towers) ---------- */
-#towers.dream { background: radial-gradient(140% 70% at 50% 72%, rgba(46, 78, 170, .34), transparent 60%), linear-gradient(180deg, #050A1C 0%, #0A1638 55%, #0B1A42 70%, #050A1A 100%); }
-body[data-catalog="books"] #towers.dream { background: radial-gradient(140% 70% at 50% 72%, rgba(150, 100, 40, .3), transparent 60%), linear-gradient(180deg, #120C06 0%, #241809 55%, #2A1C0C 70%, #0E0904 100%); }
-#towers.dream .haze { position: absolute; border-radius: 50%; will-change: transform; animation: hazedrift 70s ease-in-out infinite alternate; }
+#towers.dream { background: repeating-linear-gradient(180deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px), radial-gradient(140% 70% at 50% 72%, rgba(46, 78, 170, .34), transparent 60%), linear-gradient(180deg, #050A1C 0%, #0A1638 55%, #0B1A42 70%, #050A1A 100%); }
+body[data-catalog="books"] #towers.dream { background: repeating-linear-gradient(180deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px), radial-gradient(140% 70% at 50% 72%, rgba(150, 100, 40, .3), transparent 60%), linear-gradient(180deg, #120C06 0%, #241809 55%, #2A1C0C 70%, #0E0904 100%); }
+#towers.dream .haze { position: absolute; border-radius: 50%; }   /* 2.3.3: still; drifting, the two hazes were two more screen-sized layers every frame */
 #towers.dream .h1 { width: 90vw; height: 60vh; left: -20vw; top: 6vh; background: radial-gradient(closest-side, rgba(var(--tint), .13), transparent); }
-#towers.dream .h2 { width: 80vw; height: 70vh; right: -25vw; top: 20vh; background: radial-gradient(closest-side, rgba(120, 90, 255, .12), transparent); animation-duration: 95s; animation-direction: alternate-reverse; }
-@keyframes hazedrift { from { transform: translate3d(-4vw, -2vh, 0) scale(1); } to { transform: translate3d(6vw, 4vh, 0) scale(1.15); } }
+#towers.dream .h2 { width: 80vw; height: 70vh; right: -25vw; top: 20vh; background: radial-gradient(closest-side, rgba(120, 90, 255, .12), transparent); }
 #towers.dream .horizon { position: absolute; left: 0; right: 0; top: 71%; height: 1px; background: linear-gradient(90deg, transparent, rgba(var(--tint), .5) 30%, rgba(var(--tint), .7) 50%, rgba(var(--tint), .5) 70%, transparent);
   box-shadow: 0 0 24px 6px rgba(var(--tint), .12); }
-#towers.dream .floor { position: absolute; left: 0; right: 0; top: 71%; bottom: 0; background: repeating-linear-gradient(90deg, rgba(var(--tint), .05) 0 1px, transparent 1px 9vw), linear-gradient(180deg, rgba(var(--tint), .07), transparent 70%);
-  transform: perspective(300px) rotateX(60deg); transform-origin: 50% 0; opacity: .7; }
+#towers.dream .floor { position: absolute; left: 0; right: 0; top: 71%; bottom: 0; opacity: .7; background: linear-gradient(180deg, rgba(var(--tint), .07), transparent 70%); }
+/* 2.3.3: the grid is painted once through a mask (it was turned in 3D, which made it a layer of its own and pulled the rest in with it) */
+#towers.dream .floor::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--tint), .09), rgba(var(--tint), .035));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M-54.0 0L-241.2 100 M-45.0 0L-216.0 100 M-36.0 0L-190.8 100 M-27.0 0L-165.6 100 M-18.0 0L-140.4 100 M-9.0 0L-115.2 100 M0.0 0L-90.0 100 M9.0 0L-64.8 100 M18.0 0L-39.6 100 M27.0 0L-14.4 100 M36.0 0L10.8 100 M45.0 0L36.0 100 M54.0 0L61.2 100 M63.0 0L86.4 100 M72.0 0L111.6 100 M81.0 0L136.8 100 M90.0 0L162.0 100 M99.0 0L187.2 100 M108.0 0L212.4 100 M117.0 0L237.6 100 M126.0 0L262.8 100 M135.0 0L288.0 100 M144.0 0L313.2 100 M153.0 0L338.4 100' stroke='white' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M-54.0 0L-241.2 100 M-45.0 0L-216.0 100 M-36.0 0L-190.8 100 M-27.0 0L-165.6 100 M-18.0 0L-140.4 100 M-9.0 0L-115.2 100 M0.0 0L-90.0 100 M9.0 0L-64.8 100 M18.0 0L-39.6 100 M27.0 0L-14.4 100 M36.0 0L10.8 100 M45.0 0L36.0 100 M54.0 0L61.2 100 M63.0 0L86.4 100 M72.0 0L111.6 100 M81.0 0L136.8 100 M90.0 0L162.0 100 M99.0 0L187.2 100 M108.0 0L212.4 100 M117.0 0L237.6 100 M126.0 0L262.8 100 M135.0 0L288.0 100 M144.0 0L313.2 100 M153.0 0L338.4 100' stroke='white' stroke-width='1' vector-effect='non-scaling-stroke' fill='none'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 #towers.dream b { position: absolute; bottom: -160px; border-radius: 6px; opacity: 0; will-change: transform, opacity;
   background: linear-gradient(135deg, rgba(var(--tint), calc(.22 * var(--d))), rgba(var(--tint), calc(.05 * var(--d))) 60%, rgba(var(--tint), calc(.12 * var(--d))));
   border: 1px solid rgba(var(--tint), calc(.35 * var(--d))); box-shadow: 0 0 calc(30px * var(--d)) rgba(var(--tint), calc(.18 * var(--d))), inset 0 0 18px rgba(255, 255, 255, calc(.08 * var(--d)));
@@ -2753,9 +2754,7 @@ body[data-catalog="books"] #towers.dream { background: radial-gradient(140% 70% 
   85% { opacity: calc(.7 * var(--d)); }
   100% { transform: translate3d(var(--x), -118vh, 0) rotate(var(--r1)); opacity: 0; } }
 #towers.dream .dust { position: absolute; left: 0; top: 0; width: 2px; height: 2px; border-radius: 50%; will-change: transform; animation: dustdrift 120s linear infinite; }
-#towers.dream .dust.d2 { animation-duration: 180s; animation-direction: reverse; opacity: .6; transform: translate3d(0, -50vh, 0); }
 @keyframes dustdrift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-12vw, -100vh, 0); } }
-#towers.dream .scan { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #towers.dream * { animation: none !important; } #towers.dream b { opacity: calc(.6 * var(--d)); transform: translate3d(0, -50vh, 0) rotate(var(--r0)); } }
 
 /* ---------- 2.0: Claude assistant ---------- */
@@ -3134,12 +3133,29 @@ body.simple .catalogs, body.simple #walkBtn, body.simple #cardsBtn, body.simple 
 .holidaybox .mswitch span { display: flex; flex-direction: column; }
 .holidaybox .mswitch small { color: var(--muted); font-size: 12px; }
 
+/* 2.3.3: a still background, when Effects is Off or the graphics card isn't drawing the page (then every moving layer is
+   redrawn by the processor, many times a second). Nothing in the background moves, so the browser paints it once. */
+:is(body.fx-off, body.soft-draw) :is(#towers, #towers *, .fest-bg *, .fest-fx *, #modBg *) { animation: none !important; will-change: auto !important; }
+:is(body.fx-off, body.soft-draw) #towers.dream b { opacity: calc(.6 * var(--d)); transform: translate(0, calc(-30vh - 40vh * var(--d))) rotate(var(--r0)); }
+/* without the graphics card, cover effects move only under the pointer, like Effects: Light */
+body.soft-draw #view .case:not(:hover):not(:focus-visible) :is(.fxglow, .flames i, .sparks i, .freshline i, .typetag.live i, .glint) { animation: none !important; will-change: auto !important; }
+:is(body.fx-off, body.soft-draw) #towers.towers i { transform: scaleY(calc((1 + var(--lo)) / 2)); }
+:is(body.fx-off, body.soft-draw) .fest-fx { display: none; }   /* snow that doesn't fall just looks like specks on the screen */
+:is(body.fx-off, body.soft-draw).fest-xmas .bar::after { animation: none; }
+
 /* ---------- 2.2: holidays (part 8s) ---------- */
-.fest-fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; opacity: .7; }
-.fest-fx .flake { position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .45; filter: blur(.4px);
-  animation: festfall var(--d) linear var(--del) infinite; box-shadow: 0 0 6px rgba(255, 255, 255, .7); }
+.fest-fx { position: fixed; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+/* 2.3.3: snow is three sheets of soft dots, each one layer that slides down on the graphics card (it was up to 90 flakes, each
+   blurred on its own every frame). A sheet's dots repeat every quarter screen, so it only slides that far to loop. */
+.fest-fx .snow { position: absolute; left: 0; top: -25vh; width: 100%; height: 125vh; will-change: transform; background-size: 100% 25vh; animation: festsnow var(--d) linear infinite; }
+.fest-fx .snow.s1 { --d: 8.5s; background-image: radial-gradient(circle at 33% 17%, rgba(255,255,255,0.22) 0 1.1px, transparent 2.4px), radial-gradient(circle at 53% 37%, rgba(255,255,255,0.28) 0 0.8px, transparent 2.1px), radial-gradient(circle at 6% 44%, rgba(255,255,255,0.22) 0 0.8px, transparent 2.1px), radial-gradient(circle at 43% 81%, rgba(255,255,255,0.24) 0 0.9px, transparent 2.2px), radial-gradient(circle at 62% 92%, rgba(255,255,255,0.26) 0 1.1px, transparent 2.4px), radial-gradient(circle at 96% 7%, rgba(255,255,255,0.25) 0 1.2px, transparent 2.5px), radial-gradient(circle at 16% 14%, rgba(255,255,255,0.32) 0 1.0px, transparent 2.3px); }
+.fest-fx .snow.s2 { --d: 5.2s; background-image: radial-gradient(circle at 19% 58%, rgba(255,255,255,0.31) 0 1.6px, transparent 2.9px), radial-gradient(circle at 55% 9%, rgba(255,255,255,0.29) 0 1.2px, transparent 2.5px), radial-gradient(circle at 67% 43%, rgba(255,255,255,0.35) 0 1.4px, transparent 2.7px), radial-gradient(circle at 46% 31%, rgba(255,255,255,0.37) 0 1.8px, transparent 3.1px), radial-gradient(circle at 25% 57%, rgba(255,255,255,0.39) 0 1.6px, transparent 2.9px), radial-gradient(circle at 72% 30%, rgba(255,255,255,0.27) 0 1.9px, transparent 3.2px); background-position: 0 9vh; }
+.fest-fx .snow.s3 { --d: 3.4s; background-image: radial-gradient(circle at 42% 74%, rgba(255,255,255,0.39) 0 2.0px, transparent 3.3px), radial-gradient(circle at 6% 66%, rgba(255,255,255,0.4) 0 2.6px, transparent 3.9px), radial-gradient(circle at 86% 32%, rgba(255,255,255,0.41) 0 2.5px, transparent 3.8px), radial-gradient(circle at 58% 46%, rgba(255,255,255,0.47) 0 2.7px, transparent 4.0px), radial-gradient(circle at 48% 65%, rgba(255,255,255,0.43) 0 2.0px, transparent 3.3px); background-position: 0 17vh; }
+.fest-fx.big .snow { background-size: 100% 12.5vh; }
+.fest-fx.big .snow.s3 { animation-duration: 2.8s; }
+@keyframes festsnow { to { transform: translate3d(0, 25vh, 0); } }
 @keyframes festfall { to { transform: translate(var(--w), 105vh); } }
-.fest-fx .sleigh { position: absolute; top: 9%; left: -260px; width: 220px; animation: festsleigh 22s linear 2s infinite; filter: drop-shadow(0 0 10px rgba(255, 230, 150, .5)); }
+.fest-fx .sleigh { position: absolute; top: 9%; left: -260px; width: 220px; opacity: .7; animation: festsleigh 22s linear 2s infinite; filter: drop-shadow(0 0 10px rgba(255, 230, 150, .5)); }
 @keyframes festsleigh { 0% { transform: translate(0, 0); } 50% { transform: translate(60vw, -30px); } 100% { transform: translate(calc(100vw + 300px), 10px); } }
 .fest-bg .star { position: absolute; left: var(--x); top: var(--y); width: 3px; height: 3px; border-radius: 50%; background: #FFE9A0; box-shadow: 0 0 8px 2px rgba(255, 220, 120, .7); animation: festtwinkle 3.5s ease-in-out var(--del) infinite; }
 @keyframes festtwinkle { 50% { opacity: .15; transform: scale(.5); } }
@@ -3180,16 +3196,18 @@ body.fest-easter .bar { box-shadow: 0 1px 0 rgba(255, 184, 230, .35); }
 body.oled-idle .fest-fx, body.oled-dim .fest-fx { display: none; }
 /* 2.2.1: the scenery. It sits behind the library like the backdrop does, so it never covers a game. */
 /* kept faint (2.2.3): rows and text are see-through, so anything brighter shows through them */
-.fest-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; opacity: .32; filter: saturate(.75); }
+.fest-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; opacity: .32; }
 body.fest-xmas { background: radial-gradient(900px 520px at 50% -8%, rgba(255, 214, 140, .16), transparent 65%), radial-gradient(1200px 700px at 85% 0%, #1B3F73 0%, transparent 60%), radial-gradient(900px 600px at 0% 110%, #0F3A4A 0%, transparent 65%), #061226; }
 body.fest-xmas #towers { --tint: 220, 236, 255; }
 .fest-bg .drift { position: absolute; left: 0; right: 0; bottom: 0; height: 80px; opacity: .3; }
 .fest-bg .drift svg, .fest-bg .graves svg, .fest-bg .meadow svg { width: 100%; height: 100%; display: block; }
-.fest-bg .tree { position: absolute; left: 1%; bottom: 22px; width: clamp(110px, 10vw, 170px); filter: drop-shadow(0 0 30px rgba(255, 214, 120, .25)); opacity: .9; }
-.fest-bg .tree.far { left: auto; right: 2%; bottom: 40px; width: clamp(90px, 8vw, 140px); opacity: .45; filter: blur(.6px) saturate(.8); }
+.fest-bg .tree { position: absolute; left: 1%; bottom: 22px; width: clamp(110px, 10vw, 170px); opacity: .9; }
+.fest-bg .tree.far { left: auto; right: 2%; bottom: 40px; width: clamp(90px, 8vw, 140px); opacity: .4; }
+.fest-bg .tree::before { content: ""; position: absolute; inset: -18% -30%; background: radial-gradient(closest-side, rgba(255, 214, 120, .22), transparent); pointer-events: none; }
+.fest-bg .tree.far::before { display: none; }
 .fest-bg .tree svg, .fest-bg .gifts svg { display: block; width: 100%; }
 .fest-bg .tree .lt { animation: festblink 1.8s ease-in-out calc(var(--i) * -.37s) infinite; }
-.fest-bg .tree .tstar { transform-origin: 100px 22px; animation: feststar 3s ease-in-out infinite; filter: drop-shadow(0 0 6px #FFD45E); }
+.fest-bg .tree .tstar { transform-origin: 100px 22px; animation: feststar 3s ease-in-out infinite; }
 @keyframes festblink { 50% { opacity: .2; } }
 @keyframes feststar { 50% { transform: scale(1.12) rotate(8deg); } }
 .fest-bg .gifts { position: absolute; left: calc(1% + clamp(90px, 8vw, 140px)); bottom: 20px; width: clamp(70px, 6vw, 100px); opacity: .9; }
