@@ -105,7 +105,7 @@ function festBgHTML(h) {
 }
 function festFxHTML(h) {
   const n = (k, m) => Array.from({ length: k }, (_, i) => m(i)).join("");
-  if (h.key === "xmas") return n(h.big ? 90 : 55, i => `<i class="flake" style="--x:${(i * 37) % 100}%;--d:${7 + (i * 7) % 9}s;--w:${(i * 13) % 10 - 5}vw;--s:${(h.big ? 3 : 2) + (i * 5) % (h.big ? 7 : 6)}px;--del:${-(i * 1.3) % 15}s"></i>`)
+  if (h.key === "xmas") return `<i class="snow s1"></i><i class="snow s2"></i><i class="snow s3"></i>`
     + (h.big ? `<div class="sleigh">${FEST_SVG.sleigh}</div>` : "");
   if (h.key === "ny" || h.key === "nye") return h.key === "ny" || FEST.midnight ? n(60, i => `<i class="confetti" style="--x:${(i * 37) % 100}%;--d:${5 + (i * 7) % 6}s;--del:${-(i * .9) % 10}s;--c:${["#FFD45E", "#F2F5FA", "#FFB8E6", "#7FE3FF", "#9DFFB0"][i % 5]};--r:${(i * 47) % 360}deg"></i>`) : "";
   if (h.key === "easter") return n(h.big ? 8 : 4, i => `<i class="fly" style="--y:${12 + (i * 19) % 50}%;--d:${16 + (i * 5) % 10}s;--del:${-(i * 4.1) % 20}s">${FEST_SVG.butterfly(["#FFB8E6", "#FFD45E", "#9FD0FF", "#B9F0C5"][i % 4])}</i>`)

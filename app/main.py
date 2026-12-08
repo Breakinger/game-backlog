@@ -3698,10 +3698,11 @@ def main():
     guard = api._guard = startguard.Guard(api._dir)
     if guard.safe_drawing():
         flags.append("--disable-gpu")     # two starts in a row never drew the page: leave the graphics card out of it
-    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", " ".join(flags))
+    # set, not kept: a copy started by the last one (after an update) must not inherit its safe start without the graphics card
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = " ".join(flags)
     if platforms.LINUX:
         # Qt WebEngine (Chromium) draws the page; the controller is read straight from the system (linuxpad)
-        os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(flags + ["--enable-gpu-rasterization", "--ignore-gpu-blocklist"]))
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(flags + ["--enable-gpu-rasterization", "--ignore-gpu-blocklist"])
         os.environ.setdefault("QT_QPA_PLATFORM", "xcb")   # Gaming Mode runs X apps through XWayland
         os.environ.setdefault("QT_API", "pyqt6")
     import webview  # imported here so the rest can be tested without a GUI

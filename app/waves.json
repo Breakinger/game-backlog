@@ -483,6 +483,16 @@
      "Settings → Sync & security: Use this device's library everywhere. Pick the device whose library you want (games, books, covers, banners, settings) and your other PCs, Deck and phone swap theirs for it at their next sync. Each keeps a snapshot of what it had first",
      "No new connection script needed: version 11 is the last one you'll ever paste"
     ]
+   },
+   {
+    "v": "2.3.3",
+    "date": "2026-12-08",
+    "notes": [
+     "Smoother everywhere: the snow, the Christmas tree and the Dreamscape background are drawn with far fewer layers (snow was up to 90 flakes, each blurred on its own every frame; now it's three light sheets)",
+     "When the graphics card isn't drawing Masterlog (an old driver, Windows' basic display driver, or Masterlog's own safe start), the background and scenery keep still by themselves so scrolling stays smooth, and Settings → Sound & look says so",
+     "Effects: Off now keeps the background and holiday scenery still too",
+     "A safe start without the graphics card no longer carries over into the Masterlog that opens after an update, or into launchers Masterlog opens"
+    ]
    }
   ]
  }

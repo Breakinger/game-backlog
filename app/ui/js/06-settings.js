@@ -158,6 +158,8 @@ function openSettings(showHowTo, tab = "sheet") {
   f.big_picture.checked = !!st.big_picture;
   f.smooth_scroll.checked = st.smooth_scroll !== false;
   f.fx_level.value = st.fx_level || "full";
+  const dn = $("#drawNote");
+  if (dn) { dn.hidden = gpuDrawing(); dn.textContent = "Your graphics card isn't drawing Masterlog right now, so the background stays still to keep it smooth. Updating the graphics driver and restarting Masterlog usually brings it back."; }
   f.oled_care.checked = st.oled_care !== false;
   f.oled_dim.value = String(st.oled_dim || 5);
   f.close_to_tray.value = st.close_to_tray ? "1" : "";
@@ -245,11 +247,30 @@ function soundSettings() {
     oled_care: f.oled_care.checked, oled_dim: +f.oled_dim.value,
     ...(state.settings.tray_available ? { close_to_tray: f.close_to_tray.value === "1", start_with_windows: f.start_with_windows.checked } : {}) };
 }
-/* Effects: Full, Light (moving only under the pointer) or Off */
+/* Effects: Full, Light (moving only under the pointer) or Off. Off also keeps the background and the holiday scenery still. */
 function applyFx(st = state.settings) {
   const lvl = st.fx_level || "full";
   document.body.classList.toggle("fx-light", lvl === "light");
   document.body.classList.toggle("fx-off", lvl === "off");
+  document.body.classList.toggle("soft-draw", !gpuDrawing());
+}
+/* Is the graphics card drawing the page? Without it (an old or missing driver, Windows' basic display driver, or Masterlog's
+   own safe start), the processor redraws every moving layer, many times a second, and the whole app lags. Then the background
+   stays still by itself. Asked once: the answer only changes with a restart. */
+function gpuDrawing() {
+  if (gpuDrawing.v !== undefined) return gpuDrawing.v;
+  let gpu = "";
+  try {
+    const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
+    if (gl) {
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  } catch {}
+  if (window.MOCK_GPU !== undefined) gpu = window.MOCK_GPU;      // previews and tests
+  gpuDrawing.renderer = gpu;
+  return (gpuDrawing.v = !!gpu && !/swiftshader|basic render|llvmpipe|softpipe|software/i.test(gpu));
 }
 function applySound(st = state.settings) {
   try { FX.configure({ on: st.sound_on !== false, ambient: st.ambient_volume ?? 0.35, fx: st.fx_volume ?? 0.5, track: st.ambience || null }); } catch {}
@@ -595,12 +616,13 @@ function towers(force) {
   }
   /* Dreamscape (2.0): a midnight haze with a faint horizon, glass blocks drifting up and turning slowly, and dust.
      Every piece moves by transform and opacity only, so it all runs on the graphics card like the towers do. */
-  const blocks = Array.from({ length: 16 }, () => {
+  const blocks = Array.from({ length: 12 }, () => {
     const d = rnd(0.3, 1), s = (rnd(28, 120) * d).toFixed(0), dur = rnd(60, 140) / (0.6 + d * 0.4);
     return `<b style="left:${rnd(-4, 100).toFixed(1)}%;width:${s}px;height:${s}px;--d:${d.toFixed(2)};--r0:${rnd(0, 90).toFixed(0)}deg;--r1:${rnd(120, 300).toFixed(0)}deg;--x:${rnd(-80, 80).toFixed(0)}px;animation-duration:${dur.toFixed(0)}s;animation-delay:-${rnd(0, dur).toFixed(0)}s"></b>`;
   }).join("");
   const dust = Array.from({ length: 70 }, () => `${rnd(0, 100).toFixed(1)}vw ${rnd(0, 200).toFixed(1)}vh 0 ${rnd(0, 1.2).toFixed(1)}px rgba(var(--tint), ${rnd(0.15, 0.6).toFixed(2)})`).join(",");
-  c.innerHTML = `<div class="haze h1"></div><div class="haze h2"></div><div class="horizon"></div><div class="floor"></div>${blocks}<div class="dust" style="box-shadow:${dust}"></div><div class="dust d2" style="box-shadow:${dust}"></div><div class="scan"></div>`;
+  // the still parts come first, so the moving ones never sit under them (that made the browser give each its own layer)
+  c.innerHTML = `<div class="horizon"></div><div class="floor"></div><div class="haze h1"></div><div class="haze h2"></div>${blocks}<div class="dust" style="box-shadow:${dust}"></div>`;
 }
 document.addEventListener("change", e => {
   if (e.target.id !== "backdropPick") return;

@@ -616,7 +616,7 @@ def test_sidebar_view(page):
 
 def test_backgrounds(page):
     page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")
-    assert page.locator("#towers.dream b").count() == 16
+    assert page.locator("#towers.dream b").count() == 12
     page.evaluate("state.settings.backdrop = 'towers'; towers(true); 1")
     assert page.locator("#towers.towers i").count() > 10
     page.evaluate("state.settings.backdrop = 'dream'; towers(true); 1")

@@ -48,6 +48,10 @@ def clean_env():
     """The environment for programs Masterlog starts. The built app points the library path at its own bundled
     libraries; other programs (a browser, Steam, the next Masterlog) must get the system's back."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+    # Masterlog's own browser switches (maybe without the graphics card, after a safe start) stay with this copy: not for the next
+    # Masterlog, and not for a launcher or game that draws with WebView2 or Qt WebEngine too
+    env.pop("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", None)
+    env.pop("QTWEBENGINE_CHROMIUM_FLAGS", None)
     if LINUX and getattr(sys, "frozen", False):
         for var in ("LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QTWEBENGINEPROCESS_PATH", "QTWEBENGINE_RESOURCES_PATH",
                     "QTWEBENGINE_LOCALES_PATH", "GTK_PATH", "GIO_MODULE_DIR", "SSL_CERT_FILE"):
