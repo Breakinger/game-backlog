@@ -73,7 +73,7 @@ async function paintSyncBox() {
     : c.state === "error" ? `Couldn't sync: ${c.error}`
     : `On. ${c.last_ok ? `Last synced ${ago(new Date(c.last_ok * 1000))}${c.took ? ` (${c.took} s)` : ""}.` : ""}${c.pending ? " Sending your latest changes…" : ""}`;
   box.innerHTML = `<div class="syncline"><span class="sync ${c.state === "ok" ? "ok" : c.state === "offline" || c.state === "error" ? "err" : "busy"}"><span class="dot"></span></span>
-    <b>Sync</b> <span>${esc(line)}</span> <span class="spacer"></span>${c.state && c.state !== "off" ? `<button type="button" class="ghost small" data-syncnow>Sync now</button>` : ""}</div>`;
+    <b>Sync</b> <span class="syncmsg">${esc(line)}</span>${c.fix === "drive" ? `<button type="button" class="primary small" data-openscript>Open Apps Script</button>` : ""}${c.state && c.state !== "off" ? `<button type="button" class="ghost small" data-syncnow>Sync now</button>` : ""}</div>`;
 }
 async function paintSecurity() {
   const box = $("#secBox");
@@ -192,6 +192,7 @@ async function showPhone() {
 document.addEventListener("click", async e => {
   const t = e.target;
   if (t.closest("[data-syncnow]")) { await syncNow(); paintSyncSettings(); }
+  if (t.closest("[data-openscript]")) api.open("https://script.google.com/home");   // your scripts: pick the Masterlog one
   if (t.closest("[data-totp]")) totpOn(t.closest("[data-totp]").dataset.totp === "again");
   if (t.closest("[data-phone]")) showPhone();
   const rv = t.closest("[data-revoke]");

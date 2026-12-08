@@ -16,6 +16,7 @@ import base64
 import gzip
 import json
 import os
+import re
 import threading
 import time
 
@@ -25,6 +26,16 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 LABEL = b"masterlog library v1"
 PREFIX = "sync:"
+# Google's answer when the script was never allowed to use your Drive (it comes in your Google language)
+DRIVE_FIX = ("Your connection script isn't allowed to use your Google Drive yet, and your library syncs through it. "
+             "One time, about a minute: open the script, pick doGet at the top, click Run, then Review permissions → "
+             "your account → Advanced → Go to the script → Allow.")
+
+
+def no_drive(msg):
+    return bool(re.search(r"DriveApp\.|auth/drive", msg or ""))
+
+
 SNAPS = PREFIX + "~snaps"
 DEBOUNCE = 3.0
 FAST = 10                  # seconds between check-ins while a phone is joining
@@ -71,6 +82,7 @@ class Cloud:
         self.stopped = False
         self.fast_until = 0                                        # until then, check in every FAST seconds
         self.edits = 0                                             # changes made since this run started
+        self.fix = ""                                              # "drive": the script may not use your Drive yet
         self.wake = threading.Event()
         store.on_change = self.touch
 
@@ -130,7 +142,7 @@ class Cloud:
                 self._push(client, key)
             if not push_only:
                 self._daily(client, key, (got.get("state") or {}).get(SNAPS))
-            self.state, self.error, self.fails = "ok", "", 0
+            self.state, self.error, self.fails, self.fix = "ok", "", 0, ""
             self.last_ok, self.last_took = time.time(), round(time.time() - t0, 1)
             return True
         except Exception as e:
@@ -141,6 +153,8 @@ class Cloud:
             self.error = "No internet connection." if offline else msg
             if getattr(e, "code", None) == "auth":
                 self.error = "This device was disconnected. Connect it again in Settings → Sync."
+            elif no_drive(msg):
+                self.error, self.fix = DRIVE_FIX, "drive"
             if self.pending and not self.stopped:
                 self.soon(BACKOFF[min(self.fails - 1, len(BACKOFF) - 1)])
             return False
@@ -253,7 +267,7 @@ class Cloud:
         return bool(result.get("ok")) and not self.pending
 
     def status(self):
-        return {"state": self.state, "error": self.error, "pending": self.pending, "since": self.store.meta.get("cloud_pending") or 0,
+        return {"state": self.state, "error": self.error, "fix": self.fix, "pending": self.pending, "since": self.store.meta.get("cloud_pending") or 0,
                 "last_ok": self.last_ok, "took": self.last_took, "version": self.store.version,
                 "devices": [{"id": k, **v} for k, v in self.devices.items()]}
 

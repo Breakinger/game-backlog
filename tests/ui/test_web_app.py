@@ -117,6 +117,9 @@ def test_phone_joins_reads_and_edits(served, tmp_path):
         names = pg.locator(".list b").all_inner_texts()
         assert names == ["Alan Wake", "Alien: Isolation", "Hades"], names
         assert pg.evaluate("S.lib.meta.epoch.v.from") == "pc"
+        assert not pg.locator("#syncNote").is_visible()
+        pg.evaluate("setStatus('error', 'DriveApp.getFoldersByName-თან დასარეკად ნებართვა არ გაქვთ'); 1")
+        assert "pick doGet" in pg.locator("#syncNote").inner_text()      # Google's raw answer becomes the fix
         b.close()
     pc.cloud.run()
     assert "Only on the phone" not in {g["name"] for g in pc.store.read()["games"]}
