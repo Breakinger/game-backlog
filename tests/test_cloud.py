@@ -297,3 +297,19 @@ def test_use_this_devices_library_everywhere(pair_of, tmp_path):
     for d in (pc, laptop, deck):
         if d.cloud.timer:
             d.cloud.timer.cancel()
+
+
+def test_a_script_without_drive_permission_says_how_to_fix_it(pair_of):
+    script, pc, laptop = pair_of
+    pc.store.import_sheet(RAW)
+
+    def refused(*a):
+        raise RuntimeError("DriveApp.getFoldersByName-თან დასარეკად ნებართვა არ გაქვთ. (https://www.googleapis.com/auth/drive.readonly || https://www.googleapis.com/auth/drive)")
+    script.file_put = refused
+    assert not pc.cloud.run()
+    if pc.cloud.timer:
+        pc.cloud.timer.cancel()
+    st = pc.cloud.status()
+    assert st["fix"] == "drive" and "doGet" in st["error"] and "DriveApp" not in st["error"]
+    del script.file_put
+    assert pc.cloud.run() and pc.cloud.status()["fix"] == ""

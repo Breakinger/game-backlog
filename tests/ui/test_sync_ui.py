@@ -128,6 +128,23 @@ def test_use_this_devices_library_everywhere_takes_two_clicks(page):
     ok(page)
 
 
+def test_sync_box_with_a_long_error_stays_readable(page):
+    page.evaluate("window.__cloud = { state: 'error', fix: 'drive', error: 'Your connection script isn\\'t allowed to use your Google Drive yet ' + 'x'.repeat(300) }; openSettings(false, 'sheet'); 1")
+    page.wait_for_timeout(1500)
+    page.evaluate("api.cloud_status().then(c => { state.cloud = c; paintSyncBox(); }); 1")
+    page.wait_for_timeout(300)
+    line = page.locator("#syncBox .syncline")
+    for sel in ("b", "[data-syncnow]", "[data-openscript]"):
+        box = line.locator(sel).bounding_box()
+        assert box["height"] < 40, (sel, box)        # one line, not stacked letter by letter
+    assert "Google Drive" in line.inner_text()
+    page.evaluate("window.__opened = []; api.open = u => window.__opened.push(u); 1")
+    line.locator("[data-openscript]").click()
+    assert page.evaluate("window.__opened") == ["https://script.google.com/home"]
+    page.evaluate("window.__cloud = {}; $('#settings').close(); 1")
+    ok(page)
+
+
 def test_a_new_device_joins_with_a_code(page):
     page.evaluate("afterConnect({ need_code: 'Backlog' }); 1")
     page.wait_for_timeout(400)

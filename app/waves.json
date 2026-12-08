@@ -502,6 +502,14 @@
      "Opening Masterlog while the one that started with Windows is still waking up brings that one to the front instead of opening a second",
      "Start with Windows always starts the Masterlog.exe you last opened, not an older copy in another folder"
     ]
+   },
+   {
+    "v": "2.3.5",
+    "date": "2026-12-08",
+    "notes": [
+     "When your connection script isn't allowed to use your Google Drive yet, Sync says how to allow it (once, about a minute) and has an Open Apps Script button, instead of Google's raw message. The phone says so too",
+     "Settings → Sync: the Sync box no longer squeezes its title and buttons into one letter per line when the message is long"
+    ]
    }
   ]
  }

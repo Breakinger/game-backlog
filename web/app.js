@@ -226,7 +226,11 @@ function paintSync() {
   b.className = "sync " + ({ ok: "ok", offline: "err", error: "err" }[S.status] || "busy");
   $("#syncText").textContent = txt;
   b.title = S.error || "";
+  const note = $("#syncNote"), drive = S.status === "error" && NO_DRIVE.test(S.error);
+  note.hidden = !(S.status === "error" && S.error);
+  note.textContent = drive ? "Your connection script isn't allowed to use your Google Drive yet, and your library syncs through it. One time, on your PC: open the script at script.google.com, pick doGet at the top, click Run, then Review permissions → your account → Advanced → Go to the script → Allow." : S.error ? "Couldn't sync: " + S.error : "";
 }
+const NO_DRIVE = /DriveApp\.|auth\/drive/;     // Google's answer, in your Google language, when the script may not use your Drive
 function render() {
   const m = $("#main");
   if (!S.conf?.url) return paintJoin(m, "link");

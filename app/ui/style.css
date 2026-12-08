@@ -2842,6 +2842,8 @@ body.oled-idle #towers { visibility: hidden; }   /* nothing to draw under a blac
 /* ---------- 2.1: sync & security ---------- */
 .syncbox .syncline { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); margin-bottom: 14px; }
 .syncbox .syncline .sync { padding: 0; pointer-events: none; background: none; }
+.syncbox .syncline > b, .syncbox .syncline > button, .syncbox .syncline .sync { flex: none; white-space: nowrap; }
+.syncbox .syncline .syncmsg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .secbox .sec h3 { font-weight: 400; font-size: 15px; margin: 18px 0 6px; color: var(--glass); letter-spacing: .02em; }
 .secbox .row, .snapbox .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .secnote { padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255, 196, 80, .35); background: rgba(255, 196, 80, .06); margin: 6px 0 12px; }
