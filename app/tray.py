@@ -5,14 +5,19 @@ making sure only one Masterlog runs (opening it again brings the running one to 
   stops animating and checking, while card idling carries on.
 - "Start with Windows" adds Masterlog to your own startup list (HKCU\\...\\Run, no admin rights needed), launched with
   --tray: no window, no intro, just the icon until you open it.
-- A second launch finds the first through a small file in Masterlog's folder (a local port and a random token) and
-  asks it to show itself, then exits."""
+- The first thing a Masterlog does is take a lock file in its data folder (instance.lock). Only one can hold it, so
+  two copies started at the same moment (Start with Windows and you opening it while the PC is still waking up)
+  can't both run. The one without the lock finds the running one through a small file next to it (a local port and a
+  random token), asks it to show itself, then exits. If the running one is still starting, it keeps asking for a while.
+- Start with Windows always points at the Masterlog.exe you last opened, so a moved or re-downloaded copy doesn't
+  leave Windows starting an old one somewhere else."""
 import json
 import os
 import secrets
 import socket
 import sys
 import threading
+import time
 
 WINDOWS = sys.platform == "win32"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -49,6 +54,21 @@ def startup_enabled():
         return False
 
 
+def keep_startup_current():
+    """Start with Windows is on but names another Masterlog.exe (moved, re-downloaded, or an old copy): point it here."""
+    cmd = startup_command()
+    if not (WINDOWS and cmd and startup_enabled()):
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            if winreg.QueryValueEx(k, RUN_NAME)[0] == cmd:
+                return False
+    except OSError:
+        return False
+    return set_startup(True) is None
+
+
 def set_startup(on):
     """Adds or removes Masterlog in your own startup list. Returns an error message or None."""
     if not WINDOWS:
@@ -76,8 +96,46 @@ def set_startup(on):
 class Instance:
     def __init__(self, data_dir):
         self.path = os.path.join(data_dir, "instance.json")
-        self.on_show = None
+        self.lock_path = os.path.join(data_dir, "instance.lock")
+        self.wanted = False          # someone asked this one to show itself before its window was made
+        self.on_show = lambda: setattr(self, "wanted", True)
         self.sock = None
+        self.closed = False
+        self._lock = None
+
+    def _take_lock(self):
+        """True when this Masterlog now holds the lock (Windows and Linux both let go of it when the process ends)."""
+        if self._lock is not None:
+            return True
+        fd = None
+        try:
+            fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+            if WINDOWS:
+                import msvcrt
+                os.lseek(fd, 0, 0)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            if fd is not None:
+                os.close(fd)
+            return False
+        self._lock = fd
+        return True
+
+    def claim(self, wait=20.0):
+        """True when this copy should run. Otherwise another Masterlog is running and has been asked to come to the
+        front. A copy that's still starting may not answer yet, so keep asking for a while instead of opening a second."""
+        end = time.time() + wait
+        while True:
+            if self._take_lock():
+                return True
+            if self.ask_running_to_show():
+                return False
+            if time.time() > end:
+                return True      # it holds the lock but never answers: don't leave you without a Masterlog
+            time.sleep(0.25)
 
     def ask_running_to_show(self):
         """True when another Masterlog is running and has been asked to come to the front."""
@@ -85,23 +143,11 @@ class Instance:
             with open(self.path, encoding="utf-8") as f:
                 info = json.load(f)
             with socket.create_connection(("127.0.0.1", int(info["port"])), timeout=1.5) as s:
+                s.settimeout(5)      # a copy that's busy starting can take a moment to answer
                 s.sendall((str(info["token"]) + " show\n").encode())
                 return s.recv(16).startswith(b"ok")
         except Exception:
             return False
-
-    def wait_for_previous(self, seconds=8):
-        """After an update: give the old copy a moment to close (it lets go of the lock before starting this one)."""
-        import time
-        end = time.time() + seconds
-        while time.time() < end and os.path.exists(self.path):
-            try:
-                with open(self.path, encoding="utf-8") as f:
-                    port = int(json.load(f)["port"])
-                socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
-            except Exception:
-                return          # nothing answers: the old copy is gone
-            time.sleep(0.25)
 
     def serve(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -122,7 +168,7 @@ class Instance:
                 try:
                     conn.settimeout(2)
                     line = conn.recv(128).decode("utf-8", "replace").strip()
-                    if line == token + " show":
+                    if line == token + " show" and not self.closed:     # a closing copy doesn't answer
                         conn.sendall(b"ok")
                         if self.on_show:
                             self.on_show()
@@ -133,14 +179,29 @@ class Instance:
         threading.Thread(target=loop, daemon=True, name="single instance").start()
 
     def release(self):
+        self.closed = True
         try:
             if self.sock:
+                try:
+                    self.sock.shutdown(socket.SHUT_RDWR)   # wakes the waiting accept (closing alone doesn't on Linux)
+                except OSError:
+                    pass
                 self.sock.close()
             with open(self.path, encoding="utf-8") as f:
                 if json.load(f).get("pid") == os.getpid():
                     os.remove(self.path)
         except Exception:
             pass
+        fd, self._lock = self._lock, None
+        if fd is not None:
+            try:
+                if WINDOWS:
+                    import msvcrt
+                    os.lseek(fd, 0, 0)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                os.close(fd)
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------- the icon

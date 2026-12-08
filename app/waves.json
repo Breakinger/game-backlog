@@ -493,6 +493,15 @@
      "Effects: Off now keeps the background and holiday scenery still too",
      "A safe start without the graphics card no longer carries over into the Masterlog that opens after an update, or into launchers Masterlog opens"
     ]
+   },
+   {
+    "v": "2.3.4",
+    "date": "2026-12-08",
+    "notes": [
+     "Only one Masterlog opens at a time, even when Start with Windows and you open it at the same moment. Before, two copies could both start before either noticed the other",
+     "Opening Masterlog while the one that started with Windows is still waking up brings that one to the front instead of opening a second",
+     "Start with Windows always starts the Masterlog.exe you last opened, not an older copy in another folder"
+    ]
    }
   ]
  }

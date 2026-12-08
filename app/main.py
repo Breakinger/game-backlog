@@ -3677,20 +3677,22 @@ def main():
     if "--smoketest" in sys.argv:
         smoketest()
     import tray
-    api = Api()
-    # one Masterlog at a time: opening it again brings the running one to the front
-    inst = tray.Instance(api._dir)
-    if "--takeover" in sys.argv:
-        inst.wait_for_previous()             # after an update: the old copy is closing; don't hand back to it
-    elif inst.ask_running_to_show():
+    # one Masterlog at a time, settled before anything else starts: opening it again brings the running one to the
+    # front. After an update (--takeover) the old copy has already let go, so this one simply takes over.
+    inst = tray.Instance(data_dir())
+    if not inst.claim():
         sys.exit(0)
     inst.serve()
     platforms.BEFORE_RELAUNCH[:] = [inst.release]
+    try:
+        tray.keep_startup_current()          # Start with Windows names this Masterlog.exe, not a moved or older one
+    except Exception:
+        pass
+    api = Api()
     threading.Thread(target=lambda: (time.sleep(20), updater.clean_leftovers()), daemon=True).start()
     api._instance = inst
-    inst.on_show = api._show_window
-    # started with Windows: no window and no intro, just the tray icon until you open it
-    api._start_hidden = "--tray" in sys.argv and tray.available()
+    # started with Windows: no window and no intro, just the tray icon until you open it (unless you already asked)
+    api._start_hidden = "--tray" in sys.argv and tray.available() and not inst.wanted
     # let the startup sound and ambience play without waiting for a click; scroll smoothly on the graphics card
     flags = ["--autoplay-policy=no-user-gesture-required",
              "--disable-smooth-scrolling" if api._settings.get("smooth_scroll") is False else "--enable-smooth-scrolling"]
@@ -3720,6 +3722,9 @@ def main():
     except TypeError:   # an older pywebview without 'maximized'
         api._window = webview.create_window("Masterlog", ui_url or resource(os.path.join("ui", "index.html")), js_api=api, hidden=api._start_hidden, **kw)
     api._fullscreen = full
+    inst.on_show = api._show_window
+    if api._start_hidden and inst.wanted:   # you opened Masterlog while this one was still making its window
+        threading.Thread(target=api._show_window, daemon=True).start()
     api._window.events.closed += lambda *a: (api._cards.shutdown(), api._tray_stop(), inst.release())
     api._window.events.closing += api._on_closing
     if api._start_hidden or api._settings.get("close_to_tray"):
