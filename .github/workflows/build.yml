@@ -13,7 +13,8 @@ env:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    # Playwright's --with-deps has no package list for ubuntu-latest = 26.04 yet (fonts-unifont, xfonts-* missing)
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.ver.outputs.version }}
       title: ${{ steps.ver.outputs.title }}
