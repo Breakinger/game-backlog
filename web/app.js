@@ -202,20 +202,53 @@ function norm(s) {
   return String(s).toLowerCase().replace(/&/g, "and").replace(/[™®©:'’!.,\-–()]/g, " ")
     .replace(/\b(the|edition|remastered|remake|definitive|goty|game of the year)\b/g, " ").replace(/\s+/g, " ").trim();
 }
-async function loadCovers(state) {
-  const picked = state.covers?.data || {}, files = state.files?.data || {};
-  for (const [k, c] of Object.entries(picked)) if (typeof c?.url === "string" && c.url.startsWith("https://")) S.covers[k] = c.url;
-  const cache = (await idb.get("covers")) || {};
-  for (const [name, f] of Object.entries(files)) {
-    if (!name.startsWith("cover-") || typeof f?.key !== "string" || !/\.(jpe?g|png|webp)$/.test(name)) continue;
-    if (cache[name]?.t !== f.t) {
-      try { const r = await authed({ action: "file_get", name }); cache[name] = { t: f.t, key: f.key, uri: `data:image/${name.endsWith(".png") ? "png" : name.endsWith(".webp") ? "webp" : "jpeg"};base64,${r.data}` }; }
-      catch { continue; }
-    }
-    S.covers[f.key] = cache[name].uri;
+let coversBusy = false, coversSaved = 0;
+const COVER_LANES = 4;            // covers fetched side by side; each one appears as soon as it arrives
+const coverMime = name => name.endsWith(".png") ? "png" : name.endsWith(".webp") ? "webp" : "jpeg";
+function showCover(key) {
+  const uri = S.covers[key];
+  if (!uri) return;
+  for (const el of document.querySelectorAll(`.cv[data-cv="${CSS.escape(key)}"]`)) {
+    if (el.querySelector("img")?.getAttribute("src") === uri) continue;
+    const img = document.createElement("img"); img.alt = ""; img.loading = "lazy"; img.src = uri;
+    el.replaceChildren(img);
   }
-  await idb.set("covers", cache);
-  render();
+}
+async function loadCovers(state) {
+  if (coversBusy) return;
+  coversBusy = true;
+  try {
+    const picked = state.covers?.data || {}, files = state.files?.data || {};
+    const links = {};
+    for (const [k, c] of Object.entries(picked)) if (typeof c?.url === "string" && c.url.startsWith("https://")) { S.covers[k] = links[k] = c.url; showCover(k); }
+    idb.set("coverlinks", links);
+    const cache = (await idb.get("covers")) || {}, todo = [];
+    for (const [name, f] of Object.entries(files)) {
+      if (!name.startsWith("cover-") || typeof f?.key !== "string" || !/\.(jpe?g|png|webp)$/.test(name)) continue;
+      if (cache[name]?.t === f.t) { S.covers[f.key] = cache[name].uri; showCover(f.key); }
+      else todo.push([name, f]);
+    }
+    let got = 0;
+    const lane = async () => {
+      for (let job; (job = todo.shift());) {
+        const [name, f] = job;
+        try {
+          const r = await authed({ action: "file_get", name });
+          if (typeof r?.data !== "string") continue;
+          cache[name] = { t: f.t, key: f.key, uri: `data:image/${coverMime(name)};base64,${r.data}` };
+        } catch { continue; }
+        S.covers[f.key] = cache[name].uri; showCover(f.key);
+        if (++got % 8 === 0) await idb.set("covers", cache);   // a closed app keeps what already arrived
+      }
+    };
+    await Promise.all(Array.from({ length: COVER_LANES }, lane));
+    if (got || !coversSaved) { await idb.set("covers", cache); coversSaved = 1; }
+  } finally { coversBusy = false; }
+}
+async function cachedCovers() {
+  const cache = (await idb.get("covers")) || {}, links = (await idb.get("coverlinks")) || {};
+  for (const c of Object.values(cache)) if (typeof c?.key === "string" && typeof c?.uri === "string" && c.uri.startsWith("data:image/")) S.covers[c.key] = c.uri;
+  for (const [k, u] of Object.entries(links)) if (typeof u === "string" && u.startsWith("https://")) S.covers[k] = u;
 }
 
 /* ---------- screens ---------- */
@@ -246,7 +279,7 @@ function render() {
     ${S.status === "nokey" ? `<p class="note">${esc(S.error)}</p>` : ""}
     <ul class="list">${items.slice(0, 400).map(g => {
       const name = g.game || g.book || "", cover = S.covers[norm(name)];
-      return `<li><button type="button" data-open="${esc(g.u)}"><span class="cv">${cover ? `<img alt="" loading="lazy" src="${esc(cover)}">` : `<i>${esc(name.slice(0, 18))}</i>`}</span>
+      return `<li><button type="button" data-open="${esc(g.u)}"><span class="cv" data-cv="${esc(norm(name))}">${cover ? `<img alt="" loading="lazy" src="${esc(cover)}">` : `<i>${esc(name.slice(0, 18))}</i>`}</span>
         <span class="tx"><b>${esc(name)}</b><small>${esc(isBooks ? [g.author, st(g)].filter(Boolean).join(" · ") : [g.platform, st(g), g.hours ? `${g.hours} h` : ""].filter(Boolean).join(" · "))}</small></span></button></li>`;
     }).join("") || `<li class="empty">${Object.keys(S.lib.rows).length ? "Nothing here." : !S.conf?.seal ? "Waiting for your PC to send the key. Open Masterlog on your PC: it takes a few seconds once it's open." : "Your library arrives in a moment…"}</li>`}</ul>`;
   const q = $("#q");
@@ -306,7 +339,7 @@ function openItem(uid) {
   const runs = books ? [] : live("plays").filter(p => p.game === f.game);
   const sel = (n, list, v) => `<select name="${n}">${list.map(x => `<option value="${esc(x)}"${x === (v || "") ? " selected" : ""}>${esc(x || "No priority")}</option>`).join("")}</select>`;
   $("#sheetBody").innerHTML = `<form id="editForm" method="dialog">
-    <h2 id="sheetTitle">${esc(f.game || f.book)}</h2>
+    <h2 id="sheetTitle" tabindex="-1" autofocus>${esc(f.game || f.book)}</h2>
     <p class="fine">${esc(books ? [f.author, f.series && `${f.series}${f.number ? ` #${f.number}` : ""}`].filter(Boolean).join(" · ") : [f.platform, f.genre, f.developer].filter(Boolean).join(" · "))}</p>
     <label>Status ${sel("status", statuses.includes(f.status) ? statuses : [f.status || statuses[0], ...statuses], f.status || statuses[0])}</label>
     <label>Priority ${sel("priority", prios, f.priority)}</label>
@@ -317,6 +350,7 @@ function openItem(uid) {
     <label>Notes <textarea name="notes" rows="3">${esc(f.notes)}</textarea></label>
     <div class="row"><button value="cancel" class="ghost">Close</button><button value="save" class="primary">Save</button></div></form>`;
   d.showModal();
+  $("#sheetTitle").focus({ preventScroll: true });   // not the Status list: on iPhone a focused list opens its picker
   $("#editForm").addEventListener("submit", e => {
     if (e.submitter?.value !== "save") return;
     const fd = new FormData(e.target), ch = {};
@@ -344,6 +378,7 @@ addEventListener("online", () => cycle(false));
     try { url = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); } catch {}
     if (validLink(url)) { S.conf = { ...(S.conf || {}), url }; await idb.set("conf", S.conf); }
   }
+  await cachedCovers();
   render(); paintSync();
   if (S.conf?.key) { cycle(false); if (!S.conf.seal) waitForKey(); }
   setInterval(() => { if (!document.hidden) cycle(false); }, 120000);

@@ -125,3 +125,60 @@ def test_phone_joins_reads_and_edits(served, tmp_path):
     assert "Only on the phone" not in {g["name"] for g in pc.store.read()["games"]}
     assert pc.store.meta["epoch"]["v"]["from"] == "pc"
     assert not errors, errors
+
+
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+
+def test_phone_covers_arrive_side_by_side_and_a_game_opens_without_its_status_list(served, tmp_path):
+    """2.3.8: covers come down several at a time and show as each arrives (they came one by one, all at the end),
+    the ones already on the phone show at once on the next open, and opening a game doesn't open the Status picker."""
+    script, key = Script(), os.urandom(32)
+    pc = Device(tmp_path, "pc", script, key)
+    if pc.cloud.timer:
+        pc.cloud.timer.cancel()
+    pc.store.import_sheet(RAW, ["Alan Wake"], "Backlog", {"games": {"Status": ["Library", "Playing", "Completed", "Wishlist"]}})
+    pc.cloud.run()
+    with sync_playwright() as p:
+        exe = os.environ.get("CHROME")
+        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else p.chromium.launch(args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.add_init_script("""(() => { const f = window.fetch; window.inflight = 0; window.most = 0;
+          window.fetch = async (u, o) => { const g = String(o?.body || "").includes('"file_get"');
+            if (g) { inflight++; most = Math.max(most, inflight); }
+            try { return await f(u, o); } finally { if (g) inflight--; } }; })();""")
+        online = {"on": True}
+
+        def answer(route):
+            if not online["on"]:
+                return route.abort()
+            route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                          body=json.dumps(script.answer(json.loads(route.request.post_data or "{}"))))
+        pg.route("https://script.google.com/**", answer)
+        pg.goto(served + "#c=" + base64.urlsafe_b64encode(LINK.encode()).decode().rstrip("="))
+        pg.reload(); pg.wait_for_timeout(800)
+        pg.fill("#code", "123456"); pg.press("#code", "Enter"); pg.wait_for_timeout(1500)
+        names = ["Alan Wake", "Alien: Isolation", "Hades", "Celeste", "Doom", "Inside"]
+        keys = pg.evaluate("ns => ns.map(norm)", names)
+        script.state["files"] = {"t": 1, "data": {f"cover-{i}.png": {"key": k, "t": 5} for i, k in enumerate(keys)}}
+        for i in range(len(keys)):
+            script.files[f"cover-{i}.png"] = PNG
+        script.wrapped["phone"] = pair.wrap(key, script.phone_pub)
+        pg.click("#syncBtn"); pg.wait_for_timeout(2500)
+        pg.click("[data-view=all]"); pg.wait_for_timeout(300)
+        assert pg.locator(".list b").all_inner_texts() == ["Alan Wake", "Alien: Isolation"]
+        assert pg.locator(".list .cv img").count() == 2
+        assert pg.evaluate("most") >= 3, "covers are fetched side by side"
+        # opening a game focuses its title, not the Status list (on iPhone a focused list opens its picker)
+        pg.locator(".list button", has_text="Alien").click(); pg.wait_for_timeout(300)
+        assert pg.evaluate("document.activeElement.id") == "sheetTitle"
+        pg.click("#editForm button[value=cancel]")
+        # next open, offline: the covers already on the phone show straight away
+        online["on"] = False
+        pg.reload(); pg.wait_for_timeout(800)
+        pg.click("[data-view=all]"); pg.wait_for_timeout(300)
+        assert pg.locator(".list .cv img").count() == 2
+        b.close()
+    assert not errors, errors
