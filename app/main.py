@@ -2796,7 +2796,7 @@ class Api:
             self._chrome.tint()
         elif not self._chrome.apply():
             self._chrome.tint()
-        if not self._fullscreen:
+        if not self._fullscreen and not getattr(self, "_start_hidden", False):   # in the tray: maximized when opened
             try:
                 self._chrome.maximize()   # Masterlog always opens maximized (inside the taskbar)
             except Exception:

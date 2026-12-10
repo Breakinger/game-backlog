@@ -41,6 +41,7 @@ if ok:
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.IsZoomed.argtypes = [wintypes.HWND]
     user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.SendMessageW.argtypes = [wintypes.HWND, ctypes.c_uint, wintypes.WPARAM, wintypes.LPARAM]
     user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
     user32.GetAsyncKeyState.restype = ctypes.c_short
@@ -251,7 +252,9 @@ class Chrome:
 
     def maximize(self):
         hwnd = self.hwnd or self._handle()
-        if ok and hwnd and not user32.IsZoomed(hwnd):
+        # never on a hidden window (started with Windows, in the tray): ShowWindow would show it without the web view
+        # knowing, and the web view then never draws: a blank blue window
+        if ok and hwnd and user32.IsWindowVisible(hwnd) and not user32.IsZoomed(hwnd):
             self._on_ui(lambda: user32.ShowWindow(hwnd, SW_MAXIMIZE))
 
     def maximized(self):
