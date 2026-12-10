@@ -67,6 +67,25 @@ async function refreshUpdated() {
   const changed = JSON.stringify(Object.keys(res).sort()) !== JSON.stringify(Object.keys(state.updated).sort());
   state.updated = res;
   if (changed) bgRender(true);
+  noteMajor(res);
+}
+/* a game you own just got a major update or expansion: say so once, louder than a patch */
+function noteMajor(res) {
+  const told = uiGet("major_told", {}), fresh = [];
+  for (const [name, u] of Object.entries(res)) {
+    const key = `${Math.floor(u.date / 86400)}|${u.title}`;
+    if (!u.major || told[name] === key) continue;
+    told[name] = key;
+    const g = state.games.find(x => x.name === name);
+    if (g && owned(g)) fresh.push([name, u]);
+  }
+  if (!fresh.length) return;
+  for (const n of Object.keys(told)) if (!res[n]) delete told[n];     // forget the ones that aren't new any more
+  uiSet("major_told", told);
+  try { FX.play.notify(); } catch {}
+  const [name, u] = fresh[0];
+  toast(fresh.length === 1 ? `${u.major}: ${name}. ${u.title}` : `${fresh.length} of your games just got a major update or expansion: ${fresh.map(f => f[0]).slice(0, 3).join(", ")}${fresh.length > 3 ? "…" : ""}`,
+    "major", { label: "Open", run: () => openGameByName(name) });
 }
 
 /* ---------- updates ---------- */

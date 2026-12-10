@@ -187,9 +187,29 @@ from lore import wikipedia  # noqa: E402  (Wikipedia wants apps to say who they 
 # ---------------- news ----------------
 
 CLAN_BASE = 103582791429521408
-EVENT_KIND = {14: "major", 13: "update", 12: "minor", 10: "release", 28: "news"}
+# Steam types every post itself: 14 is what its store shows as MAJOR UPDATE, 15 a DLC coming out
+EVENT_KIND = {14: "major", 13: "update", 12: "minor", 10: "release", 15: "dlc", 28: "news"}
 MINOR_RE = re.compile(r"\b(hot-?fix|bug ?fix|patch notes|known issues|maintenance|server)\b", re.I)
 MAJOR_RE = re.compile(r"\b(major update|expansion|new season|season \d+|chapter \d+|update \d+|out now|launches|1\.0|dlc)\b", re.I)
+# not a major update or expansion, whatever the post says: supporter and cosmetic packs, soundtracks, Prime Access, sales
+SMALL_RE = re.compile(r"\b(supporters?|cosmetics?|skins?|soundtrack|ost|artbook|art book|wallpapers?|costumes?|outfits?|"
+                      r"bundle|starter|prime access|premium|deluxe upgrade|currency|sale|free weekend|"
+                      r"(?<!expansion )packs?)\b", re.I)
+EXPANSION_RE = re.compile(r"\b(expansion|dlc)\b", re.I)
+
+
+def major_label(item):
+    """'Major update', 'Major expansion' or None for one post (Steam's own type first, the title second)."""
+    title, etype = item.get("title") or "", item.get("etype")
+    if SMALL_RE.search(title) or item.get("upcoming"):
+        return None
+    if etype is None:       # Steam's older news feed: only the developer's own post saying so
+        ok = item.get("source") == "Steam" and item.get("patch") and re.search(r"\b(major (content )?update|expansion)\b", title, re.I)
+    else:                   # Steam's own label: 14 Major update, 15 a DLC (packs were left out above)
+        ok = etype in (14, 15)
+    if not ok:
+        return None
+    return "Major expansion" if etype == 15 or re.search(r"\bexpansion\b", title, re.I) else "Major update"
 
 
 def _img_from(text):
@@ -216,7 +236,8 @@ def steam_events(appid, count=30):
             arr = [x for x in (jd.get(key) or []) if x]
             return f"https://clan.akamai.steamstatic.com/images/{clan}/{arr[0]}" if arr and clan and clan > 0 else None
         title = html.unescape(ev.get("event_name") or body.get("headline") or "")
-        kind = EVENT_KIND.get(int(ev.get("event_type") or 0), "news")
+        etype = int(ev.get("event_type") or 0)
+        kind = EVENT_KIND.get(etype, "news")
         if kind in ("news", "update") and MINOR_RE.search(title):
             kind = "minor"
         if kind == "update" and MAJOR_RE.search(title):
@@ -227,8 +248,9 @@ def steam_events(appid, count=30):
             "url": f"https://store.steampowered.com/news/app/{appid}/view/{body.get('gid') or ev.get('gid')}",
             "source": "Steam", "summary": _clean(body.get("body", ""), 320),
             "thumb": img("localized_capsule_image") or img("localized_title_image") or _img_from(body.get("body")),
-            "kind": kind, "patch": kind in ("minor", "update", "major"), "upcoming": start > time.time(),
+            "kind": kind, "patch": kind in ("minor", "update", "major"), "upcoming": start > time.time(), "etype": etype,
         })
+        out[-1]["major"] = major_label(out[-1])
     return out
 
 
@@ -246,6 +268,7 @@ def steam_news(appid, count=12):
             "summary": _clean(it.get("contents", "")), "thumb": _img_from(it.get("contents")),
             "patch": patch, "kind": ("minor" if MINOR_RE.search(title) else "major" if MAJOR_RE.search(title) else "update") if patch else "news",
         })
+        out[-1]["major"] = major_label(out[-1])
     return out
 
 
@@ -613,20 +636,23 @@ class Info:
     # ----- milestones for live-service games -----
     def milestones(self, game):
         items = self.news(game)
-        out = [i for i in items if i.get("kind") in ("major", "release") or (i.get("kind") == "update" and i.get("thumb"))]
+        out = [i for i in items if i.get("kind") in ("major", "release") or i.get("major") or (i.get("kind") == "update" and i.get("thumb"))]
         return sorted(out, key=lambda i: -(i.get("start") or i["date"]))[:24]
 
     # ----- "Newly updated!" -----
     def _remember_update(self, game, items):
         cutoff = time.time() - NEW_UPDATE_DAYS * DAY
-        patch = next((i for i in items if i.get("patch") and i["date"] >= cutoff), None)
-        self.cache.put("updated", self._key(game), patch and {"date": patch["date"], "title": patch["title"], "url": patch["url"]})
+        # a major update or expansion in the window wins over the small patches that follow it
+        major = next(((i, i["major"]) for i in items if i["date"] >= cutoff and i.get("major")), None)
+        patch = major[0] if major else next((i for i in items if i.get("patch") and i["date"] >= cutoff), None)
+        self.cache.put("updated2", self._key(game), patch and {"date": patch["date"], "title": patch["title"], "url": patch["url"],
+                                                               "major": major[1] if major else None, "thumb": patch.get("thumb")})
 
     def updated(self, games):
         """Known 'newly updated' flags; starts a slow background check for the rest."""
         out, todo = {}, []
         for g in games:
-            e = self.cache.data.get("updated", {}).get(self._key(g))
+            e = self.cache.data.get("updated2", {}).get(self._key(g))
             if e and time.time() - e["t"] < TTL["updated"]:
                 if e["v"]:
                     out[g["name"]] = e["v"]

@@ -58,7 +58,7 @@ function runsSectionHTML(g) {
     ? `<li class="run first"><span class="rnum">Run 1</span><div class="rbody"><b>First playthrough</b><small>${esc(plat(g.platform).label)}${g.completed ? ` · finished ${fmtDate(g.completed)}` : ""}</small></div><span class="rstate st-Finished">Finished</span></li>` : "";
   const upd = state.updated[g.name];
   const hasExp = runs.some(p => p.kind === "Expansion" && RUN_LIVE.has(p.state));
-  const nudge = state.canEdit && upd && g.status === "Completed" && !hasExp
+  const nudge = state.canEdit && upd?.major && g.status === "Completed" && !hasExp
     ? `<div class="runnudge"><span>New since you finished it: <b>${esc(upd.title || "a big update")}</b></span><button type="button" class="ghost small" data-runnew="Expansion" data-runfor="${esc(upd.title || "")}">Line up an Expansion run</button></div>` : "";
   const row = p => {
     const k = RUN_KIND[p.kind] || RUN_KIND.Vanilla;

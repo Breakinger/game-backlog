@@ -25,7 +25,8 @@ function caseHTML(g, o = {}) {
   else if (g.priority === "Extreme" || g.priority === "High") badge = `<span class="badge" style="color:${PRIO_COLOR[g.priority]}">${g.priority}</span>`;
   const rkn = rankOf(g);
   const medals = medalsHTML(g);
-  const fresh = state.updated[g.name] ? `<span class="freshline" title="${esc(state.updated[g.name].title || "")}"><i></i>Newly updated!</span>` : "";
+  const upd = state.updated[g.name];
+  const fresh = upd ? `<span class="freshline${upd.major ? " major" : ""}" title="${esc(upd.title || "")}"><i></i>${upd.major ? esc(upd.major) : "Newly updated!"}</span>` : "";
   const upOwned = g.upgrade_owned || factsOf(g).ps5_version;
   const up = g.upgrade && UPGRADE_TO[g.platform] && g.upgrade !== "No upgrade" ? `<span class="tag up ${upOwned ? "owned" : g.upgrade.startsWith("Free") ? "free" : "paid"}" title="${esc(upgradeLabel(g))}${upOwned ? " · you own the upgrade" : ""}">${upOwned ? `${esc(UPGRADE_TO[g.platform].replace("PlayStation ", "PS").replace("Nintendo ", ""))} ✓` : `${g.upgrade.startsWith("Free") ? "FREE" : "PAID"} ↑`}</span>` : "";
   const cached = covers.get(coverKey(g));
@@ -166,7 +167,9 @@ const byPrio = (a, b) => (PRIO_ORDER[a.priority] ?? 9) - (PRIO_ORDER[b.priority]
 const byDone = (a, b) => (b.completed || "").localeCompare(a.completed || "");
 function shelves() {
   const G = collapse(withCopies(state.games)), year = new Date().getFullYear(), RUNS = rerunItems();
-  const fresh = G.filter(g => state.updated[g.name] && owned(g) && g.status !== "Completed");
+  // major updates and expansions first (finished games too: a big expansion is a reason to go back)
+  const fresh = G.filter(g => state.updated[g.name] && owned(g) && (g.status !== "Completed" || state.updated[g.name].major))
+    .sort((a, b) => !!state.updated[b.name].major - !!state.updated[a.name].major);
   return [
     recentShelf(G, RUNS),   // Recent games, then Continue playing (part 8i)
     installedShelf(G),
@@ -452,8 +455,9 @@ function baseTitle(name) {
   return { base: n, year };
 }
 const dupsOf = new WeakMap();   // main copy -> the other copies
+// a copy only seen on a linked account never takes the top from the row you keep (you set Warframe to Steam: Steam stays on top)
 function copyRank(g) {
-  return [-versionScore(g.name), g.format === "Physical" ? 0 : 1, (PLAT_RANK.indexOf(g.platform) + 1) || 99, g.status === "Wishlist" ? 1 : 0];
+  return [-versionScore(g.name), g.virtual ? 1 : 0, g.format === "Physical" ? 0 : 1, (PLAT_RANK.indexOf(g.platform) + 1) || 99, g.status === "Wishlist" ? 1 : 0];
 }
 /* copies you own on a linked account but the sheet lists elsewhere (Assassin's Creed II on Ubisoft Connect, owned on Steam too) */
 let virtualCopies = [], virtualKey = "";

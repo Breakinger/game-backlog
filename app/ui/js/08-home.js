@@ -383,6 +383,7 @@ async function fillWhatsNew() {
   if (!box) return;
   const cutoff = Date.now() / 1000 - 21 * 86400;
   const rank = { major: 0, release: 0, update: 1, minor: 2, news: 3 };
+  for (const i of d.items || []) if (i.major) i.kind = "major";      // Steam's MAJOR UPDATE and expansions lead the row
   const seen = new Set();
   const items = (d.items || []).filter(i => (i.date >= cutoff || i.upcoming) && (i.kind !== "news" || i.thumb) && i.status !== "Wishlist")
     .sort((a, b) => (rank[a.kind] ?? 3) - (rank[b.kind] ?? 3) || b.date - a.date)
@@ -395,7 +396,7 @@ async function fillWhatsNew() {
     <div class="wn-car">
       <button type="button" class="wn-arrow prev" data-wn="-1" aria-label="Newer updates" title="Newer" disabled><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="wn-row">${items.map(i => `<article class="wn" data-url="${esc(i.url || "")}" tabindex="0">
-        <div class="wn-art">${i.thumb ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(i.thumb)}">` : `<span>${esc(i.game)}</span>`}<span class="wn-kind k-${esc(i.kind || "news")}">${esc(KIND_LABEL[i.kind] || "News")}</span></div>
+        <div class="wn-art">${i.thumb ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(i.thumb)}">` : `<span>${esc(i.game)}</span>`}<span class="wn-kind k-${i.major ? "big" : esc(i.kind || "news")}">${esc(kindLabel(i))}</span></div>
         <div class="wn-text"><h3>${esc(i.title)}</h3>
         <small><b>${esc(i.game)}</b><span>${esc(i.upcoming && i.start ? `starts ${fmtDateTime(i.start)}` : ago(i.date))}</span></small></div></article>`).join("")}</div>
       <button type="button" class="wn-arrow next" data-wn="1" aria-label="Older updates" title="Older"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
@@ -456,7 +457,9 @@ const NEWS_INFO = {
   yours: "Patches, major updates and news for the games you're playing, own and want.",
   leaks: "Posts from the subreddits you follow, newest first. Comments stay on Reddit.",
 };
-const KIND_LABEL = { major: "Major update", update: "Update", minor: "Patch", release: "Release", news: "News" };
+const KIND_LABEL = { major: "Update", update: "Update", minor: "Patch", release: "Release", dlc: "DLC", news: "News" };
+// "Major update" / "Major expansion" only where Steam itself says so (and never for supporter or cosmetic packs: info.major_label)
+const kindLabel = i => i.major || KIND_LABEL[i.kind] || i.kind || "News";
 const newsState = { data: {}, source: {}, loading: {}, seen: {}, kind: "all" };
 /* small things to remember between runs (what you've seen), kept in Masterlog's settings */
 function uiGet(k, d) { return (state.settings.ui_state || {})[k] ?? d; }
@@ -505,7 +508,7 @@ function leakRowHTML(it, seenBefore) {
 }
 function newsItemHTML(it, lead, sec, seenBefore) {
   const fresh = seenBefore && it.date > seenBefore;
-  const kind = sec !== "leaks" && it.kind && it.kind !== "news" ? `<span class="nk k-${esc(it.kind)}">${esc(KIND_LABEL[it.kind] || it.kind)}</span>` : "";
+  const kind = sec !== "leaks" && (it.major || it.kind && it.kind !== "news") ? `<span class="nk k-${it.major ? "big" : esc(it.kind)}">${esc(kindLabel(it))}</span>` : "";
   const flair = it.flair ? `<span class="nflair${sec === "leaks" ? " f-" + esc(it.kind || "other") : ""}">${esc(it.flair)}</span>` : "";
   const game = it.game ? `<span class="ngame">${esc(it.game)}</span>` : "";
   const when = it.upcoming && it.start ? `Starts ${fmtDateTime(it.start)}` : ago(it.date);
