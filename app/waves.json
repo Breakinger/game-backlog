@@ -526,6 +526,14 @@
      "Newly updated on Home puts major updates and expansions first, and a big expansion for a game you finished shows there too. Line up an Expansion run only shows for those, not for every patch",
      "The platform you set stays on top: Warframe set to Steam no longer flips back to PS5 because your PlayStation account has it too. That copy now sits behind it"
     ]
+   },
+   {
+    "v": "2.3.8",
+    "date": "2026-12-11",
+    "notes": [
+     "Phone: covers download four at a time and each one shows as soon as it arrives, instead of one by one with nothing until the last. Covers already on the phone show straight away when you open the app",
+     "Phone: opening a game no longer pops up the Status picker by itself"
+    ]
    }
   ]
  }
