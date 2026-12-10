@@ -827,6 +827,15 @@ body.away *, body.away *::before, body.away *::after { animation-play-state: pau
   color: #0B1A05; background: #BEEE11; box-shadow: 0 0 12px rgba(190, 238, 17, .45); }
 .freshline i { width: 7px; height: 7px; border-radius: 50%; background: #0B1A05; animation: freshpulse 1.6s ease-in-out infinite; }
 @keyframes freshpulse { 50% { opacity: .25; } }
+/* Steam's MAJOR UPDATE: blue, and louder than a patch */
+.freshline.major { color: #fff; background: linear-gradient(90deg, #1A9FFF, #2B5BD7); box-shadow: 0 0 14px rgba(26, 159, 255, .55); text-transform: uppercase; letter-spacing: .04em; }
+.freshline.major i { background: #fff; }
+.pill-major { background: linear-gradient(90deg, #1A9FFF, #2B5BD7) !important; color: #fff !important; text-transform: uppercase; letter-spacing: .04em; }
+.fresh-dot.major { background: #1A9FFF; color: #fff; }
+.freshbar.major { background: linear-gradient(90deg, rgba(26, 159, 255, .22), rgba(43, 91, 215, .08)); border-color: rgba(26, 159, 255, .7); }
+.freshbar.major b { color: #59BFFF; text-transform: uppercase; letter-spacing: .04em; }
+.news .ntag.bigup, .milestones .ntag.bigup, .ntags .k-big, .wn-kind.k-big { background: #1A9FFF; color: #fff; text-transform: uppercase; letter-spacing: .04em; }
+.toast.major { border-color: rgba(26, 159, 255, .9); background: linear-gradient(90deg, #0E2A55, #13224D); box-shadow: 0 0 24px rgba(26, 159, 255, .35); }
 
 .shelf-row .case { --case-w: calc(150px * var(--scale)); }
 .year .detail .case { --case-w: calc(112px * var(--scale)); flex-basis: calc(112px * var(--scale)); }

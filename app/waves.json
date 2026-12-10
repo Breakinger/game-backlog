@@ -517,6 +517,15 @@
     "notes": [
      "Starting with Windows no longer opens a blank blue window: Masterlog stays in the tray until you open it, and then draws as usual"
     ]
+   },
+   {
+    "v": "2.3.7",
+    "date": "2026-12-10",
+    "notes": [
+     "Major updates and expansions stand out, like on Steam: a blue MAJOR UPDATE or MAJOR EXPANSION badge on the cover, in the list and on the game page, the same tag in News and What's new, and a notification the first time. It goes by Steam's own label, so supporter packs, cosmetic packs, soundtracks and Prime Access never count",
+     "Newly updated on Home puts major updates and expansions first, and a big expansion for a game you finished shows there too. Line up an Expansion run only shows for those, not for every patch",
+     "The platform you set stays on top: Warframe set to Steam no longer flips back to PS5 because your PlayStation account has it too. That copy now sits behind it"
+    ]
    }
   ]
  }
