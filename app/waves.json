@@ -510,6 +510,13 @@
      "When your connection script isn't allowed to use your Google Drive yet, Sync says how to allow it (once, about a minute) and has an Open Apps Script button, instead of Google's raw message. The phone says so too",
      "Settings → Sync: the Sync box no longer squeezes its title and buttons into one letter per line when the message is long"
     ]
+   },
+   {
+    "v": "2.3.6",
+    "date": "2026-12-10",
+    "notes": [
+     "Starting with Windows no longer opens a blank blue window: Masterlog stays in the tray until you open it, and then draws as usual"
+    ]
    }
   ]
  }
