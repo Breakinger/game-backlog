@@ -205,11 +205,11 @@ function retroHTML() {
   const sc = d.scan, dr = (d.drives || []).find(x => x.root === d.drive), cur = retroPillar();
   const used = sc && sc.total ? 1 - sc.free / sc.total : 0;
   const hero = `<section class="rhero"><div class="rdisc" aria-hidden="true"></div>
-    <div class="rhtext"><div class="mkick"><i></i>PS2 · PS1</div><h1>Retro Bay</h1>
-      <div class="rdrive ${sc ? "on" : ""}">${RICON.drive}<span>${sc ? esc(`${dr?.label || d.drive} · ${(dr?.fs || "").replace("EXFAT", "exFAT")}`) : "Plug in your PS2's drive"}</span>
+    <div class="rhtext"><h1>Retro Bay</h1>
+      <div class="rdrive ${sc ? "on" : ""}">${RICON.drive}<span>${sc ? esc(`${dr?.label || d.drive} · ${(dr?.fs || "").replace("EXFAT", "exFAT")}`) : "No PS2 drive plugged in"}</span>
         ${sc ? `<span class="rspace" title="${fmtSize(sc.total - sc.free)} used of ${fmtSize(sc.total)}"><i style="width:${Math.round(used * 100)}%"></i></span><small>${fmtSize(sc.free)} free</small>` : ""}
         <button class="ghost small" data-rlook title="Look for the drive again">⟳</button>
-        ${(d.drives || []).length > 1 ? `<select id="retroDrive" aria-label="Drive">${d.drives.map(x => `<option value="${esc(x.root)}" ${x.root === d.drive ? "selected" : ""}>${esc(`${x.label || x.root} (${x.root})`)}</option>`).join("")}</select>` : ""}</div></div></section>`;
+        ${driveChoice(d)}</div></div></section>`;
   const nav = `<nav class="rpillars" aria-label="Retro Bay">${RPILLARS.map(([k, l, c]) => `<button type="button" class="rpil ${k === cur ? "on" : ""}" data-rpillar="${k}" style="--pc:${c}" aria-pressed="${k === cur}">
       <span class="ric">${RICON[k]}</span><b>${l}</b><small>${esc(pillarStatus(k))}</small></button>`).join("")}</nav>`;
   const body = { play: playPillar, picks: picksPillar, drive: drivePillar, picture: picturePillar, copy: copyPillar, burn: burnPillar, saves: savesPillar, sites: sitesPillar }[cur]();
@@ -218,6 +218,13 @@ function retroHTML() {
     <div id="retroJobs" class="rjobs">${jobsHTML()}</div>
     <section class="rpanel" style="--pc:${color}"><header><span class="ric">${RICON[cur]}</span><h2>${label}</h2>${body.side ? `<div class="rside">${body.side}</div>` : ""}</header>${body.html}</section>
   </div>`;
+}
+/* only drives with Open PS2 Loader's folders are offered; another drive only when you ask for it */
+function driveChoice(d) {
+  const opl = (d.drives || []).filter(x => x.opl || x.root === d.drive), other = (d.drives || []).filter(x => !opl.includes(x));
+  if (opl.length < 2 && !other.length) return "";
+  return `<select id="retroDrive" aria-label="Drive">${opl.map(x => `<option value="${esc(x.root)}" ${x.root === d.drive ? "selected" : ""}>${esc(`${x.label || x.root} (${x.root})`)}</option>`).join("")}
+    ${!d.drive ? `<option value="" selected>Pick a drive</option>` : ""}${other.length ? `<optgroup label="Not set up for OPL yet">${other.map(x => `<option value="${esc(x.root)}">${esc(`${x.label || x.root} (${x.root}, ${x.fs})`)}</option>`).join("")}</optgroup>` : ""}</select>`;
 }
 const needDrive = what => `<div class="rempty">${RICON.drive}<b>Plug in your PS2's drive</b><small>The USB stick or hard drive Open PS2 Loader plays from. ${esc(what)}</small><button class="ghost" data-rlook>⟳ Look again</button></div>`;
 const tip = t => `<span class="rtip" tabindex="0" title="${esc(t)}" aria-label="${esc(t)}">?</span>`;
@@ -538,7 +545,7 @@ document.addEventListener("change", async e => {
   const t = e.target;
   if (!t.closest?.(".retrowrap")) return;
   const drive = rS.d?.drive;
-  if (t.id === "retroDrive") return loadRetro(t.value);
+  if (t.id === "retroDrive") return t.value && loadRetro(t.value);
   if (t.id === "retroBurner") { rS.burn.letter = t.value; return; }
   if (t.dataset.rgsm != null) {
     const st = t.dataset.rgsm, m = t.value === "off" ? null : +t.value;
