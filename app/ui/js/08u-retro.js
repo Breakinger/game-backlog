@@ -173,7 +173,7 @@ function planHTML() {
 /* ----- the view: a small hero, eight pillars, and the open pillar's own page ----- */
 const RICON = {
   play: `<svg viewBox="0 0 48 48"><path d="M14 16h20c5 0 8 4 9 10l1 7c.5 4-3 6-6 3l-4-4H14l-4 4c-3 3-6.5 1-6-3l1-7c1-6 4-10 9-10z"/><path d="M15 21v6M12 24h6"/><circle cx="32" cy="22" r="1.6" class="f"/><circle cx="36" cy="26" r="1.6" class="f"/></svg>`,
-  picks: `<svg viewBox="0 0 48 48"><path d="M24 6l4.6 11.4L40 22l-11.4 4.6L24 38l-4.6-11.4L8 22l11.4-4.6z"/><path d="M38 34l1.6 4 4 1.6-4 1.6L38 45l-1.6-3.8-4-1.6 4-1.6z"/></svg>`,
+  picks: `<svg viewBox="0 0 48 48"><path d="M24 40S7 30 7 18a9 9 0 0 1 17-4 9 9 0 0 1 17 4c0 12-17 22-17 22z"/><path d="M18 21h6M21 18v6"/><circle cx="29" cy="20" r="1.6" class="f"/><circle cx="32" cy="23" r="1.6" class="f"/></svg>`,
   drive: `<svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="28" rx="4"/><path d="M8 30h32"/><circle cx="33" cy="34" r="1.6" class="f"/><circle cx="24" cy="20" r="6"/><circle cx="24" cy="20" r="1.4" class="f"/></svg>`,
   picture: `<svg viewBox="0 0 48 48"><rect x="5" y="10" width="38" height="26" rx="3"/><path d="M17 42h14M24 36v6"/><path d="M24 15l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>`,
   burn: `<svg viewBox="0 0 48 48"><circle cx="22" cy="26" r="16"/><circle cx="22" cy="26" r="4"/><path d="M37 4c2 4 7 6 7 12a7 7 0 0 1-14 0c0-3 2-4 3-6 1 2 2 3 3 3 0-3 0-6 1-9z" class="fl"/></svg>`,
