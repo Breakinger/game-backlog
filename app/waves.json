@@ -534,14 +534,6 @@
      "Phone: covers download four at a time and each one shows as soon as it arrives, instead of one by one with nothing until the last. Covers already on the phone show straight away when you open the app",
      "Phone: opening a game no longer pops up the Status picker by itself"
     ]
-   },
-   {
-    "v": "2.3.9",
-    "date": "2026-12-11",
-    "notes": [
-     "Phone stays connected: it no longer asks for an authenticator code every time you open it. Safari couldn't read back one of the keys Masterlog saved, so the phone forgot it was connected and was added again each time. Connect it one last time after this update",
-     "Settings → Sync & security marks a device that was added more than once as an older copy, and Disconnect older copies removes them (one authenticator code each)"
-    ]
    }
   ]
  },
@@ -587,7 +579,9 @@
     "notes": [
      "Game of the Year 2026: Grand Theft Auto VI, The Game Awards' winner, now wears the gold crown",
      "In each ceremony's season Masterlog checks for winners every few hours instead of once a week, so new winners show the same day they're official, without a restart",
-     "The newest year in Game of the Year history no longer lists studios and series from the bottom of the Wikipedia page"
+     "The newest year in Game of the Year history no longer lists studios and series from the bottom of the Wikipedia page",
+     "Phone stays connected: it no longer asks for an authenticator code every time you open it. Safari couldn't read back one of the keys Masterlog saved, so the phone forgot it was connected and was added again each time. Connect it one last time after this update",
+     "Settings → Sync & security marks a device that was added more than once as an older copy, and Disconnect older copies removes them (one authenticator code each)"
     ]
    }
   ]
