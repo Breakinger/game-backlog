@@ -353,3 +353,23 @@ def test_disc_ids_cannot_leave_the_drive_folders(tmp_path):
     with pytest.raises(retro.RetroError):
         retro.set_gsm(root, "SLUS_203.12", 99)
     assert retro.set_gsm(root, "SLUS_203.12", 9)["mode"] == 9
+
+
+def test_ps1_picture_settings_keep_other_cheats(tmp_path):
+    root = str(tmp_path)
+    pd = tmp_path / "POPS"
+    (pd / "Spyro").mkdir(parents=True)
+    (pd / "Spyro.VCD").write_bytes(b"\0" * 16)
+    (pd / "Spyro" / "CHEATS.TXT").write_text("$NOPAL\r\n", encoding="ascii")
+    assert retro.set_ps1_flags(root, "Spyro", {"$SMOOTH": True, "$480p": True}) == ["$480p", "$SMOOTH"]
+    text = (pd / "Spyro" / "CHEATS.TXT").read_text(encoding="ascii")
+    assert "$NOPAL" in text and "$SMOOTH" in text
+    assert retro.next_ps1_fix(retro.ps1_flags(root, "Spyro")) == {"$480p": False}
+    retro.set_ps1_flags(root, "Spyro", {"$480p": False})
+    assert retro.next_ps1_fix(retro.ps1_flags(root, "Spyro")) == {"$HDTVFIX": True}
+    with pytest.raises(retro.RetroError):
+        retro.set_ps1_flags(root, "../x", {"$SMOOTH": True})
+    with pytest.raises(retro.RetroError):
+        retro.set_ps1_flags(root, "Spyro", {"$EVIL": True})
+    retro.set_ps1_flags(root, "Spyro", {"$SMOOTH": False})
+    assert (pd / "Spyro" / "CHEATS.TXT").read_text(encoding="ascii").strip() == "$NOPAL"

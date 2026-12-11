@@ -483,7 +483,7 @@ renderView = function () {
     fillLogos(v);
     paintModBg();
     if (state.view === "modding") paintModHero();
-    if (state.view === "modretro") fillPickCovers(v);
+    if (state.view === "modretro") loadVirtualArt(v);
     return;
   }
   modBaseRenderView();

@@ -421,7 +421,7 @@ def scan_drive(root, names=None, library=()):
             if fn.upper().endswith(".VCD"):
                 title = fn[:-4]
                 ps1.append({"file": fn, "title": title, "size": os.path.getsize(os.path.join(pd, fn)),
-                            "library": match_library(title, library)})
+                            "library": match_library(title, library), "flags": sorted(ps1_flags(root, title))})
     vmc = []
     vd = _find_dir(root, "VMC")
     if vd:
@@ -684,6 +684,63 @@ def set_widescreen(root, startup, on, fetch=_get):
             f.write(data)
     write_cfg(root, startup, {"$CheatsSource": 1, "$EnableCheat": 1, "$CheatMode": 0})
     return {"on": True}
+
+
+# ---------------------------------------------------------------- PS1 picture (POPStarter's CHEATS.TXT) --------------
+# POPStarter reads POPS/<game>/CHEATS.TXT: $SMOOTH smooths textures, $480p sends progressive video (not every game),
+# $HDTVFIX helps TVs that show green or nothing on component, $WIDESCREEN is its 16:9 hack (3D only, not HUDs).
+PS1_FLAGS = ("$SMOOTH", "$480p", "$HDTVFIX", "$WIDESCREEN")
+
+
+def _ps1_dir(root, title):
+    pd = _find_dir(root, "POPS")
+    t = str(title or "")
+    if not pd or not t or t != os.path.basename(t) or ".." in t or not os.path.isfile(os.path.join(pd, f"{t}.VCD")):
+        raise RetroError("That PS1 game isn't on the drive any more.")
+    return os.path.join(pd, t)
+
+
+def ps1_flags(root, title):
+    try:
+        p = os.path.join(_ps1_dir(root, title), "CHEATS.TXT")
+    except RetroError:
+        return set()
+    if not os.path.exists(p):
+        return set()
+    with open(p, encoding="ascii", errors="replace") as f:
+        lines = {ln.strip() for ln in f}
+    return {k for k in PS1_FLAGS if k in lines}
+
+
+def set_ps1_flags(root, title, changes):
+    """Turns POPStarter's picture commands on or off for one game, keeping every other line of its CHEATS.TXT."""
+    bad = [k for k in changes if k not in PS1_FLAGS]
+    if bad:
+        raise RetroError("That isn't a picture setting.")
+    d = _ps1_dir(root, title)
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, "CHEATS.TXT")
+    lines = []
+    if os.path.exists(p):
+        with open(p, encoding="ascii", errors="replace") as f:
+            lines = [ln.rstrip("\r\n") for ln in f]
+    keep = [ln for ln in lines if ln.strip() not in changes]
+    on = [k for k in PS1_FLAGS if changes.get(k, k in {ln.strip() for ln in lines})]
+    out = [k for k in on] + [ln for ln in keep if ln.strip() not in PS1_FLAGS]
+    if any(out):
+        with open(p, "w", encoding="ascii", errors="replace", newline="\r\n") as f:
+            f.write("\n".join(out) + "\n")
+    elif os.path.exists(p):
+        os.remove(p)
+    return sorted(ps1_flags(root, title))
+
+
+def next_ps1_fix(flags):
+    """Black screen on a PS1 game: drop 480p first, then try the HDTV fix, then nothing."""
+    f = set(flags)
+    if "$480p" in f:
+        return {"$480p": False}
+    return {"$HDTVFIX": "$HDTVFIX" not in f}
 
 
 # ---------------------------------------------------------------- memory cards (save backups) -------------------------

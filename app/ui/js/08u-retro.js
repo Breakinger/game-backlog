@@ -6,7 +6,7 @@
    Masterlog never downloads games, BIOS files or Sony's PS1 emulator. */
 "use strict";
 
-const rS = { d: null, busy: false, picks: null, picksBusy: false, filter: "ps2", seed: 0, jobs: new Map(), burn: { console: "PS2", media: "DVD-R", file: null, letter: "" }, check: null, pops: {}, ps1: null };
+const rS = { f: { play: { q: "", sort: "plan" }, picks: { q: "", sort: "match" } }, d: null, busy: false, picks: null, picksBusy: false, filter: "ps2", seed: 0, jobs: new Map(), burn: { console: "PS2", media: "DVD-R", file: null, letter: "" }, check: null, pops: {}, ps1: null };
 const RETRO_DECK = { great: ["Runs great on Deck", "good"], playable: ["Playable on Deck", "ok"], rough: ["Rough on Deck", "warn"], no: ["Doesn't run on Deck", "bad"] };
 const RETRO_STATUS = { best: "Best pick", ok: "Works", needs: "Needs a mod", avoid: "Avoid", no: "Won't play" };
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -38,6 +38,14 @@ const retroGame = n => { const k = rankKey(n || ""); return state.games.find(g =
 function onPS2(g) {
   const d = state.settings.ps2_drive;
   return !!(g && d && Array.isArray(d.games) && d.games.includes(g.name));
+}
+
+/* games that didn't like GSM: learned when Fix black screen ends with it off, shared with your other devices */
+const gsmBad = () => Array.isArray(state.settings.retro_gsm_bad) ? state.settings.retro_gsm_bad : [];
+function markGsm(startup, bad) {
+  const list = gsmBad().filter(x => x !== startup).concat(bad ? [startup] : []);
+  state.settings.retro_gsm_bad = list;
+  api?.set_pref("retro_gsm_bad", list);
 }
 
 /* ----- jobs: copies, rips, burns and checks run in the background; a bar follows each ----- */
@@ -120,22 +128,6 @@ function retroPicks(filter = rS.filter, seed = rS.seed) {
       return { c, s, why };
     }).sort((a, b) => b.s - a.s);
 }
-function pickCardHTML({ c, why }) {
-  const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null;
-  const chips = [`<span class="rchip plat">${esc(c.platform)}</span>`, c.kind ? `<span class="rchip again">${esc(c.again)}</span>` : `<span class="rchip only">Only the original</span>`,
-    dk ? `<span class="rchip deck ${dk[1]}" title="${esc([c.deck.emulator, c.deck.note].filter(Boolean).join(": "))}">${dk[0]}</span>` : ""].join("");
-  return `<div class="rpick"><span class="rpart" data-rcover="${esc(c.name)}" data-rplat="${esc(c.platform)}"><b>${esc(c.name)}</b></span>
-    <div class="rpbody"><b>${esc(c.name)}</b><span class="rsub">${c.year} · ${esc(c.developer)} · about ${c.hours} h</span><div class="rchips">${chips}</div>
-      <p>${esc(c.why)}</p>${why.length ? `<ul>${why.slice(0, 2).map(w => `<li>${w}</li>`).join("")}</ul>` : ""}
-      <div class="macts"><button class="ghost small" data-rwish="${esc(c.name)}" data-rplat="${esc(c.platform)}">Add to wishlist</button></div></div></div>`;
-}
-function fillPickCovers(root) {
-  if (!api?.cover || !root) return;
-  root.querySelectorAll("[data-rcover]:not(.has)").forEach(el => {
-    el.classList.add("has");
-    Promise.resolve(api.cover(el.dataset.rcover, el.dataset.rplat)).catch(() => null).then(u => { if (u) el.innerHTML = `<img alt="" loading="lazy" src="${esc(u)}">`; });
-  });
-}
 
 /* ----- your starter plan: PS2 and PS1 games you own and haven't finished, shortest first unless you reorder ----- */
 function retroPlan() {
@@ -147,136 +139,300 @@ function retroPlan() {
   return pool.sort((a, b) => byName(a.name) - byName(b.name) || groupLen[seriesKey(a.name)] - groupLen[seriesKey(b.name)]
     || seriesKey(a.name).localeCompare(seriesKey(b.name)) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
-function planHTML() {
-  const plan = retroPlan(), now = state.retroNow;
-  if (!plan.length) return `<p class="fine">Add your PS2 games to your library (platform PS2) and they line up here as your plan.</p>`;
-  const end = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0);
-  const first = plan[0];
-  return `<p class="rgoal"><b>This month:</b> ${esc(first.name)}, about ${Math.max(1, Math.round(guessLength(first) - (first.hours || 0)))} h to go. Finish it by ${end.toLocaleDateString(undefined, { day: "numeric", month: "long" })}.</p>
-    <ol class="rplan">${plan.slice(0, rS.planAll ? 99 : 5).map((g, i) => `<li class="${i ? "" : "first"}">${caseHTML(g, { noLabel: true })}<div><b>${esc(g.name)}</b>
-      <small>${esc([plat(g.platform).label, statusOf(g), `about ${Math.max(1, Math.round(guessLength(g) - (g.hours || 0)))} h ${g.hours ? "left" : "to finish"}`, onPS2(g) ? "on the drive" : ""].filter(Boolean).join(" · "))}</small>
-      <div class="macts">${now?.game === g.name ? `<button class="primary small" data-rclock="stop">Stop the clock (${Math.max(1, Math.round((Date.now() / 1000 - now.since) / 60))} min)</button>`
-        : `<button class="ghost small" data-rclock="${esc(g.name)}" ${now ? "disabled" : ""}>Playing it now</button>`}
-      ${i ? `<button class="ghost small" data-rup="${esc(g.name)}" aria-label="Move ${esc(g.name)} up">↑</button>` : ""}<button class="ghost small" data-open="${g.id}" data-kind="game">Details</button></div></div></li>`).join("")}</ol>
-    ${plan.length > 5 ? `<button class="ghost small" data-rplanall>${rS.planAll ? "Show fewer" : `Show all ${plan.length}`}</button>` : ""}
-    <p class="fine">Masterlog can't see the PS2, so press Playing it now when you start and Stop the clock when you're done. Your phone has the same clock on each game's page.</p>`;
-}
 
-/* ----- the view ----- */
+/* ----- the view: a small hero, eight pillars, and the open pillar's own page ----- */
+const RICON = {
+  play: `<svg viewBox="0 0 48 48"><path d="M14 16h20c5 0 8 4 9 10l1 7c.5 4-3 6-6 3l-4-4H14l-4 4c-3 3-6.5 1-6-3l1-7c1-6 4-10 9-10z"/><path d="M15 21v6M12 24h6"/><circle cx="32" cy="22" r="1.6" class="f"/><circle cx="36" cy="26" r="1.6" class="f"/></svg>`,
+  picks: `<svg viewBox="0 0 48 48"><path d="M24 40S7 30 7 18a9 9 0 0 1 17-4 9 9 0 0 1 17 4c0 12-17 22-17 22z"/><path d="M18 21h6M21 18v6"/><circle cx="29" cy="20" r="1.6" class="f"/><circle cx="32" cy="23" r="1.6" class="f"/></svg>`,
+  drive: `<svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="28" rx="4"/><path d="M8 30h32"/><circle cx="33" cy="34" r="1.6" class="f"/><circle cx="24" cy="20" r="6"/><circle cx="24" cy="20" r="1.4" class="f"/></svg>`,
+  picture: `<svg viewBox="0 0 48 48"><rect x="5" y="10" width="38" height="26" rx="3"/><path d="M17 42h14M24 36v6"/><path d="M24 15l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>`,
+  burn: `<svg viewBox="0 0 48 48"><circle cx="22" cy="26" r="16"/><circle cx="22" cy="26" r="4"/><path d="M37 4c2 4 7 6 7 12a7 7 0 0 1-14 0c0-3 2-4 3-6 1 2 2 3 3 3 0-3 0-6 1-9z" class="fl"/></svg>`,
+  copy: `<svg viewBox="0 0 48 48"><circle cx="15" cy="20" r="10"/><circle cx="15" cy="20" r="2.5"/><path d="M26 30h12M33 25l5 5-5 5"/><rect x="28" y="8" width="14" height="12" rx="2"/><path d="M31 14l2.5 2.5L39 11"/></svg>`,
+  saves: `<svg viewBox="0 0 48 48"><path d="M12 6h20l6 6v30H12z"/><path d="M17 6v8M22 6v8M27 6v8"/><rect x="17" y="24" width="14" height="10" rx="2"/></svg>`,
+  check: `<svg viewBox="0 0 48 48"><path d="M24 5l15 6v11c0 10-6 17-15 21C15 39 9 32 9 22V11z"/><path d="M17 24l5 5 9-10"/></svg>`,
+  sites: `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="M7 24h34M24 7c6 6 6 28 0 34M24 7c-6 6-6 28 0 34"/></svg>`,
+};
+const RPILLARS = [
+  ["play", "Play next", "#FFD43B"], ["picks", "Picks for you", "#B197FC"], ["drive", "Your drive", "#4DABF7"], ["picture", "Picture", "#63E6BE"],
+  ["copy", "Copy and check", "#74C0FC"], ["burn", "Burn a disc", "#FF8787"], ["saves", "Save backups", "#69DB7C"], ["sites", "Your sites", "#ADB5BD"]];
+const retroPillar = () => RPILLARS.some(p => p[0] === uiGet("retro_pillar")) ? uiGet("retro_pillar") : "play";
+
+function pillarStatus(k) {
+  const d = rS.d, sc = d?.scan, games = sc?.games || [], plan = retroPlan();
+  if (k === "play") return plan[0] ? `Next: ${plan[0].name}` : "Add your PS2 games";
+  if (k === "picks") return `${retroPicks().length} ideas`;
+  if (k === "drive") return sc ? `${games.length + sc.ps1.length} games · ${fmtSize(sc.free)} free` : "Not connected";
+  if (k === "picture") { const on = games.filter(g => g.cfg?.$EnableGSM === "1").length + (sc?.ps1 || []).filter(g => (g.flags || []).includes("$SMOOTH")).length; return sc ? `Sharp on ${on} of ${games.length + sc.ps1.length}` : "Set up guide"; }
+  if (k === "copy") return d?.optical?.length ? "Disc drive ready" : "Check a copy";
+  if (k === "burn") return d?.windows && d?.optical?.length ? "Burner ready" : "No burner found";
+  if (k === "saves") return `${(d?.backups || []).length} ${(d?.backups || []).length === 1 ? "backup" : "backups"}`;
+  return `${romSites().length} ${romSites().length === 1 ? "site" : "sites"}`;
+}
+/* the Retro Bay disc: iridescent data side, a striped sunset label, a clear hub; the shine stays still while the disc turns */
+const RDISC = `<div class="rdisc" aria-hidden="true"><svg class="rdspin" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="rdSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE066"/><stop offset=".5" stop-color="#FF8787"/><stop offset="1" stop-color="#DA77F2"/></linearGradient>
+    <radialGradient id="rdLabel" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#1C3270"/><stop offset="1" stop-color="#091330"/></radialGradient>
+    <radialGradient id="rdHub" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#F1F5FF" stop-opacity=".95"/><stop offset="1" stop-color="#8EA3CC" stop-opacity=".55"/></radialGradient>
+    <clipPath id="rdSunClip"><circle cx="100" cy="100" r="44"/></clipPath>
+    <path id="rdArc" d="M 100 100 m -55 0 a 55 55 0 1 1 110 0"/>
+  </defs>
+  <g fill="none" stroke="#fff">${[76, 80, 84, 88, 92].map((r, i) => `<circle cx="100" cy="100" r="${r}" stroke-opacity="${.04 + (i % 2) * .03}"/>`).join("")}
+    <circle cx="100" cy="100" r="97" stroke-opacity=".35" stroke-width="1.5"/></g>
+  <circle cx="100" cy="100" r="68" fill="url(#rdLabel)" stroke="#74C0FC" stroke-opacity=".55" stroke-width="1.2"/>
+  <g clip-path="url(#rdSunClip)"><circle cx="100" cy="100" r="44" fill="url(#rdSun)"/>
+    ${[[106, 3], [116, 4], [126, 5], [136, 6]].map(([y, h]) => `<rect x="50" y="${y}" width="100" height="${h}" fill="#0E1C44"/>`).join("")}</g>
+  <text class="rdtext"><textPath href="#rdArc" startOffset="50%">RETRO BAY</textPath></text>
+  <path d="M 64 150 l -9 -6 l 9 -6 z M 74 150 l -9 -6 l 9 -6 z" fill="#63E6BE" transform="rotate(38 100 100)" opacity=".9"/>
+  <circle cx="100" cy="100" r="24" fill="url(#rdHub)"/>
+  <circle cx="100" cy="100" r="17" fill="none" stroke="#0A1430" stroke-opacity=".35"/>
+  <circle cx="100" cy="100" r="8.5" fill="#050A1A" stroke="#fff" stroke-opacity=".5"/>
+</svg></div>`;
 function retroHTML() {
   const d = rS.d;
   if (!d) { loadRetro(); return `${modTabs()}<div class="mwrap"><div class="news-loading"><span class="spinner"></span> Looking for your PS2's drive…</div></div>`; }
   loadRetroPicks();
-  const sc = d.scan, dr = (d.drives || []).find(x => x.root === d.drive);
-  const games = sc?.games || [], avg = 3.2e9;
+  const sc = d.scan, dr = (d.drives || []).find(x => x.root === d.drive), cur = retroPillar();
   const used = sc && sc.total ? 1 - sc.free / sc.total : 0;
-  const more = sc ? Math.max(0, Math.floor((sc.free - 2e8) / avg)) : 0;
-  const hero = `<section class="mhero retro"><div class="rdisc" aria-hidden="true"></div>
-    <div><div class="mkick"><i></i>Retro Bay · PS2 and PS1</div><h1>${sc ? "Your PS2's drive" : "Plug in your PS2's drive"}</h1>
-      <div class="msub">${sc ? esc(`${dr?.label || dr?.root || d.drive} · ${dr?.fs || ""} · ${games.length} PS2 ${games.length === 1 ? "game" : "games"}${sc.ps1.length ? `, ${sc.ps1.length} PS1` : ""}`)
-        : "Connect the USB stick, SD card or hard drive your PS2 plays from to this PC. Masterlog finds it by its DVD and CD folders."}</div>
-      ${sc ? `<div class="rspace" title="${fmtSize(sc.total - sc.free)} used of ${fmtSize(sc.total)}"><span><i style="width:${Math.round(used * 100)}%"></i></span><small>${fmtSize(sc.free)} free · room for about ${more} more DVD ${more === 1 ? "game" : "games"}</small></div>` : ""}
-      <div class="mbtns">${sc ? `<button class="primary" data-radd>+ Add a game</button>${d.optical?.length ? `<button class="ghost" data-rrip>Copy a disc to the drive</button>` : ""}<button class="ghost" data-rcovers>Fill in covers</button>` : ""}
-        <button class="ghost" data-rlook>⟳ Look again</button>
-        ${(d.drives || []).length > 1 ? `<label class="rsel">Drive <select id="retroDrive">${d.drives.map(x => `<option value="${esc(x.root)}" ${x.root === d.drive ? "selected" : ""}>${esc(`${x.label || x.root} (${x.root}${x.opl ? ", PS2 folders" : ""})`)}</option>`).join("")}</select></label>` : ""}</div></div></section>`;
-  const fsWarn = dr && !dr.ok_fs ? `<p class="fine warnline">This drive is ${esc(dr.fs || "an unknown format")}. Open PS2 Loader reads exFAT (OPL 1.2 or newer) or FAT32.</p>` : "";
-  const picks = retroPicks().slice(0, 8);
-  const tabs = [["ps2", "On your PS2"], ["deck", "On your Deck"], ["all", "Everything"]];
-  return `${modTabs()}<div class="mwrap retrowrap">${d.error ? `<p class="fine warnline">${esc(d.error)}</p>` : ""}${hero}${fsWarn}
+  const hero = `<section class="rhero">${RDISC}
+    <div class="rhtext"><h1>Retro Bay</h1>
+      <div class="rdrive ${sc ? "on" : ""}">${RICON.drive}<span>${sc ? esc(`${dr?.label || d.drive} · ${(dr?.fs || "").replace("EXFAT", "exFAT")}`) : "No PS2 drive plugged in"}</span>
+        ${sc ? `<span class="rspace" title="${fmtSize(sc.total - sc.free)} used of ${fmtSize(sc.total)}"><i style="width:${Math.round(used * 100)}%"></i></span><small>${fmtSize(sc.free)} free</small>` : ""}
+        <button class="ghost small" data-rlook title="Look for the drive again">⟳</button>
+        ${driveChoice(d)}</div></div></section>`;
+  const nav = `<nav class="rpillars" aria-label="Retro Bay">${RPILLARS.map(([k, l, c]) => `<button type="button" class="rpil ${k === cur ? "on" : ""}" data-rpillar="${k}" style="--pc:${c}" aria-pressed="${k === cur}">
+      <span class="ric">${RICON[k]}</span><b>${l}</b><small>${esc(pillarStatus(k))}</small></button>`).join("")}</nav>`;
+  const body = { play: playPillar, picks: picksPillar, drive: drivePillar, picture: picturePillar, copy: copyPillar, burn: burnPillar, saves: savesPillar, sites: sitesPillar }[cur]();
+  const [, label, color] = RPILLARS.find(p => p[0] === cur);
+  return `${modTabs()}<div class="mwrap retrowrap">${d.error ? `<p class="fine warnline">${esc(d.error)}</p>` : ""}${hero}${nav}
     <div id="retroJobs" class="rjobs">${jobsHTML()}</div>
-    <div class="mh"><h2>Play next</h2><span class="count">Your plan</span><span class="mmore">PS2 and PS1 games you own and haven't finished</span></div>
-    <div class="rcard">${planHTML()}${nightHTML()}</div>
-    <div class="mh"><h2>Picks for you</h2><span class="mseg" role="group" aria-label="Where to play">${tabs.map(([k, l]) => `<button type="button" class="${rS.filter === k ? "on" : ""}" data-rfilter="${k}">${l}</button>`).join("")}</span>
-      <span class="mmore"><button class="ghost small" data-rshuffle>Other ideas</button></span></div>
-    ${rS.picks ? (picks.length ? `<div class="rpicks">${picks.map(pickCardHTML).join("")}</div>` : `<p class="muted">Nothing new to suggest here.</p>`) : `<div class="news-loading"><span class="spinner"></span> Finding games you'd like…</div>`}
-    <p class="fine">From what you rate highly, your wishlist and priorities, series and studios you like. Games that were never remade come first, so each pick is a reason to boot up the console. ${rS.filter !== "ps2" ? "Runs on Deck labels come from community Steam Deck tests." : "For the real PS2: find a used copy, then copy your disc to the drive."}</p>
-    ${sc ? `<div class="mh"><h2>On the drive</h2><span class="count">${games.length}</span><span class="mmore">Picture and widescreen settings go into Open PS2 Loader's own settings for each game</span></div>
-    ${games.length ? `<div class="rgames">${games.map(driveGameHTML).join("")}</div>` : `<p class="muted">No PS2 games on this drive yet.</p>`}` : ""}
-    ${pictureHTML()}
-    ${burnHTML()}
-    ${ps1HTML()}
-    ${savesHTML()}
-    ${checkHTML()}
-    <div class="mh"><h2>Your sites</h2><span class="count">${romSites().length}</span><span class="mmore">The same list as Emulation. Sites you add yourself; Masterlog doesn't list or suggest any.</span></div>
-    ${yourSitesHTML()}
+    <section class="rpanel" style="--pc:${color}"><header><span class="ric">${RICON[cur]}</span><h2>${label}</h2>${body.side ? `<div class="rside">${body.side}</div>` : ""}</header>${body.html}</section>
   </div>`;
 }
-function driveGameHTML(g) {
+/* only drives with Open PS2 Loader's folders are offered; another drive only when you ask for it */
+function driveChoice(d) {
+  const opl = (d.drives || []).filter(x => x.opl || x.root === d.drive), other = (d.drives || []).filter(x => !opl.includes(x));
+  if (opl.length < 2 && !other.length) return "";
+  return `<select id="retroDrive" aria-label="Drive">${opl.map(x => `<option value="${esc(x.root)}" ${x.root === d.drive ? "selected" : ""}>${esc(`${x.label || x.root} (${x.root})`)}</option>`).join("")}
+    ${!d.drive ? `<option value="" selected>Pick a drive</option>` : ""}${other.length ? `<optgroup label="Not set up for OPL yet">${other.map(x => `<option value="${esc(x.root)}">${esc(`${x.label || x.root} (${x.root}, ${x.fs})`)}</option>`).join("")}</optgroup>` : ""}</select>`;
+}
+const needDrive = what => `<div class="rempty">${RICON.drive}<b>Plug in your PS2's drive</b><small>The USB stick or hard drive Open PS2 Loader plays from. ${esc(what)}</small><button class="ghost" data-rlook>⟳ Look again</button></div>`;
+const tip = t => `<span class="rtip" tabindex="0" title="${esc(t)}" aria-label="${esc(t)}">?</span>`;
+
+/* the same bar as Library and Backlog: search, sort, Covers / List / Sidebar */
+const RSORTS = {
+  play: [["plan", "Plan order"], ["priority", "Sort by priority"], ["name", "Sort by name"], ["hours", "Most hours"], ["platform", "Sort by platform"]],
+  picks: [["match", "Best match"], ["name", "Sort by name"], ["newest", "Newest first"], ["oldest", "Oldest first"], ["short", "Shortest first"]],
+};
+function retroBar(kind, count, modes) {
+  const f = rS.f[kind];
+  return `<div class="toolbar rtoolbar"><div class="line">
+    <input class="search" data-rsearch="${kind}" type="search" placeholder="${kind === "play" ? "Search your PS2 and PS1 games" : "Search picks, studios, genres"}" value="${esc(f.q)}">
+    <select class="pick" data-rsort="${kind}">${RSORTS[kind].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    ${modes === "all" ? modeSwitch() : retroModeSwitch()}<span class="total">${count} ${count === 1 ? "game" : "games"}</span></div></div>`;
+}
+const rq = (q, text) => !q.trim() || text.toLowerCase().includes(q.trim().toLowerCase());
+
+/* Play next: your PS2 and PS1 games as covers (or the list), like Backlog; the clock and Retro night on top */
+const retroMode = () => state.mode === "list" ? "list" : "covers";
+const retroModeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${retroMode() === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${retroMode() === "list"}" data-v="list" title="List">☰ List</button></div>`;
+function playPillar() {
+  const all = retroPlan(), now = state.retroNow, first = all[0], f = rS.f.play;
+  if (!first) return { html: `<div class="rempty">${RICON.play}<b>No PS2 or PS1 games in your library yet</b><small>Add them with platform PS2 or PS1 and they line up here, shortest first.</small></div>` };
+  const plan = all.filter(g => rq(f.q, `${g.name} ${g.genre} ${g.developer} ${g.platform}`));
+  const order = Object.keys(PLAT), sorts = { priority: byPrio, name: (a, b) => a.name.localeCompare(b.name), hours: (a, b) => (b.hours ?? -1) - (a.hours ?? -1), platform: (a, b) => order.indexOf(a.platform) - order.indexOf(b.platform) || byPrio(a, b) };
+  if (sorts[f.sort]) plan.sort(sorts[f.sort]);
+  const end = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0);
+  const left = g => Math.max(1, Math.round(guessLength(g) - (g.hours || 0)));
+  const timing = now && all.find(g => g.name === now.game);
+  return {
+    side: tip("Your PS2 and PS1 games that aren't finished, shortest series first. Masterlog can't see the PS2, so start the clock when you play; your phone has the same clock on each game's page."),
+    html: `<div class="rnext">${timing ? `<span class="rlive"><i></i>Playing</span><b>${esc(timing.name)}</b><span class="muted">since ${new Date(now.since * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span><button class="primary small" data-rclock="stop">Stop the clock (${Math.max(1, Math.round((Date.now() / 1000 - now.since) / 60))} min)</button>`
+      : `<span class="rlabel">Next up</span><b>${esc(first.name)}</b><span class="muted">about ${left(first)} h to go · finish by ${end.toLocaleDateString(undefined, { day: "numeric", month: "long" })}</span><button class="primary small" data-rclock="${esc(first.name)}" ${now ? "disabled" : ""}>▶ Playing it now</button>`}</div>
+      ${nightHTML()}
+      ${retroBar("play", plan.length, "all")}
+      ${!plan.length ? `<p class="empty">No games match that search.</p>` : state.mode === "side" ? sideHTML(plan) : state.mode === "list" ? gameListHTML(plan) : lazyCases(plan, "grid", 24)}`,
+  };
+}
+/* Picks for you: games you don't own yet, drawn like Top 100's (press one to add it to your wishlist) */
+function picksPillar() {
+  const f = rS.f.picks;
+  let picks = retroPicks().filter(({ c }) => rq(f.q, `${c.name} ${c.developer} ${c.genre} ${c.platform} ${c.series || ""}`));
+  const sorts = { name: (a, b) => a.c.name.localeCompare(b.c.name), newest: (a, b) => b.c.year - a.c.year, oldest: (a, b) => a.c.year - b.c.year, short: (a, b) => a.c.hours - b.c.hours };
+  if (sorts[f.sort]) picks.sort(sorts[f.sort]);
+  picks = picks.slice(0, f.q || f.sort !== "match" ? 60 : 12);
+  const tabs = [["ps2", "PS2"], ["deck", "Steam Deck"], ["all", "Everything"]];
+  const cell = ({ c, why }) => {
+    const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null;
+    return `<div class="rpcell"><button class="vcase" data-vgame="${esc(c.name)}" data-rplat="${esc(c.platform)}" title="${esc([c.why, ...why.map(w => w.replace(/<[^>]+>/g, ""))].join(" · "))}" aria-label="${esc(c.name)}: add to your wishlist">
+      <div class="vbox"><div class="art virtual" data-vname="${esc(c.name)}"><span>${esc(c.name)}</span></div></div>
+      <div class="label"><div class="name">${esc(c.name)}</div><div class="sub">${c.year} · ${esc(c.platform)} · about ${c.hours} h</div></div></button>
+      <div class="rchips">${c.kind ? `<span class="rchip again">${esc(c.again)}</span>` : `<span class="rchip only">Only the original</span>`}${dk ? `<span class="rchip deck ${dk[1]}">${dk[0]}</span>` : ""}</div>
+      ${why.length ? `<small class="rwhy">${why[0]}</small>` : ""}</div>`;
+  };
+  return {
+    side: `<span class="mseg" role="group" aria-label="Where to play">${tabs.map(([k, l]) => `<button type="button" class="${rS.filter === k ? "on" : ""}" data-rfilter="${k}">${l}</button>`).join("")}</span><button class="ghost small" data-rshuffle>⟳ Other ideas</button>
+      ${tip("From what you rate highly, your priorities, and series and studios you like. Never-remade games come first. Press a cover to add it to your wishlist. Deck labels come from community Steam Deck tests.")}`,
+    html: !rS.picks ? `<div class="news-loading"><span class="spinner"></span> Finding games you'd like…</div>` : `${retroBar("picks", picks.length)}
+      ${!picks.length ? `<p class="empty">Nothing matches that search.</p>` : retroMode() === "list" ? pickListHTML(picks) : `<div class="grid rpickgrid">${picks.map(cell).join("")}</div>`}`,
+  };
+}
+function pickListHTML(picks) {
+  return `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Game</th><th>Platform</th><th>Year</th><th>Studio</th><th>Length</th><th>Again?</th><th>Steam Deck</th><th>Why</th><th></th></tr></thead><tbody>
+    ${picks.map(({ c, why }) => { const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null; return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.platform)}</td><td>${c.year}</td><td>${esc(c.developer)}</td><td>about ${c.hours} h</td>
+      <td>${c.kind ? esc(c.again) : `<span class="rchip only">Only the original</span>`}</td><td>${dk ? `<span class="rchip deck ${dk[1]}">${dk[0]}</span>` : ""}</td><td class="muted">${why[0] || esc(c.why)}</td>
+      <td><button class="ghost small" data-vgame="${esc(c.name)}" data-rplat="${esc(c.platform)}">+ Wishlist</button></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+/* Your drive: PS2 and PS1 games on it */
+function drivePillar() {
+  const d = rS.d, sc = d.scan;
+  if (!sc) return { html: needDrive("Masterlog finds it by its DVD and CD folders.") };
+  const dr = (d.drives || []).find(x => x.root === d.drive);
+  const list = [...sc.games.map(g => ({ ...g, plat: "PS2" })), ...sc.ps1.map(g => ({ ...g, plat: "PS1" }))];
+  return {
+    side: `<button class="primary small" data-radd>+ Add a PS2 game</button>${sc.pops_ready ? `<button class="ghost small" data-rps1="ps2">+ Add a PS1 game</button>` : ""}<button class="ghost small" data-rcovers>Fill in covers</button>`,
+    html: `${dr && !dr.ok_fs ? `<p class="rwarn">This drive is ${esc(dr.fs || "an unknown format")}. OPL needs exFAT or FAT32.</p>` : ""}
+      ${list.length ? `<div class="rshelf">${list.map(driveCardHTML).join("")}</div>` : `<p class="muted">No games on this drive yet.</p>`}
+      ${sc.pops_ready ? "" : `<div class="rmini">${RICON.saves}<div><b>PS1 games on the PS2</b><small>POPStarter needs two files you supply, once per drive.</small></div><button class="ghost small" data-rpops>Set up…</button></div>`}`,
+  };
+}
+function driveCardHTML(g) {
   const lg = g.library ? retroGame(g.library) : null;
-  const cfg = g.cfg || {}, gsmOn = cfg.$GSMSource === "1" && cfg.$EnableGSM === "1", mode = gsmOn ? +cfg.$GSMVMode : null;
-  const modes = [[null, "Off"], [8, "480p"], [9, "576p"], [11, "1080i"], [10, "720p"]];
-  const ws = cfg.$EnableCheat === "1";
-  return `<div class="rgame">${lg ? caseHTML(lg, { noLabel: true }) : `<span class="rnocase"><b>${esc(g.title)}</b></span>`}
-    <div><b>${esc(lg?.name || g.title)}</b><small>${esc([g.serial, g.media, fmtSize(g.size), g.cover ? "" : "no cover yet"].filter(Boolean).join(" · "))}</small>
-      <label class="rrow">Picture <select data-rgsm="${esc(g.startup || "")}" aria-label="Picture for ${esc(g.title)}">${modes.map(([m, l]) => `<option value="${m ?? "off"}" ${m === mode ? "selected" : ""}>${l}${m === null ? " (as the PS2 sends it)" : ""}</option>`).join("")}</select></label>
-      ${gsmOn ? `<button class="ghost small" data-rgsmnext="${esc(g.startup)}" title="If the TV showed nothing, this picks the next mode">Black screen? Try another</button>` : ""}
-      <label class="rrow check"><input type="checkbox" data-rws="${esc(g.startup || "")}" ${ws ? "checked" : ""}> Widescreen</label>
-      <div class="macts">${lg ? `<button class="ghost small" data-open="${lg.id}" data-kind="game">Details</button>` : ""}<button class="ghost small danger" data-rdel="${esc(g.file)}" data-rtitle="${esc(g.title)}">Remove from drive</button></div></div></div>`;
+  return `<div class="rdg">${lg ? caseHTML(lg, { noLabel: true }) : `<span class="rnocase"><b>${esc(g.title)}</b></span>`}
+    <b>${esc(lg?.name || g.title)}</b><small><span class="rtag ${g.plat.toLowerCase()}">${g.plat}</span> ${esc(fmtSize(g.size))}${g.plat === "PS2" && !g.cover ? " · no cover" : ""}</small>
+    ${g.plat === "PS2" ? `<button class="rx" data-rdel="${esc(g.file)}" data-rtitle="${esc(g.title)}" title="Remove from the drive" aria-label="Remove ${esc(g.title)} from the drive">×</button>` : ""}</div>`;
 }
-function pictureHTML() {
-  const done = uiGet("retro_steps") || {};
-  const steps = [
-    ["cable", "Get a PS2 component cable", `The kind with one plug for the PS2 and five at the other end: green, blue and red for the picture, white and red for sound. <a href="#" data-url="https://s.taobao.com/search?q=PS2%20component%20cable">Search Taobao</a>`],
-    ["plug", "Plug it into your converter", "Green, blue and red into the converter's Y, Pb and Pr; white and red into its audio. Then the converter's HDMI into the TV, and its USB cable into a USB port for power."],
-    ["ps2", "Tell the PS2 to use it", "Start the PS2 with no disc, open System Configuration, and set Component Video Out to Y Cb/Pb Cr/Pr."],
-    ["gsm", "Turn on Sharper picture", `This makes each game send 480p (576p for European games) instead of the blurry 480i. <button class="ghost small" data-rgsmall ${rS.d?.scan?.games?.length ? "" : "disabled"}>Turn on for every game on the drive</button>
-      <label class="check rrow"><input type="checkbox" id="retroGsmAuto" ${state.settings.retro_gsm_auto ? "checked" : ""}> And for games I add from now on</label>`],
-    ["black", "If a game shows a black screen", "Turn the PS2 off, plug the drive into this PC, and press Black screen? Try another on that game. Masterlog tries the next mode each time, then off."],
-    ["wide", "Widescreen, if you like", "Tick Widescreen on a game: Masterlog adds its patch from the PS2-Widescreen project, when there is one. Set your TV to 16:9 for those games."],
-  ];
-  return `<div class="mh"><h2>Sharper picture</h2><span class="count">${Object.values(done).filter(Boolean).length} of ${steps.length} done</span><span class="mmore">For your component cable and converter, with GSM inside Open PS2 Loader</span></div>
-    <ol class="rsteps">${steps.map(([k, t, body]) => `<li class="${done[k] ? "done" : ""}"><label class="rtick"><input type="checkbox" data-rstep="${k}" ${done[k] ? "checked" : ""}><span>${esc(t)}</span></label><p>${body}</p></li>`).join("")}</ol>`;
+
+/* Picture: the set-up guide, then the tools, then each game */
+const RART = {
+  cable: `<svg viewBox="0 0 240 150" class="rart"><rect x="0" y="0" width="240" height="150" rx="10" class="bg"/>
+    <path d="M24 92c24 0 30-40 62-40" class="wire"/><rect x="12" y="84" width="22" height="18" rx="4" class="dev"/>
+    ${[["#51CF66", 0], ["#4DABF7", 1], ["#FF6B6B", 2], ["#F1F3F5", 3], ["#FF6B6B", 4]].map(([c, i]) => `<path d="M86 52c14 0 20 ${-22 + i * 11} 38 ${-22 + i * 11}" class="wire"/><rect x="122" y="${24 + i * 11}" width="18" height="8" rx="2" fill="${c}"/>`).join("")}
+    <rect x="160" y="60" width="64" height="44" rx="6" class="dev"/><text x="192" y="78" class="lbl">CONVERTER</text>
+    <rect x="182" y="88" width="20" height="8" rx="2" class="port"/><text x="192" y="118" class="sm">HDMI out</text>
+    <text x="60" y="130" class="sm">Component cable</text></svg>`,
+  plug: `<svg viewBox="0 0 240 150" class="rart"><rect x="0" y="0" width="240" height="150" rx="10" class="bg"/>
+    <rect x="12" y="70" width="58" height="34" rx="4" class="dev"/><path d="M18 80h46" class="ln"/><text x="41" y="120" class="sm">PS2</text>
+    <path d="M70 90c16 0 18-10 32-10" class="wire g"/><path d="M70 94c16 0 18-10 32-10" class="wire b"/><path d="M70 98c16 0 18-10 32-10" class="wire r"/>
+    <rect x="102" y="72" width="40" height="26" rx="4" class="dev"/><text x="122" y="118" class="sm">Converter</text>
+    <path d="M142 84h22" class="wire h"/><rect x="164" y="40" width="66" height="46" rx="4" class="tv"/><rect x="170" y="46" width="54" height="34" rx="2" class="scr"/><path d="M190 86v8h14v-8" class="ln"/>
+    <text x="197" y="108" class="sm">TV (HDMI)</text><path d="M122 98v18" class="ln dash"/><text x="122" y="138" class="sm">USB for power</text></svg>`,
+  menu: `<svg viewBox="0 0 240 150" class="rart"><rect x="0" y="0" width="240" height="150" rx="10" class="bg"/>
+    <rect x="20" y="14" width="200" height="118" rx="6" class="tv"/><rect x="28" y="22" width="184" height="102" rx="3" class="scr"/>
+    <text x="40" y="40" class="mt">System Configuration</text>
+    ${["Clock Adjustment", "Screen Size", "DIGITAL OUT (OPTICAL)", "Component Video Out", "Language"].map((t, i) => `<rect x="36" y="${48 + i * 14}" width="168" height="12" rx="2" class="${i === 3 ? "hl" : "row"}"/><text x="42" y="${57 + i * 14}" class="${i === 3 ? "mi on" : "mi"}">${t}${i === 3 ? "   Y Cb/Pb Cr/Pr" : ""}</text>`).join("")}</svg>`,
+  scene: `<svg viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="rsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B1B5C"/><stop offset=".6" stop-color="#C2477A"/><stop offset="1" stop-color="#FFB86B"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#rsky)"/><circle cx="230" cy="92" r="34" fill="#FFD43B" opacity=".9"/>
+    <path d="M0 120l40-34 30 22 46-48 40 40 30-18 50 30 40-26 44 34V180H0z" fill="#3B1F6E"/><path d="M0 132l60-20 50 16 60-26 60 22 50-14 40 12V180H0z" fill="#22134A"/>
+    <rect y="140" width="320" height="40" fill="#120A2E"/>${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<path d="M160 140L${-120 + i * 70} 180" stroke="#E64980" stroke-width="1" opacity=".7"/>`).join("")}
+    ${[146, 154, 166].map(y => `<path d="M0 ${y}H320" stroke="#E64980" stroke-width="1" opacity=".6"/>`).join("")}
+    <path d="M150 150l10-16 10 16-10-4z" fill="#F1F3F5"/><text x="12" y="20" font-family="monospace" font-size="11" fill="#fff">SCORE 004210</text><text x="248" y="20" font-family="monospace" font-size="11" fill="#fff">x3</text></svg>`,
+};
+function picturePillar() {
+  const sc = rS.d?.scan;
+  const steps = [["cable", "Get the cable and a converter", "A PS2 component cable (one plug for the PS2, five at the other end) and a component to HDMI converter. Both are on Amazon, eBay and other marketplaces."],
+    ["plug", "Connect it", "Green, blue and red to the converter's Y, Pb, Pr; white and red to its audio. Its HDMI goes to the TV, its USB to any port for power."],
+    ["menu", "Switch the PS2 to component", "Start the PS2 without a disc, open System Configuration, and set Component Video Out to Y Cb/Pb Cr/Pr."]];
+  const all = sc ? [...sc.games, ...sc.ps1] : [];
+  const sharp = sc ? sc.games.filter(g => g.cfg?.$EnableGSM === "1").length + sc.ps1.filter(g => (g.flags || []).includes("$SMOOTH")).length : 0;
+  const wide = sc ? sc.games.filter(g => g.cfg?.$EnableCheat === "1").length + sc.ps1.filter(g => (g.flags || []).includes("$WIDESCREEN")).length : 0;
+  return {
+    side: tip("Works on the real PS2, for games on its drive: PS2 games through Open PS2 Loader's GSM, PS1 games through POPStarter. On the Steam Deck, PCSX2 and DuckStation sharpen games by themselves."),
+    html: `<h3 class="rsub2">Set up once</h3>
+      <ol class="rguide">${steps.map(([k, t, c], i) => `<li><div class="rillu">${RART[k]}</div><div class="rgcap"><span class="rnum">${i + 1}</span><b>${t}</b><small>${c}</small></div></li>`).join("")}</ol>
+      <h3 class="rsub2">Make it better</h3>
+      <div class="rtools">
+        <div class="rtool"><div class="rba" style="--x:50%"><div class="rbab">${RART.scene}</div><div class="rbaa">${RART.scene}</div><i class="rbaline"></i>
+            <span class="rbal">Before · 480i</span><span class="rbar2">After · 480p</span><input type="range" min="0" max="100" value="50" aria-label="Before and after" data-rba></div>
+          <b>Sharper picture</b><small>Each game sends a progressive picture instead of the blurry, shimmering one.</small>
+          <div class="rtoolact">${sc ? `<button class="primary small" data-rgsmall ${all.length ? "" : "disabled"}>Turn on for every game</button><span class="rstat">${sharp} of ${all.length} on</span>` : `<span class="rstat">Plug in the drive to use it</span>`}</div>
+          <label class="rswitch"><input type="checkbox" id="retroGsmAuto" ${state.settings.retro_gsm_auto ? "checked" : ""}><span></span> Also for games I add later</label></div>
+        <div class="rtool"><div class="rexample">${tvSVG("black")}<span class="rarrow">→</span>${tvSVG("ok")}</div>
+          <b>Black screen fix</b><small>If a game shows nothing, press Fix on it below. Each press tries the next mode, then turns it off.</small></div>
+        <div class="rtool"><div class="rexample">${tvSVG("narrow")}<span class="rarrow">→</span>${tvSVG("wide")}</div>
+          <b>Widescreen</b><small>Patches from the PS2-Widescreen project draw the game in 16:9 instead of stretching it. Set the TV to 16:9.</small>
+          <div class="rtoolact">${sc ? `<button class="ghost small" data-rwsall ${all.length ? "" : "disabled"}>Turn on where there's a patch</button><span class="rstat">${wide} of ${all.length} on</span>` : ""}</div></div>
+      </div>
+      <h3 class="rsub2">Each game</h3>
+      ${sc ? (all.length ? `<div class="rpgames">${sc.games.map(g => picRowHTML(g, "PS2")).join("")}${sc.ps1.map(g => picRowHTML(g, "PS1")).join("")}</div>` : `<p class="muted">No games on the drive yet.</p>`) : needDrive("Picture settings live on the drive, next to each game.")}`,
+  };
 }
-function burnHTML() {
+function tvSVG(kind) {
+  const inner = kind === "black" ? `<rect x="6" y="6" width="68" height="40" fill="#05070F"/><text x="40" y="30" class="sm" fill="#5C6B8A">No signal</text>`
+    : kind === "narrow" ? `<rect x="6" y="6" width="68" height="40" fill="#05070F"/><rect x="18" y="6" width="44" height="40" fill="url(#rtvg)"/><circle cx="40" cy="26" r="7" fill="#FFD43B" transform="scale(1 1)"/>`
+    : `<rect x="6" y="6" width="68" height="40" fill="url(#rtvg)"/><circle cx="40" cy="26" r="7" fill="#FFD43B"/>`;
+  return `<svg viewBox="0 0 80 64" class="rtv"><defs><linearGradient id="rtvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3B5BDB"/><stop offset="1" stop-color="#E64980"/></linearGradient></defs>
+    <rect x="1" y="1" width="78" height="50" rx="4" class="tvb"/>${inner}<path d="M30 52v6h20v-6" class="tvs"/></svg>`;
+}
+function picRowHTML(g, plat) {
+  const lg = g.library ? retroGame(g.library) : null, name = lg?.name || g.title;
+  if (plat === "PS2") {
+    const cfg = g.cfg || {}, on = cfg.$GSMSource === "1" && cfg.$EnableGSM === "1", mode = on ? +cfg.$GSMVMode : null;
+    const modes = [[null, "Off"], [8, "480p"], [9, "576p"], [10, "720p"], [11, "1080i"]];
+    const bad = gsmBad().includes(g.startup);
+    return `<div class="rpg ${bad ? "bad" : ""}"><span class="rtag ps2">PS2</span><b>${esc(name)}${bad ? `<em class="rwarnline">Showed a black screen with Sharper picture</em>` : ""}</b>
+      <label class="rsel">Picture <select data-rgsm="${esc(g.startup || "")}" aria-label="Picture for ${esc(name)}">${modes.map(([m, l]) => `<option value="${m ?? "off"}" ${m === mode ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="rswitch"><input type="checkbox" data-rws="${esc(g.startup || "")}" ${cfg.$EnableCheat === "1" ? "checked" : ""}><span></span> Widescreen</label>
+      <button class="ghost small" data-rgsmnext="${esc(g.startup || "")}" ${on ? "" : "disabled"}>Fix black screen</button></div>`;
+  }
+  const f = new Set(g.flags || []), mode = f.has("$480p") ? "480p" : f.has("$SMOOTH") ? "smooth" : "off";
+  return `<div class="rpg"><span class="rtag ps1">PS1</span><b>${esc(name)}</b>
+    <label class="rsel">Picture <select data-rps1pic="${esc(g.title)}" aria-label="Picture for ${esc(name)}">${[["off", "Off"], ["smooth", "Smooth"], ["480p", "Smooth + 480p"]].map(([v, l]) => `<option value="${v}" ${v === mode ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="rswitch"><input type="checkbox" data-rps1ws="${esc(g.title)}" ${f.has("$WIDESCREEN") ? "checked" : ""}><span></span> Widescreen</label>
+    <button class="ghost small" data-rps1fix="${esc(g.title)}">Fix black screen</button></div>`;
+}
+
+/* Copy and check: discs to the drive or this PC, Redump checks, PS1 games to the Deck */
+function copyPillar() {
+  const d = rS.d, c = rS.check, emu = d.emu_root;
+  return {
+    html: `<div class="rcards">
+      <div class="rc">${RICON.copy}<b>Copy a disc</b><small>Your PS2 disc, straight to the drive with its cover, or to this PC. 10 to 25 minutes.</small>
+        <button class="primary small" data-rrip ${d.optical?.length ? "" : "disabled"}>Copy the disc</button>${d.optical?.length ? "" : `<em>No disc drive found</em>`}</div>
+      <div class="rc">${RICON.check}<b>Check a copy</b><small>Is it a perfect 1:1 copy? Compared with Redump's list of disc checksums.</small>
+        <button class="ghost small" data-rcheck>Pick a copy…</button>
+        ${c ? `<em class="${c.perfect ? "good" : "warn"}">${c.perfect ? `Perfect copy of ${esc(c.name)}` : "Not on Redump's list. It may still play; copy it again to be sure."}</em>` : ""}</div>
+      <div class="rc">${RICON.play}<b>PS1 game to the Deck</b><small>Your .bin and .cue go into EmuDeck's psx folder for DuckStation. It needs your own console's BIOS.</small>
+        <button class="ghost small" data-rps1="deck" ${emu ? "" : "disabled"}>Pick a PS1 game…</button>${emu ? "" : `<em>EmuDeck not found</em>`}</div></div>`,
+  };
+}
+/* Burn a disc */
+function burnPillar() {
   const d = rS.d, pr = d?.presets, b = rS.burn;
-  if (!pr) return "";
+  if (!pr) return { html: "" };
   const c = pr.consoles[b.console], m = c?.media[b.media];
-  const file = b.file;
-  const can = d.windows && d.optical?.length && file && m?.burn && !["no", "avoid"].includes(m.status);
-  return `<div class="mh"><h2>Burn a disc</h2><span class="mmore">Pick the console, then the kind of blank disc. Each pick sets the format and speed for you.</span></div>
-    <div class="rcard rburn">
-      <div class="mseg" role="group" aria-label="Console">${Object.entries(pr.consoles).map(([k, x]) => `<button type="button" class="${k === b.console ? "on" : ""}" data-rbcon="${esc(k)}">${esc(x.label)}</button>`).join("")}</div>
-      <p class="fine">${esc(c.how)}</p>
-      <div class="rmedia">${pr.media.map(k => { const x = c.media[k]; return `<button type="button" class="rm ${x.status} ${k === b.media ? "on" : ""}" data-rbmed="${esc(k)}"><b>${esc(k)}</b><small>${RETRO_STATUS[x.status]}</small></button>`; }).join("")}</div>
-      <p class="rnote ${m.status}"><b>${esc(b.media)}: ${RETRO_STATUS[m.status]}.</b> ${esc(m.note)}</p>
-      <div class="rrowline"><button class="ghost" data-rbpick>${file ? "Another game…" : "Pick your game (.iso)…"}</button>
-        ${file ? `<span class="rfile"><b>${esc(file.title)}</b> <small>${esc([file.serial, file.media, fmtSize(file.size)].filter(Boolean).join(" · "))}</small></span>` : ""}
-        ${d.optical?.length > 1 ? `<label class="rsel">Burner <select id="retroBurner">${d.optical.map(o => `<option value="${esc(o.root)}" ${o.root === b.letter ? "selected" : ""}>${esc(o.root)}</option>`).join("")}</select></label>` : ""}
+  const can = d.windows && d.optical?.length && b.file && m?.burn && !["no", "avoid"].includes(m.status);
+  return {
+    side: tip("Burned discs are harder on the PS2's laser than originals; the drive is the gentler way to play. PS2 DVDs get the ESR patch on a copy; your file stays as it is."),
+    html: `<div class="rsteprow"><span class="rnum">1</span><span class="mseg" role="group" aria-label="Console">${Object.entries(pr.consoles).map(([k, x]) => `<button type="button" class="${k === b.console ? "on" : ""}" data-rbcon="${esc(k)}">${esc(x.label)}</button>`).join("")}</span></div>
+      <div class="rsteprow"><span class="rnum">2</span><div class="rmedia">${pr.media.map(k => { const x = c.media[k]; return `<button type="button" class="rm ${x.status} ${k === b.media ? "on" : ""}" data-rbmed="${esc(k)}"><b>${esc(k)}</b><small>${RETRO_STATUS[x.status]}</small></button>`; }).join("")}</div></div>
+      <p class="rnote ${m.status}"><b>${RETRO_STATUS[m.status]}.</b> ${esc(m.note)} ${esc(c.how)}</p>
+      <div class="rsteprow"><span class="rnum">3</span><button class="ghost" data-rbpick>${b.file ? "Another game…" : "Pick your game (.iso)…"}</button>
+        ${b.file ? `<span class="rfile"><b>${esc(b.file.title)}</b> <small>${esc([b.file.serial, fmtSize(b.file.size)].filter(Boolean).join(" · "))}</small></span>` : ""}
+        ${d.optical?.length > 1 ? `<select id="retroBurner" aria-label="Burner">${d.optical.map(o => `<option value="${esc(o.root)}" ${o.root === b.letter ? "selected" : ""}>${esc(o.root)}</option>`).join("")}</select>` : ""}
         <span class="spacer"></span><button class="primary" data-rburn ${can ? "" : "disabled"}>Burn</button></div>
-      ${!d.windows ? `<p class="fine">Burning works on Windows.</p>` : !d.optical?.length ? `<p class="fine">No disc drive found on this PC. A USB DVD burner works too.</p>` : ""}
-      ${m.burn === "esr" ? `<p class="fine">Masterlog burns a patched copy for ESR; your file stays as it is. Burned discs are harder on the PS2's laser than originals, so the drive is the gentler way to play.</p>` : ""}</div>`;
+      ${!d.windows ? `<p class="rwarn">Burning works on Windows.</p>` : !d.optical?.length ? `<p class="rwarn">No disc burner found. A USB DVD burner works too.</p>` : ""}`,
+  };
 }
-function ps1HTML() {
-  const sc = rS.d?.scan, emu = rS.d?.emu_root;
-  return `<div class="mh"><h2>PS1 games</h2><span class="count">${sc?.ps1?.length || 0} on the drive</span></div>
-    <div class="rcard rps1"><div class="rtwo">
-      <div><h3>On your Steam Deck <small>(easiest)</small></h3><p>DuckStation plays PS1 games sharper than the real thing, saves anywhere and comes with EmuDeck. Masterlog copies your game (.bin and .cue) into EmuDeck's psx folder${emu ? "" : " once EmuDeck is found"}. DuckStation needs a BIOS from your own console: your PS2's works, copied with a BIOS dumper from FreeMcBoot.</p>
-        <button class="ghost" data-rps1="deck" ${emu ? "" : "disabled"}>Add a PS1 game for the Deck…</button></div>
-      <div><h3>On your PS2's drive</h3><p>POPStarter runs PS1 games from the drive, listed in OPL's Apps. It needs two files you supply: POPSTARTER.ELF, and POPS_IOX.PAK from your own copy of Sony's PS1 emulator (Masterlog can't include it). Set them up once per drive.</p>
-        ${sc ? (sc.pops_ready ? `<button class="ghost" data-rps1="ps2">Add a PS1 game to the drive…</button>` : `<button class="ghost" data-rpops>Set up POPStarter on this drive…</button>`) : `<p class="fine">Connect the drive first.</p>`}</div></div>
-      ${sc?.ps1?.length ? `<p class="fine">On the drive: ${sc.ps1.map(x => esc(x.title)).join(", ")}</p>` : ""}
-      <p class="fine">A PS1 game needs a .bin and .cue dump of your own disc, made with one .bin. Only games that still play well today show up in your picks.</p></div>`;
-}
-function savesHTML() {
+/* Save backups */
+function savesPillar() {
   const b = rS.d?.backups || [], sc = rS.d?.scan;
-  return `<div class="mh"><h2>Save backups</h2><span class="count">${b.length}</span><span class="mmore">Open PS2 Loader's memory cards on the drive (VMC) and PS1 saves, copied to this PC each time the drive is plugged in and something changed</span></div>
-    <div class="rcard"><div class="rrowline">${sc ? `<button class="ghost" data-rbackup>Back up now</button>` : ""}<button class="ghost" data-rbfolder>Open the backups folder</button></div>
-      ${b.length ? `<ul class="rbackups">${b.slice(0, 6).map(x => `<li><b>${esc(x.name)}</b><small>${x.files} ${x.files === 1 ? "card" : "cards"} · ${fmtSize(x.size)}</small>${sc ? `<button class="ghost small" data-rrestore="${esc(x.name)}">Put back on the drive</button>` : ""}</li>`).join("")}</ul>`
-        : `<p class="fine">No backups yet. Saves on the PS2's real memory card stay there; use a virtual memory card (VMC) in OPL to keep them on the drive, where Masterlog backs them up.</p>`}</div>`;
+  return {
+    side: `${sc ? `<button class="ghost small" data-rbackup>Back up now</button>` : ""}<button class="ghost small" data-rbfolder>Open folder</button>${tip("The drive's virtual memory cards (VMC) and PS1 saves are copied to this PC whenever the drive is plugged in and something changed. Saves on the PS2's own memory card stay there.")}`,
+    html: b.length ? `<ul class="rbackups">${b.slice(0, 8).map(x => `<li>${RICON.saves}<b>${esc(x.name)}</b><small>${x.files} ${x.files === 1 ? "card" : "cards"} · ${fmtSize(x.size)}</small>${sc ? `<button class="ghost small" data-rrestore="${esc(x.name)}">Put back</button>` : ""}</li>`).join("")}</ul>`
+      : `<div class="rempty">${RICON.saves}<b>No backups yet</b><small>Turn on a virtual memory card (VMC) for a game in OPL, and Masterlog backs it up from the drive.</small></div>`,
+  };
 }
-function checkHTML() {
-  const c = rS.check;
-  return `<div class="mh"><h2>Check a copy</h2><span class="mmore">Is your copy a perfect 1:1 copy of the disc? Compared with Redump's list of checksums; nothing is downloaded but that list</span></div>
-    <div class="rcard"><div class="rrowline"><button class="ghost" data-rcheck>Pick a copy to check…</button>
-      ${c ? `<span class="rnote ${c.perfect ? "best" : "needs"}">${c.perfect ? `<b>Perfect copy.</b> Matches ${esc(c.name)}.` : `<b>Not on Redump's list.</b> It may still play: patched, trimmed or a bad read. Copy the disc again to be sure.`}</span>` : ""}</div></div>`;
+function sitesPillar() {
+  return { side: tip("The same list as Emulation. Only sites you add; Masterlog doesn't list or suggest any."), html: yourSitesHTML() };
 }
 function nightHTML() {
   const n = state.settings.retro_night && typeof state.settings.retro_night === "object" ? state.settings.retro_night : { on: false, day: 4, time: "20:00" };
   const today = (new Date().getDay() + 6) % 7;
-  return `<div class="rnight ${n.on ? "on" : ""}"><label class="check"><input type="checkbox" id="retroNightOn" ${n.on ? "checked" : ""}> <b>Retro night</b></label>
+  return `<div class="rnight ${n.on ? "on" : ""}"><span class="rmoon" aria-hidden="true">☾</span><label class="rswitch"><input type="checkbox" id="retroNightOn" ${n.on ? "checked" : ""}><span></span> <b>Retro night</b></label>
     <select id="retroNightDay" aria-label="Day">${DAYS.map((x, i) => `<option value="${i}" ${+n.day === i ? "selected" : ""}>${x}s</option>`).join("")}</select>
     <input type="time" id="retroNightTime" value="${esc(n.time || "20:00")}" aria-label="Time">
-    <small>${n.on ? (+n.day === today ? "Tonight! " : "") + "A reminder an hour before and when it starts, with your next game." : "One evening a week for the PS2, with a reminder."}</small></div>`;
+    <small>${n.on ? (+n.day === today ? "Tonight! " : "") + "A reminder an hour before and at the start." : "One evening a week for the PS2."}</small></div>`;
 }
 function saveNight() {
   const first = retroPlan()[0];
@@ -333,11 +489,18 @@ document.addEventListener("click", async e => {
   }
   if ((x = q("[data-rcancel]"))) return api.retro_cancel(x.dataset.rcancel);
   if (q("[data-rcovers]")) return trackJob(await Promise.resolve(api.retro_covers(drive)).catch(er => ({ error: String(er) })), r => toast(`Covers added for ${r.covers} of ${r.games} games.`, "ok"));
-  if ((x = q("[data-rgsmnext]"))) { const r = await api.retro_gsm(drive, x.dataset.rgsmnext, "next"); if (r?.error) toast(r.error, "err"); else toast(r.on ? `Now ${r.label}. Try the game again.` : "Sharper picture is off for this game now.", "ok"); return loadRetro(drive); }
+  if ((x = q("[data-rgsmnext]"))) {
+    const st = x.dataset.rgsmnext, r = await api.retro_gsm(drive, st, "next");
+    if (r?.error) toast(r.error, "err");
+    else if (r.on) toast(`Now ${r.label}. Try the game again.`, "ok");
+    else { markGsm(st, true); toast("Sharper picture is off for this game. Masterlog will warn you if you turn it on again.", "ok"); }
+    return loadRetro(drive);
+  }
   if (q("[data-rgsmall]")) {
-    for (const g of rS.d?.scan?.games || []) if (g.startup) await api.retro_gsm(drive, g.startup, "auto");
-    const s = { ...(uiGet("retro_steps") || {}), gsm: true }; uiSet("retro_steps", s);
-    toast("Sharper picture is on for every game on the drive.", "ok");
+    let skipped = 0;
+    for (const g of rS.d?.scan?.games || []) if (g.startup) { if (gsmBad().includes(g.startup)) skipped++; else await api.retro_gsm(drive, g.startup, "auto"); }
+    for (const g of rS.d?.scan?.ps1 || []) if (!(g.flags || []).includes("$SMOOTH")) await api.retro_ps1_picture(drive, g.title, { mode: "smooth" });
+    toast(`Sharper picture is on for every game on the drive${skipped ? `, except ${skipped} that showed a black screen with it` : ""}.`, "ok");
     return loadRetro(drive);
   }
   if ((x = q("[data-rdel]"))) {
@@ -346,7 +509,16 @@ document.addEventListener("click", async e => {
     if (r?.error) toast(r.error, "err"); else toast(`${x.dataset.rtitle} removed from the drive. Your disc and library are untouched.`, "ok");
     return loadRetro(drive);
   }
-  if (q("[data-rplanall]")) { rS.planAll = !rS.planAll; return modRepaint(); }
+  if ((x = q("[data-vgame][data-rplat]"))) { const pl = x.dataset.rplat; setTimeout(() => { const f = $("#addForm"); if (f?.elements?.platform) f.elements.platform.value = pl; }, 0); return; }
+  if ((x = q("[data-rpillar]"))) { uiSet("retro_pillar", x.dataset.rpillar); try { FX.play.move(); } catch {} return modRepaint(); }
+  if (q("[data-rwsall]")) {
+    let ok = 0;
+    for (const g of rS.d?.scan?.games || []) if (g.startup && g.cfg?.$EnableCheat !== "1") { const r = await api.retro_widescreen(drive, g.startup, true); if (!r?.error) ok++; }
+    for (const g of rS.d?.scan?.ps1 || []) if (!(g.flags || []).includes("$WIDESCREEN")) { const r = await api.retro_ps1_picture(drive, g.title, { wide: true }); if (!r?.error) ok++; }
+    toast(ok ? `Widescreen is on for ${ok} more ${ok === 1 ? "game" : "games"}. Set your TV to 16:9 for them.` : "No more widescreen patches found for these games.", ok ? "ok" : "");
+    return loadRetro(drive);
+  }
+  if ((x = q("[data-rps1fix]"))) { const r = await api.retro_ps1_picture(drive, x.dataset.rps1fix, "fix"); if (r?.error) toast(r.error, "err"); else toast("Changed. Try the game again.", "ok"); return loadRetro(drive); }
   if ((x = q("[data-rfilter]"))) { rS.filter = x.dataset.rfilter; rS.seed = 0; return modRepaint(); }
   if (q("[data-rshuffle]")) { rS.seed++; try { FX.play.move(); } catch {} return modRepaint(); }
   if ((x = q("[data-rwish]"))) {
@@ -362,11 +534,6 @@ document.addEventListener("click", async e => {
     if (r?.error) return toast(r.error, "err");
     state.retroNow = stop ? null : { game: x.dataset.rclock, since: r.since };
     if (stop && r.minutes) toast(`${r.minutes} minutes added to your play time.`, "ok");
-    return modRepaint();
-  }
-  if ((x = q("[data-rup]"))) {
-    const names = retroPlan().map(g => g.name), i = names.indexOf(x.dataset.rup);
-    if (i > 0) { [names[i - 1], names[i]] = [names[i], names[i - 1]]; state.settings.retro_plan = names; api?.set_pref("retro_plan", names); }
     return modRepaint();
   }
   if ((x = q("[data-rbcon]"))) { rS.burn.console = x.dataset.rbcon; const m = rS.d.presets.consoles[rS.burn.console].media; rS.burn.media = ["best", "ok", "needs"].map(st => Object.keys(m).find(k => m[k].status === st)).find(Boolean) || rS.burn.media; return modRepaint(); }
@@ -413,13 +580,31 @@ document.addEventListener("change", async e => {
   const t = e.target;
   if (!t.closest?.(".retrowrap")) return;
   const drive = rS.d?.drive;
-  if (t.id === "retroDrive") return loadRetro(t.value);
+  if (t.dataset.rsort) { rS.f[t.dataset.rsort].sort = t.value; return modRepaint(); }
+  if (t.id === "retroDrive") return t.value && loadRetro(t.value);
   if (t.id === "retroBurner") { rS.burn.letter = t.value; return; }
-  if (t.dataset.rgsm != null) { const r = await api.retro_gsm(drive, t.dataset.rgsm, t.value === "off" ? null : +t.value); if (r?.error) toast(r.error, "err"); return loadRetro(drive); }
+  if (t.dataset.rgsm != null) {
+    const st = t.dataset.rgsm, m = t.value === "off" ? null : +t.value;
+    const r = await api.retro_gsm(drive, st, m);
+    if (r?.error) toast(r.error, "err");
+    else if (m != null && gsmBad().includes(st)) toast("Careful: this game showed a black screen with Sharper picture before. If it does again, press Fix black screen.", "err");
+    else if (m === 10 || m === 11) toast("720p and 1080i work in fewer games than 480p. If the TV shows nothing, press Fix black screen.");
+    if (m == null && !r?.error) markGsm(st, false);
+    return loadRetro(drive);
+  }
+  if (t.dataset.rps1pic != null) { const r = await api.retro_ps1_picture(drive, t.dataset.rps1pic, { mode: t.value }); if (r?.error) toast(r.error, "err"); else if (t.value === "480p") toast("480p doesn't work in every PS1 game. If the TV shows nothing, press Fix black screen."); return loadRetro(drive); }
+  if (t.dataset.rps1ws != null) { const r = await api.retro_ps1_picture(drive, t.dataset.rps1ws, { wide: t.checked }); if (r?.error) { t.checked = !t.checked; toast(r.error, "err"); } else if (t.checked) toast("Widescreen is on. It stretches 3D scenes, not menus or text. Set your TV to 16:9.", "ok"); return loadRetro(drive); }
   if (t.dataset.rws != null) { const r = await api.retro_widescreen(drive, t.dataset.rws, t.checked); if (r?.error) { t.checked = false; toast(r.error, "err"); } else toast(t.checked ? "Widescreen patch added. Set your TV to 16:9 for this game." : "Widescreen is off for this game.", "ok"); return; }
-  if (t.dataset.rstep) { uiSet("retro_steps", { ...(uiGet("retro_steps") || {}), [t.dataset.rstep]: t.checked }); return modRepaint(); }
   if (t.id === "retroGsmAuto") { state.settings.retro_gsm_auto = t.checked; api?.set_pref("retro_gsm_auto", t.checked); return; }
   if (["retroNightOn", "retroNightDay", "retroNightTime"].includes(t.id)) return saveNight();
 });
 async function pollRetroNow() { const n = await Promise.resolve(api?.now_playing?.()).catch(() => null); state.retroNow = n && n.via === "PS2" ? n : null; }
 setTimeout(() => { if (api?.now_playing) pollRetroNow(); }, 3000);
+let rsearchT;
+document.addEventListener("input", e => {
+  const t = e.target, k = t.dataset?.rsearch;
+  if (!k) return;
+  clearTimeout(rsearchT);
+  rsearchT = setTimeout(() => { rS.f[k].q = t.value; const pos = t.selectionStart; modRepaint(); const n = document.querySelector(`[data-rsearch="${k}"]`); n?.focus(); n?.setSelectionRange(pos, pos); }, 160);
+});
+document.addEventListener("input", e => { const t = e.target; if (t.dataset?.rba != null) t.closest(".rba")?.style.setProperty("--x", `${t.value}%`); });
