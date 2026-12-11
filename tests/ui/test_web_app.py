@@ -182,3 +182,51 @@ def test_phone_covers_arrive_side_by_side_and_a_game_opens_without_its_status_li
         assert pg.locator(".list .cv img").count() == 2
         b.close()
     assert not errors, errors
+
+
+def test_phone_stays_paired_after_it_closes(served, tmp_path):
+    """2.3.9: Safari can't read a stored X25519 key back (WebKit bug 312279), which lost the whole pairing, so the
+    phone asked for a code on every start and was added again each time. Nothing of that kind is stored now."""
+    script, key = Script(), os.urandom(32)
+    pc = Device(tmp_path, "pc", script, key)
+    if pc.cloud.timer:
+        pc.cloud.timer.cancel()
+    pc.store.import_sheet(RAW, ["Alan Wake"], "Backlog", {"games": {"Status": ["Library", "Playing", "Completed", "Wishlist"]}})
+    pc.cloud.run()
+    with sync_playwright() as p:
+        exe = os.environ.get("CHROME")
+        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"]) if exe else p.chromium.launch(args=["--no-sandbox"])
+        pg = b.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.route("https://script.google.com/**", lambda route: route.fulfill(
+            status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+            body=json.dumps(script.answer(json.loads(route.request.post_data or "{}")))))
+        pg.goto(served + "#c=" + base64.urlsafe_b64encode(LINK.encode()).decode().rstrip("="))
+        pg.reload(); pg.wait_for_timeout(800)
+        pg.fill("#code", "123456"); pg.press("#code", "Enter"); pg.wait_for_timeout(1500)
+        stored = """async () => { const out = [];
+          const walk = (v, path) => { if (v instanceof CryptoKey) out.push(path + ":" + v.algorithm.name);
+            else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path + "." + k); };
+          for (const k of ["conf", "keys", "probe"]) walk(await idb.get(k), k);
+          return out; }"""
+        assert pg.evaluate(stored) == ["keys.lock:AES-GCM"], "no X25519 key object is stored"
+        # closed before the PC sent the encryption key, then opened again: still paired, no code asked
+        pg.reload(); pg.wait_for_timeout(1200)
+        assert not pg.locator("#code").count()
+        assert "Waiting for your PC" in pg.locator("#syncText").inner_text()
+        script.wrapped["phone"] = pair.wrap(key, script.phone_pub)
+        pg.click("#syncBtn"); pg.wait_for_timeout(2500)
+        pg.click("[data-view=all]"); pg.wait_for_timeout(300)
+        assert pg.locator(".list b").all_inner_texts() == ["Alan Wake", "Alien: Isolation"]
+        assert sorted(pg.evaluate(stored)) == ["keys.lock:AES-GCM", "keys.seal:AES-GCM"]
+        pg.reload(); pg.wait_for_timeout(1500)
+        assert pg.locator("#syncText").inner_text() == "Synced"
+        # a pairing saved by 2.3.8 or older (the key in the same record) still opens
+        pg.evaluate("""async () => { const c = await idb.get("conf"), k = await idb.get("keys");
+          await idb.set("conf", { ...c, seal: k.seal }); await idb.set("keys", null); }""")
+        pg.reload(); pg.wait_for_timeout(1500)
+        assert pg.locator("#syncText").inner_text() == "Synced"
+        assert len(script.devices) == 2, "the phone was added once"
+        b.close()
+    assert not errors, errors
