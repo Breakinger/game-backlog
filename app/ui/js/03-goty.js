@@ -4,7 +4,8 @@
 
 /* ---------- Game of the Year: the official one (The Game Awards), yours, and the other big ceremonies ----------
    The official winner wears a gold crown and gold fire; yours a white crown and white fire. A crowned game you
-   haven't played yet keeps its crown, greyed out. Winners come from goty.py (checked list + weekly Wikipedia read). */
+   haven't played yet keeps its crown, greyed out. Winners come from goty.py (checked list + Wikipedia, read weekly and
+   every few hours in ceremony season). Masterlog asks again every hour, so a new winner shows without a restart. */
 const gotyState = { data: null, key: "", index: new Map() };
 const CEREMONY = { tga: "The Game Awards", gj: "Golden Joystick Awards", bafta: "BAFTA Games Awards", steam: "The Steam Awards" };
 const CROWN = kind => `<svg class="crown ${kind}" viewBox="0 0 32 24" aria-hidden="true"><path class="cr-body" d="M3 7.5l6.2 5.3L16 3l6.8 9.8L29 7.5l-2.6 12.2H5.6z"/><path class="cr-band" d="M5.4 19h21.2v3H5.4z"/><circle class="cr-gem" cx="16" cy="3.2" r="2.2"/><circle class="cr-gem" cx="3" cy="7.4" r="1.7"/><circle class="cr-gem" cx="29" cy="7.4" r="1.7"/><circle class="cr-jewel" cx="16" cy="15.6" r="1.6"/></svg>`;
@@ -16,7 +17,7 @@ async function loadGoty(force) {
   const before = JSON.stringify(gotyState.data?.years);
   gotyState.data = d; gotyState.key = "";
   if (before !== JSON.stringify(d.years) || force) { if (state.view === "home") fillGotyHome(); if (state.view !== "home" && state.catalog === "games") bgRender(); }
-  if (!gotyState.retry && !d.checked) { gotyState.retry = true; setTimeout(() => loadGoty(), 20000); }   // the first weekly read is still running
+  if (!gotyState.retry && (d.busy || !d.checked)) { gotyState.retry = true; setTimeout(() => loadGoty(), 30000); }   // a read of the winners is still running
 }
 /* game id -> what it won: { official: [years], mine: [years], also: [{ceremony, year}] } */
 function gotyIndex() {

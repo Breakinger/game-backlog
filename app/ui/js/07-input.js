@@ -429,12 +429,12 @@ function bindGlobal() {
     if (e.key === "q" || e.key === "e") cycleTab(e.key === "e" ? 1 : -1);
     if (e.key === "Tab" && e.shiftKey && e.ctrlKey) switchCatalog(isBooks() ? "games" : "books");
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(false); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { sync(false); loadGoty(); } });
   // every animation rests while Masterlog isn't the window you're using
   const calm = () => document.body.classList.toggle("calm", document.hidden || !document.hasFocus());
   addEventListener("blur", calm); addEventListener("focus", calm); document.addEventListener("visibilitychange", calm);
   pollPad();
-  loadGoty();
+  loadGoty(); every(60 * 60 * 1000, () => { gotyState.retry = false; loadGoty(); });
   setTimeout(checkHealthDot, 60 * 1000); every(30 * 60 * 1000, checkHealthDot);
   $("#gotyPickList")?.addEventListener("click", e => {
     const b = e.target.closest("[data-gchoose]");

@@ -580,6 +580,15 @@
      "Masterlog remembers games that went black with Sharper picture, warns before you turn it back on, and skips them when turning it on for every game",
      "Retro Bay fits 1080p and 1440p screens at any Windows scaling, and its pictures stop growing on big monitors"
     ]
+   },
+   {
+    "v": "2.4.2",
+    "date": "2026-12-11",
+    "notes": [
+     "Game of the Year 2026: Grand Theft Auto VI, The Game Awards' winner, now wears the gold crown",
+     "In each ceremony's season Masterlog checks for winners every few hours instead of once a week, so new winners show the same day they're official, without a restart",
+     "The newest year in Game of the Year history no longer lists studios and series from the bottom of the Wikipedia page"
+    ]
    }
   ]
  }
