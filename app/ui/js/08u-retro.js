@@ -6,7 +6,7 @@
    Masterlog never downloads games, BIOS files or Sony's PS1 emulator. */
 "use strict";
 
-const rS = { d: null, busy: false, picks: null, picksBusy: false, filter: "ps2", seed: 0, jobs: new Map(), burn: { console: "PS2", media: "DVD-R", file: null, letter: "" }, check: null, pops: {}, ps1: null };
+const rS = { f: { play: { q: "", sort: "plan" }, picks: { q: "", sort: "match" } }, d: null, busy: false, picks: null, picksBusy: false, filter: "ps2", seed: 0, jobs: new Map(), burn: { console: "PS2", media: "DVD-R", file: null, letter: "" }, check: null, pops: {}, ps1: null };
 const RETRO_DECK = { great: ["Runs great on Deck", "good"], playable: ["Playable on Deck", "ok"], rough: ["Rough on Deck", "warn"], no: ["Doesn't run on Deck", "bad"] };
 const RETRO_STATUS = { best: "Best pick", ok: "Works", needs: "Needs a mod", avoid: "Avoid", no: "Won't play" };
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -128,22 +128,6 @@ function retroPicks(filter = rS.filter, seed = rS.seed) {
       return { c, s, why };
     }).sort((a, b) => b.s - a.s);
 }
-function pickCardHTML({ c, why }) {
-  const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null;
-  const chips = [`<span class="rchip plat">${esc(c.platform)}</span>`, c.kind ? `<span class="rchip again">${esc(c.again)}</span>` : `<span class="rchip only">Only the original</span>`,
-    dk ? `<span class="rchip deck ${dk[1]}" title="${esc([c.deck.emulator, c.deck.note].filter(Boolean).join(": "))}">${dk[0]}</span>` : ""].join("");
-  return `<div class="rpick"><span class="rpart" data-rcover="${esc(c.name)}" data-rplat="${esc(c.platform)}"><b>${esc(c.name)}</b></span>
-    <div class="rpbody"><b>${esc(c.name)}</b><span class="rsub">${c.year} · ${esc(c.developer)} · about ${c.hours} h</span><div class="rchips">${chips}</div>
-      <p>${esc(c.why)}</p>${why.length ? `<ul>${why.slice(0, 2).map(w => `<li>${w}</li>`).join("")}</ul>` : ""}
-      <div class="macts"><button class="ghost small" data-rwish="${esc(c.name)}" data-rplat="${esc(c.platform)}">Add to wishlist</button></div></div></div>`;
-}
-function fillPickCovers(root) {
-  if (!api?.cover || !root) return;
-  root.querySelectorAll("[data-rcover]:not(.has)").forEach(el => {
-    el.classList.add("has");
-    Promise.resolve(api.cover(el.dataset.rcover, el.dataset.rplat)).catch(() => null).then(u => { if (u) el.innerHTML = `<img alt="" loading="lazy" src="${esc(u)}">`; });
-  });
-}
 
 /* ----- your starter plan: PS2 and PS1 games you own and haven't finished, shortest first unless you reorder ----- */
 function retroPlan() {
@@ -154,20 +138,6 @@ function retroPlan() {
   for (const g of pool) { const k = seriesKey(g.name); groupLen[k] = Math.min(groupLen[k] ?? 1e3, guessLength(g)); }
   return pool.sort((a, b) => byName(a.name) - byName(b.name) || groupLen[seriesKey(a.name)] - groupLen[seriesKey(b.name)]
     || seriesKey(a.name).localeCompare(seriesKey(b.name)) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-}
-function planHTML() {
-  const plan = retroPlan(), now = state.retroNow;
-  if (!plan.length) return `<div class="rempty">${RICON.play}<b>No PS2 or PS1 games in your library yet</b><small>Add them with platform PS2 and they line up here.</small></div>`;
-  const end = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0);
-  const first = plan[0];
-  return `<p class="rgoal">${tip("Masterlog can't see the PS2: press Playing it now when you start and Stop the clock when you're done. Your phone has the same clock on each game's page.")}<b>This month:</b> ${esc(first.name)}, about ${Math.max(1, Math.round(guessLength(first) - (first.hours || 0)))} h to go. Finish it by ${end.toLocaleDateString(undefined, { day: "numeric", month: "long" })}.</p>
-    <ol class="rplan">${plan.slice(0, rS.planAll ? 99 : 5).map((g, i) => `<li class="${i ? "" : "first"}">${caseHTML(g, { noLabel: true })}<div><b>${esc(g.name)}</b>
-      <small>${esc([plat(g.platform).label, statusOf(g), `about ${Math.max(1, Math.round(guessLength(g) - (g.hours || 0)))} h ${g.hours ? "left" : "to finish"}`, onPS2(g) ? "on the drive" : ""].filter(Boolean).join(" · "))}</small>
-      <div class="macts">${now?.game === g.name ? `<button class="primary small" data-rclock="stop">Stop the clock (${Math.max(1, Math.round((Date.now() / 1000 - now.since) / 60))} min)</button>`
-        : `<button class="ghost small" data-rclock="${esc(g.name)}" ${now ? "disabled" : ""}>Playing it now</button>`}
-      ${i ? `<button class="ghost small" data-rup="${esc(g.name)}" aria-label="Move ${esc(g.name)} up">↑</button>` : ""}<button class="ghost small" data-open="${g.id}" data-kind="game">Details</button></div></div></li>`).join("")}</ol>
-    ${plan.length > 5 ? `<button class="ghost small" data-rplanall>${rS.planAll ? "Show fewer" : `Show all ${plan.length}`}</button>` : ""}
-`;
 }
 
 /* ----- the view: a small hero, eight pillars, and the open pillar's own page ----- */
@@ -229,19 +199,69 @@ function driveChoice(d) {
 const needDrive = what => `<div class="rempty">${RICON.drive}<b>Plug in your PS2's drive</b><small>The USB stick or hard drive Open PS2 Loader plays from. ${esc(what)}</small><button class="ghost" data-rlook>⟳ Look again</button></div>`;
 const tip = t => `<span class="rtip" tabindex="0" title="${esc(t)}" aria-label="${esc(t)}">?</span>`;
 
-/* Play next: the plan, the clock, Retro night */
-function playPillar() {
-  return { html: `${planHTML()}${nightHTML()}` };
+/* the same bar as Library and Backlog: search, sort, Covers / List / Sidebar */
+const RSORTS = {
+  play: [["plan", "Plan order"], ["priority", "Sort by priority"], ["name", "Sort by name"], ["hours", "Most hours"], ["platform", "Sort by platform"]],
+  picks: [["match", "Best match"], ["name", "Sort by name"], ["newest", "Newest first"], ["oldest", "Oldest first"], ["short", "Shortest first"]],
+};
+function retroBar(kind, count, modes) {
+  const f = rS.f[kind];
+  return `<div class="toolbar rtoolbar"><div class="line">
+    <input class="search" data-rsearch="${kind}" type="search" placeholder="${kind === "play" ? "Search your PS2 and PS1 games" : "Search picks, studios, genres"}" value="${esc(f.q)}">
+    <select class="pick" data-rsort="${kind}">${RSORTS[kind].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+    ${modes === "all" ? modeSwitch() : retroModeSwitch()}<span class="total">${count} ${count === 1 ? "game" : "games"}</span></div></div>`;
 }
-/* Picks for you */
+const rq = (q, text) => !q.trim() || text.toLowerCase().includes(q.trim().toLowerCase());
+
+/* Play next: your PS2 and PS1 games as covers (or the list), like Backlog; the clock and Retro night on top */
+const retroMode = () => state.mode === "list" ? "list" : "covers";
+const retroModeSwitch = () => `<div class="seg mode" data-mode><button aria-pressed="${retroMode() === "covers"}" data-v="covers" title="Covers">▦ Covers</button><button aria-pressed="${retroMode() === "list"}" data-v="list" title="List">☰ List</button></div>`;
+function playPillar() {
+  const all = retroPlan(), now = state.retroNow, first = all[0], f = rS.f.play;
+  if (!first) return { html: `<div class="rempty">${RICON.play}<b>No PS2 or PS1 games in your library yet</b><small>Add them with platform PS2 or PS1 and they line up here, shortest first.</small></div>` };
+  const plan = all.filter(g => rq(f.q, `${g.name} ${g.genre} ${g.developer} ${g.platform}`));
+  const order = Object.keys(PLAT), sorts = { priority: byPrio, name: (a, b) => a.name.localeCompare(b.name), hours: (a, b) => (b.hours ?? -1) - (a.hours ?? -1), platform: (a, b) => order.indexOf(a.platform) - order.indexOf(b.platform) || byPrio(a, b) };
+  if (sorts[f.sort]) plan.sort(sorts[f.sort]);
+  const end = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0);
+  const left = g => Math.max(1, Math.round(guessLength(g) - (g.hours || 0)));
+  const timing = now && all.find(g => g.name === now.game);
+  return {
+    side: tip("Your PS2 and PS1 games that aren't finished, shortest series first. Masterlog can't see the PS2, so start the clock when you play; your phone has the same clock on each game's page."),
+    html: `<div class="rnext">${timing ? `<span class="rlive"><i></i>Playing</span><b>${esc(timing.name)}</b><span class="muted">since ${new Date(now.since * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span><button class="primary small" data-rclock="stop">Stop the clock (${Math.max(1, Math.round((Date.now() / 1000 - now.since) / 60))} min)</button>`
+      : `<span class="rlabel">Next up</span><b>${esc(first.name)}</b><span class="muted">about ${left(first)} h to go · finish by ${end.toLocaleDateString(undefined, { day: "numeric", month: "long" })}</span><button class="primary small" data-rclock="${esc(first.name)}" ${now ? "disabled" : ""}>▶ Playing it now</button>`}</div>
+      ${nightHTML()}
+      ${retroBar("play", plan.length, "all")}
+      ${!plan.length ? `<p class="empty">No games match that search.</p>` : state.mode === "side" ? sideHTML(plan) : state.mode === "list" ? gameListHTML(plan) : lazyCases(plan, "grid", 24)}`,
+  };
+}
+/* Picks for you: games you don't own yet, drawn like Top 100's (press one to add it to your wishlist) */
 function picksPillar() {
-  const picks = retroPicks().slice(0, 8);
+  const f = rS.f.picks;
+  let picks = retroPicks().filter(({ c }) => rq(f.q, `${c.name} ${c.developer} ${c.genre} ${c.platform} ${c.series || ""}`));
+  const sorts = { name: (a, b) => a.c.name.localeCompare(b.c.name), newest: (a, b) => b.c.year - a.c.year, oldest: (a, b) => a.c.year - b.c.year, short: (a, b) => a.c.hours - b.c.hours };
+  if (sorts[f.sort]) picks.sort(sorts[f.sort]);
+  picks = picks.slice(0, f.q || f.sort !== "match" ? 60 : 12);
   const tabs = [["ps2", "PS2"], ["deck", "Steam Deck"], ["all", "Everything"]];
+  const cell = ({ c, why }) => {
+    const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null;
+    return `<div class="rpcell"><button class="vcase" data-vgame="${esc(c.name)}" data-rplat="${esc(c.platform)}" title="${esc([c.why, ...why.map(w => w.replace(/<[^>]+>/g, ""))].join(" · "))}" aria-label="${esc(c.name)}: add to your wishlist">
+      <div class="vbox"><div class="art virtual" data-vname="${esc(c.name)}"><span>${esc(c.name)}</span></div></div>
+      <div class="label"><div class="name">${esc(c.name)}</div><div class="sub">${c.year} · ${esc(c.platform)} · about ${c.hours} h</div></div></button>
+      <div class="rchips">${c.kind ? `<span class="rchip again">${esc(c.again)}</span>` : `<span class="rchip only">Only the original</span>`}${dk ? `<span class="rchip deck ${dk[1]}">${dk[0]}</span>` : ""}</div>
+      ${why.length ? `<small class="rwhy">${why[0]}</small>` : ""}</div>`;
+  };
   return {
     side: `<span class="mseg" role="group" aria-label="Where to play">${tabs.map(([k, l]) => `<button type="button" class="${rS.filter === k ? "on" : ""}" data-rfilter="${k}">${l}</button>`).join("")}</span><button class="ghost small" data-rshuffle>⟳ Other ideas</button>
-      ${tip("From what you rate highly, your priorities, and series and studios you like. Never-remade games come first. Deck labels come from community Steam Deck tests.")}`,
-    html: rS.picks ? (picks.length ? `<div class="rpicks">${picks.map(pickCardHTML).join("")}</div>` : `<p class="muted">Nothing new to suggest here.</p>`) : `<div class="news-loading"><span class="spinner"></span> Finding games you'd like…</div>`,
+      ${tip("From what you rate highly, your priorities, and series and studios you like. Never-remade games come first. Press a cover to add it to your wishlist. Deck labels come from community Steam Deck tests.")}`,
+    html: !rS.picks ? `<div class="news-loading"><span class="spinner"></span> Finding games you'd like…</div>` : `${retroBar("picks", picks.length)}
+      ${!picks.length ? `<p class="empty">Nothing matches that search.</p>` : retroMode() === "list" ? pickListHTML(picks) : `<div class="grid rpickgrid">${picks.map(cell).join("")}</div>`}`,
   };
+}
+function pickListHTML(picks) {
+  return `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Game</th><th>Platform</th><th>Year</th><th>Studio</th><th>Length</th><th>Again?</th><th>Steam Deck</th><th>Why</th><th></th></tr></thead><tbody>
+    ${picks.map(({ c, why }) => { const dk = c.deck && c.platform !== "PS2" ? RETRO_DECK[c.deck.label] : null; return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.platform)}</td><td>${c.year}</td><td>${esc(c.developer)}</td><td>about ${c.hours} h</td>
+      <td>${c.kind ? esc(c.again) : `<span class="rchip only">Only the original</span>`}</td><td>${dk ? `<span class="rchip deck ${dk[1]}">${dk[0]}</span>` : ""}</td><td class="muted">${why[0] || esc(c.why)}</td>
+      <td><button class="ghost small" data-vgame="${esc(c.name)}" data-rplat="${esc(c.platform)}">+ Wishlist</button></td></tr>`; }).join("")}</tbody></table></div>`;
 }
 /* Your drive: PS2 and PS1 games on it */
 function drivePillar() {
@@ -469,6 +489,7 @@ document.addEventListener("click", async e => {
     if (r?.error) toast(r.error, "err"); else toast(`${x.dataset.rtitle} removed from the drive. Your disc and library are untouched.`, "ok");
     return loadRetro(drive);
   }
+  if ((x = q("[data-vgame][data-rplat]"))) { const pl = x.dataset.rplat; setTimeout(() => { const f = $("#addForm"); if (f?.elements?.platform) f.elements.platform.value = pl; }, 0); return; }
   if ((x = q("[data-rpillar]"))) { uiSet("retro_pillar", x.dataset.rpillar); try { FX.play.move(); } catch {} return modRepaint(); }
   if (q("[data-rwsall]")) {
     let ok = 0;
@@ -478,7 +499,6 @@ document.addEventListener("click", async e => {
     return loadRetro(drive);
   }
   if ((x = q("[data-rps1fix]"))) { const r = await api.retro_ps1_picture(drive, x.dataset.rps1fix, "fix"); if (r?.error) toast(r.error, "err"); else toast("Changed. Try the game again.", "ok"); return loadRetro(drive); }
-  if (q("[data-rplanall]")) { rS.planAll = !rS.planAll; return modRepaint(); }
   if ((x = q("[data-rfilter]"))) { rS.filter = x.dataset.rfilter; rS.seed = 0; return modRepaint(); }
   if (q("[data-rshuffle]")) { rS.seed++; try { FX.play.move(); } catch {} return modRepaint(); }
   if ((x = q("[data-rwish]"))) {
@@ -494,11 +514,6 @@ document.addEventListener("click", async e => {
     if (r?.error) return toast(r.error, "err");
     state.retroNow = stop ? null : { game: x.dataset.rclock, since: r.since };
     if (stop && r.minutes) toast(`${r.minutes} minutes added to your play time.`, "ok");
-    return modRepaint();
-  }
-  if ((x = q("[data-rup]"))) {
-    const names = retroPlan().map(g => g.name), i = names.indexOf(x.dataset.rup);
-    if (i > 0) { [names[i - 1], names[i]] = [names[i], names[i - 1]]; state.settings.retro_plan = names; api?.set_pref("retro_plan", names); }
     return modRepaint();
   }
   if ((x = q("[data-rbcon]"))) { rS.burn.console = x.dataset.rbcon; const m = rS.d.presets.consoles[rS.burn.console].media; rS.burn.media = ["best", "ok", "needs"].map(st => Object.keys(m).find(k => m[k].status === st)).find(Boolean) || rS.burn.media; return modRepaint(); }
@@ -545,6 +560,7 @@ document.addEventListener("change", async e => {
   const t = e.target;
   if (!t.closest?.(".retrowrap")) return;
   const drive = rS.d?.drive;
+  if (t.dataset.rsort) { rS.f[t.dataset.rsort].sort = t.value; return modRepaint(); }
   if (t.id === "retroDrive") return t.value && loadRetro(t.value);
   if (t.id === "retroBurner") { rS.burn.letter = t.value; return; }
   if (t.dataset.rgsm != null) {
@@ -564,4 +580,11 @@ document.addEventListener("change", async e => {
 });
 async function pollRetroNow() { const n = await Promise.resolve(api?.now_playing?.()).catch(() => null); state.retroNow = n && n.via === "PS2" ? n : null; }
 setTimeout(() => { if (api?.now_playing) pollRetroNow(); }, 3000);
+let rsearchT;
+document.addEventListener("input", e => {
+  const t = e.target, k = t.dataset?.rsearch;
+  if (!k) return;
+  clearTimeout(rsearchT);
+  rsearchT = setTimeout(() => { rS.f[k].q = t.value; const pos = t.selectionStart; modRepaint(); const n = document.querySelector(`[data-rsearch="${k}"]`); n?.focus(); n?.setSelectionRange(pos, pos); }, 160);
+});
 document.addEventListener("input", e => { const t = e.target; if (t.dataset?.rba != null) t.closest(".rba")?.style.setProperty("--x", `${t.value}%`); });
