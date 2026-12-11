@@ -41,9 +41,57 @@ def test_tga_table_reads_every_winner():
     assert len(parsed[2023][1]) >= 4, "nominees missing"
 
 
+def test_tga_newest_year_stops_at_its_table():
+    """The last year's rows must not swallow the navigation boxes under the table (studios, series, 'Years')."""
+    parsed = goty.parse_tga(page("wp_tga.json"))
+    newest = max(parsed)
+    w, noms = parsed[newest]
+    assert w and 4 <= len(noms) <= 8, f"{newest}: {w} {noms}"
+
+
+def test_goty_looks_often_while_a_winner_is_due(tmp_path, monkeypatch):
+    calls = []
+    g = goty.Goty(str(tmp_path), lambda u: calls.append(u) or {})
+    day = lambda y, m, d: (lambda *a: time.struct_time((y, m, d, 12, 0, 0, 0, 1, 0)))
+    monkeypatch.setattr(goty.time, "gmtime", day(2030, 12, 5))
+    this = 2030
+    monkeypatch.setitem(goty.TGA, this, (None, ["A", "B", "C", "D"]))
+    monkeypatch.setitem(goty.TGA, this - 1, ("X", ["Y"]))
+    assert g.waiting()
+    g.live["t"] = time.time() - goty.SOON - 60            # read 3 hours ago: due again while the winner is pending
+    monkeypatch.setattr(goty.threading, "Thread", lambda target, daemon: type("T", (), {"start": lambda s: calls.append("refresh")})())
+    assert g.table()["busy"] and "refresh" in calls
+    calls.clear()
+    monkeypatch.setitem(goty.TGA, this, ("A", ["B", "C", "D"]))
+    assert not g.waiting()
+    assert not g.table()["busy"] and not calls             # a known winner goes back to weekly reads
+    monkeypatch.setattr(goty.time, "gmtime", day(2030, 12, 20))
+    assert g.waiting()                                     # Steam Awards season, no 2030 winner yet
+    g.live["steam"] = {"2030": "A"}
+    assert not g.waiting()
+    monkeypatch.setattr(goty.time, "gmtime", day(2031, 4, 2))
+    assert g.waiting()                                     # BAFTA (spring) for 2030's games
+
+
+def test_goty_live_winner_fills_a_pending_year(tmp_path, monkeypatch):
+    g = goty.Goty(str(tmp_path), lambda u: {})
+    monkeypatch.setitem(goty.TGA, 2031, (None, ["A", "B"]))
+    g.live = {"t": time.time(), "tga": {"2031": ["B", ["A", "B"]]}, "gj": {}, "bafta": {}, "steam": {}}
+    row = next(y for y in g.table()["years"] if y["year"] == 2031)
+    assert row["tga"] == {"winner": "B", "nominees": ["A"]}
+
+
+def test_goty_empty_read_keeps_last_winners(tmp_path):
+    g = goty.Goty(str(tmp_path), lambda u: {})           # Wikipedia answered nothing (busy, rate limited)
+    g.live = {"t": 0, "tga": {"2031": ["B", ["A"]]}, "gj": {"2031": ["C"]}, "bafta": {"2030": ["D"]}, "steam": {"2030": "E"}}
+    g.refresh()
+    assert g.live["tga"] == {"2031": ["B", ["A"]]} and g.live["gj"] == {"2031": ["C"]} and g.live["bafta"] == {"2030": ["D"]}
+
+
 def test_golden_joystick_list():
     parsed = goty.parse_winners(page("wp_gj.json"), all_win=True)
     assert "Elden Ring" in parsed.get(2022, []) and "Baldur's Gate 3" in parsed.get(2023, [])
+    assert "Jetpac" not in parsed.get(max(parsed), []), "the newest year ran on into the key under the table"
 
 
 def test_bafta_list_finds_winners():

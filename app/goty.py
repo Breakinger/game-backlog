@@ -3,7 +3,9 @@ Year, BAFTA's Best Game and the Steam Awards' Game of the Year.
 
 The list below is checked by hand (against Wikipedia, BAFTA's and Steam's own pages) and is what Masterlog trusts.
 Once a week it also reads the same Wikipedia pages to pick up winners announced since, like a December ceremony;
-those only ever fill in years the list doesn't settle, so a misread page can never change a confirmed winner.
+those only ever fill in years the list doesn't settle, so a misread page can never change a confirmed winner. In each
+ceremony's season, until its winner is known, it reads them every few hours instead, so a new winner shows up the same
+day it's official.
 
 Years are the year the games came out, which is how The Game Awards, the Golden Joysticks and the Steam Awards
 already count. BAFTA holds its ceremony the following spring, so its winners are filed under the year before."""
@@ -28,7 +30,7 @@ TGA = {
     2023: ("Baldur's Gate 3", ["Alan Wake 2", "The Legend of Zelda: Tears of the Kingdom", "Marvel's Spider-Man 2", "Resident Evil 4", "Super Mario Bros. Wonder"]),
     2024: ("Astro Bot", ["Balatro", "Black Myth: Wukong", "Elden Ring: Shadow of the Erdtree", "Final Fantasy VII Rebirth", "Metaphor: ReFantazio"]),
     2025: ("Clair Obscur: Expedition 33", ["Death Stranding 2: On the Beach", "Donkey Kong Bananza", "Hades II", "Hollow Knight: Silksong", "Kingdom Come: Deliverance II"]),
-    2026: (None, ["007 First Light", "Control Resonant", "Grand Theft Auto VI", "The Legend of Zelda: Ocarina of Time", "Phantom Blade Zero", "Resident Evil Requiem"]),
+    2026: ("Grand Theft Auto VI", ["007 First Light", "Control Resonant", "Grand Theft Auto VI", "The Legend of Zelda: Ocarina of Time", "Phantom Blade Zero", "Resident Evil Requiem"]),
 }
 # Golden Joystick Awards, Ultimate Game of the Year (some early years gave one per kind of machine)
 GOLDEN_JOYSTICK = {
@@ -62,6 +64,7 @@ WP = "https://en.wikipedia.org/w/api.php?format=json&formatversion=2&redirects=1
 PAGES = {"tga": "The Game Award for Game of the Year", "gj": "Golden Joystick Award for Game of the Year",
          "bafta": "British Academy Games Award for Best Game", "steam": "Steam Awards"}
 WEEK = 7 * 86400
+SOON = 3 * 3600        # how often to look while a recent year is still waiting on its winner
 
 
 class _Rows(HTMLParser):
@@ -69,15 +72,16 @@ class _Rows(HTMLParser):
     (Wikipedia's gold background, bold game title, or a double dagger)."""
     def __init__(self):
         super().__init__()
-        self.rows, self.row, self.cell, self.depth, self.skip, self.bold = [], None, None, 0, 0, 0
+        self.rows, self.row, self.cell, self.depth, self.skip, self.bold, self.tables = [], None, None, 0, 0, 0, 0
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         style = (a.get("style") or "").lower()
         if tag == "table":
             self.depth += 1
+            self.tables += self.depth == 1
         elif tag == "tr" and self.depth == 1:
-            self.row = {"cells": [], "win": "background" in style and "faeb86" in style}
+            self.row = {"cells": [], "win": "background" in style and "faeb86" in style, "table": self.tables}
         elif tag in ("td", "th") and self.row is not None and self.depth == 1:
             rs = re.sub(r"\D", "", a.get("rowspan") or "1") or "1"
             self.cell = {"text": "", "th": tag == "th", "rs": int(rs), "win": "faeb86" in style, "bold": ""}
@@ -126,8 +130,10 @@ def parse_tga(html):
     the winner first and highlighted."""
     p = _Rows()
     p.feed(html)
-    out, year, left = {}, None, 0
+    out, year, left, table = {}, None, 0, None
     for r in p.rows:
+        if r["table"] != table:      # a year never runs on into the next table (the navigation boxes at the bottom)
+            year, left, table = None, 0, r["table"]
         cells = r["cells"]
         if not cells or all(c["th"] for c in cells):
             continue
@@ -157,8 +163,10 @@ def parse_winners(html, all_win=False):
     """{year: [winners]} from a list page (Golden Joystick: every row is a winner; BAFTA: only the highlighted ones)."""
     p = _Rows()
     p.feed(html)
-    out, year, left = {}, None, 0
+    out, year, left, table = {}, None, 0, None
     for r in p.rows:
+        if r["table"] != table:      # a year never runs on into the next table (the navigation boxes at the bottom)
+            year, left, table = None, 0, r["table"]
         cells = r["cells"]
         if not cells or all(c["th"] for c in cells):
             continue
@@ -214,7 +222,7 @@ class Goty:
             import health
             try:
                 parsed = parse_tga(self._page("tga"))
-                live["tga"] = {str(y): [w, n] for y, (w, n) in parsed.items()}
+                live["tga"] = {str(y): [w, n] for y, (w, n) in parsed.items()} or self.live.get("tga", {})
                 # the page lists every year since 2014; far fewer means its table changed shape
                 good = sum(1 for y, (w, n) in parsed.items() if w and TGA.get(y, (None,))[0] in (None, w))
                 health.record("parse_tga", good >= 8, None if good >= 8 else "Wikipedia's Game of the Year table changed shape: new winners won't be picked up",
@@ -223,7 +231,8 @@ class Goty:
                 live["tga"] = self.live.get("tga", {})
             for key, all_win in (("gj", True), ("bafta", False)):
                 try:
-                    live[key] = {str(y): v for y, v in parse_winners(self._page(key), all_win).items()}
+                    # an empty read (Wikipedia busy or rate limiting) keeps what was read last time
+                    live[key] = {str(y): v for y, v in parse_winners(self._page(key), all_win).items()} or self.live.get(key, {})
                 except Exception:
                     live[key] = self.live.get(key, {})
             live["steam"] = self.live.get("steam", {})
@@ -259,10 +268,12 @@ class Goty:
         return None
 
     def table(self):
-        """Every year, newest first: {year, tga: {winner, nominees}, gj: [...], bafta, steam}. Refreshes weekly."""
-        if time.time() - (self.live.get("t") or 0) > WEEK and not self.busy:
-            threading.Thread(target=self.refresh, daemon=True).start()
+        """Every year, newest first: {year, tga: {winner, nominees}, gj: [...], bafta, steam}. Refreshes weekly, or
+        every few hours while a recent year's nominees are still waiting on a winner."""
         live = self.live
+        due = time.time() - (live.get("t") or 0) > (SOON if self.waiting() else WEEK)
+        if due and not self.busy:
+            threading.Thread(target=self.refresh, daemon=True).start()
         years = set(TGA) | set(GOLDEN_JOYSTICK) | set(BAFTA) | set(STEAM)
         for k in ("tga", "gj", "bafta", "steam"):
             years |= {int(y) for y in (live.get(k) or {}) if str(y).isdigit() and 1980 < int(y) < 2100}
@@ -284,4 +295,25 @@ class Goty:
                 continue
             out.append({"year": y, "tga": {"winner": w, "nominees": [n for n in noms if n != w]} if (w or noms) else None,
                         "gj": gj, "bafta": bafta, "steam": steam})
-        return {"years": out, "checked": live.get("t") or 0}
+        return {"years": out, "checked": live.get("t") or 0, "busy": bool(due or self.busy)}
+
+    def waiting(self):
+        """True in a ceremony's season while its winner isn't known yet: The Game Awards once nominees are out,
+        the Golden Joysticks in November, the Steam Awards from mid December to January, BAFTA in March and April."""
+        now = time.gmtime()
+        this, month = now.tm_year, now.tm_mon
+        live = self.live
+
+        def known(key, y):
+            fixed = {"gj": GOLDEN_JOYSTICK, "bafta": BAFTA, "steam": STEAM}[key].get(y)
+            return bool(fixed or (live.get(key) or {}).get(str(y)))
+        for y in (this, this - 1):
+            w, noms = TGA.get(y, (None, []))
+            lt = (live.get("tga") or {}).get(str(y)) or [None, []]
+            if not (w or lt[0]) and (noms or lt[1]):
+                return True
+        if month == 11 and not known("gj", this):
+            return True
+        if (month == 12 and now.tm_mday >= 15 and not known("steam", this)) or (month == 1 and not known("steam", this - 1)):
+            return True
+        return month in (3, 4) and not known("bafta", this - 1)
