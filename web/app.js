@@ -27,6 +27,42 @@ const idb = (() => {
   return { get: k => tx("readonly", s => s.get(k)), set: (k, v) => tx("readwrite", s => s.put(v, k)), clear: () => tx("readwrite", s => s.clear()) };
 })();
 
+/* This phone's pairing. Safari can't read a stored X25519 key back (WebKit bug 312279): the whole record came back
+   empty, so the phone asked for a code on every start and was added again each time. So the pairing is kept as plain
+   values, the private key as bytes locked with an AES key (which Safari does keep), and the keys in their own record. */
+const CONF_FIELDS = ["url", "key", "device", "name", "pub", "privBox"];
+async function saveConf() {
+  if (!S.conf) return;
+  const plain = {};
+  for (const k of CONF_FIELDS) if (S.conf[k] != null) plain[k] = S.conf[k];
+  await idb.set("conf", plain);
+  await idb.set("keys", { lock: S.conf.lock || null, seal: S.conf.seal || null });
+}
+async function loadConf() {
+  let conf = null, keys = null;
+  try { conf = await idb.get("conf"); } catch {}
+  try { keys = await idb.get("keys"); } catch {}
+  if (!conf || typeof conf !== "object") return null;
+  const out = {};
+  for (const k of CONF_FIELDS) if (conf[k] != null) out[k] = conf[k];
+  out.lock = keys?.lock || null;
+  out.seal = keys?.seal || conf.seal || null;          // pairings from before 2.3.9 kept it in the same record
+  if (conf.priv && !out.privBox) out.priv = conf.priv;  // same: only in memory until the encryption key arrives
+  return out;
+}
+async function lockPriv(privateKey) {
+  const lock = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, lock, await crypto.subtle.exportKey("pkcs8", privateKey)));
+  return { lock, privBox: { iv: b64(iv), ct: b64(ct) } };
+}
+async function privKey() {
+  if (S.conf.priv) return S.conf.priv;
+  if (!S.conf.lock || !S.conf.privBox) throw new Error("This phone lost its pairing. Connect it again with a code.");
+  const pk = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(S.conf.privBox.iv) }, S.conf.lock, unb64(S.conf.privBox.ct));
+  return crypto.subtle.importKey("pkcs8", pk, { name: "X25519" }, false, ["deriveBits"]);
+}
+
 const S = { conf: null, lib: { rows: {}, meta: {}, seen: {}, pending: 0 }, view: "playing", q: "", status: "idle", error: "", covers: {} };
 
 /* ---------- your connection script ---------- */
@@ -51,7 +87,7 @@ async function hkdf(secret, salt, info) {
 async function unwrap(blobB64) {
   const blob = unb64(blobB64), eph = blob.slice(0, 32), nonce = blob.slice(32, 44), ct = blob.slice(44);
   const ephKey = await crypto.subtle.importKey("raw", eph, { name: "X25519" }, false, []);
-  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: ephKey }, S.conf.priv, 256));
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "X25519", public: ephKey }, await privKey(), 256));
   const salt = new Uint8Array(64); salt.set(eph); salt.set(unb64(S.conf.pub), 32);
   const k = await crypto.subtle.importKey("raw", await hkdf(shared, salt, "masterlog wrap v1"), "AES-GCM", false, ["decrypt"]);
   const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce, additionalData: LABEL_WRAP }, k, ct);
@@ -160,14 +196,14 @@ async function cycle(pushOnly) {
     const got = await authed({ action: "state_get" });
     if (!S.conf.seal) {
       if (!got.wrapped) { setStatus("nokey", "Waiting for one of your PCs to send the encryption key. Open Masterlog on a PC."); return; }
-      S.conf.seal = await unwrap(got.wrapped); await idb.set("conf", S.conf);
+      S.conf.seal = await unwrap(got.wrapped); await saveConf();
     }
     if (!pushOnly) await pull(got.state || {});
     if (S.lib.pending || !(got.state || {})["sync:" + S.conf.device]) await push();
     loadCovers(got.state || {});
     setStatus("ok"); S.lastOk = Date.now();
   } catch (e) {
-    if (e.code === "auth") { setStatus("error", "This phone was disconnected. Connect it again with a code."); S.conf.key = ""; await idb.set("conf", S.conf); render(); }
+    if (e.code === "auth") { setStatus("error", "This phone was disconnected. Connect it again with a code."); S.conf.key = ""; await saveConf(); render(); }
     else setStatus(navigator.onLine === false || e instanceof TypeError ? "offline" : "error", navigator.onLine === false || e instanceof TypeError ? "No internet connection." : e.message);
   } finally { busy = false; paintSync(); }
 }
@@ -300,7 +336,7 @@ function paintJoin(m, step) {
     e.preventDefault();
     const url = $("#link").value.trim();
     if (!validLink(url)) { $("#err").textContent = "That isn't a Masterlog connection link."; return; }
-    S.conf = { ...(S.conf || {}), url }; await idb.set("conf", S.conf); render();
+    S.conf = { ...(S.conf || {}), url }; await saveConf(); render();
   });
   $("#codeForm")?.addEventListener("submit", async e => {
     e.preventDefault();
@@ -312,15 +348,21 @@ function paintJoin(m, step) {
 }
 async function join(code) {
   if (!window.crypto?.subtle || !("CompressionStream" in window)) throw new Error("This browser is too old for Masterlog (it needs iOS 17 or newer).");
-  const kp = await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]).catch(() => { throw new Error("This browser can't do the encryption Masterlog needs (iOS 17 or newer)."); });
+  const kp = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]).catch(() => { throw new Error("This browser can't do the encryption Masterlog needs (iOS 17 or newer)."); });
   const pub = b64(await crypto.subtle.exportKey("raw", kp.publicKey));
+  const locked = await lockPriv(kp.privateKey);        // before pairing, so a failure here can't leave a stray device
+  await idb.set("probe", { lock: locked.lock, box: locked.privBox }).catch(() => {});
+  const back = await idb.get("probe").catch(() => null);
+  if (!(back?.lock instanceof CryptoKey) || back?.box?.ct !== locked.privBox.ct)
+    throw new Error("This browser won't keep Masterlog's pairing, so it would ask for a code every time. Open it in Safari (not a Private tab) or from its Home Screen icon.");
+  await idb.set("probe", null);
   const name = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "Browser";
   const out = await call({ action: "pair", name, kind: "phone", pub, code });
   if (out.need_code) throw new Error("Type the code first.");
   if (!out.key) throw new Error(out.error || "That didn't work.");
   const device = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
-  S.conf = { url: S.conf.url, key: out.key, device, name, priv: kp.privateKey, pub, seal: null };
-  await idb.set("conf", S.conf);
+  S.conf = { url: S.conf.url, key: out.key, device, name, pub, seal: null, ...locked };
+  await saveConf();
   history.replaceState(null, "", location.pathname);
   render(); cycle(false);
   waitForKey();
@@ -395,13 +437,14 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { if 
 addEventListener("online", () => cycle(false));
 
 (async function start() {
-  S.conf = (await idb.get("conf")) || null;
+  S.conf = await loadConf();
+  navigator.storage?.persist?.().catch(() => {});      // ask the phone not to clear Masterlog's storage when space runs low
   S.lib = (await idb.get("lib")) || S.lib;
   const m = /[#&]c=([\w-]+)/.exec(location.hash);
   if (m && !S.conf?.key) {
     let url = "";
     try { url = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); } catch {}
-    if (validLink(url)) { S.conf = { ...(S.conf || {}), url }; await idb.set("conf", S.conf); }
+    if (validLink(url)) { S.conf = { ...(S.conf || {}), url }; await saveConf(); }
   }
   await cachedCovers();
   render(); paintSync();

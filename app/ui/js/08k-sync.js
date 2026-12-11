@@ -87,6 +87,7 @@ async function paintSecurity() {
     return;
   }
   const devices = (s.devices || []).slice().sort((a, b) => (b.last || 0) - (a.last || 0));
+  oldCopies = olderCopies(devices, s.me);
   box.innerHTML = `<div class="sec">
     <h3>Authenticator codes</h3>
     ${s.totp ? `<p class="fine">On. Adding a device needs the 6-digit code from your authenticator app. Recovery codes left: <b>${s.recovery_left ?? "?"}</b> of 8.</p>
@@ -95,9 +96,11 @@ async function paintSecurity() {
       <div class="row"><button type="button" class="primary small" data-totp="on">Turn on authenticator codes</button></div>`}
     <h3>Your devices</h3>
     <ul class="devlist">${devices.length ? devices.map(d => `<li><span class="devic">${KIND_ICON[d.kind] || "🖥"}</span><b>${esc(d.name || "Device")}</b>
-      <small>${d.id === s.me ? "this one" : d.last ? `last seen ${ago(new Date(d.last))}` : ""}</small><span class="spacer"></span>
+      <small>${d.id === s.me ? "this one" : d.last ? `last seen ${ago(new Date(d.last))}` : ""}${oldCopies.includes(d.id) ? " · older copy" : ""}</small><span class="spacer"></span>
       ${d.id === s.me ? "" : `<button type="button" class="ghost small" data-revoke="${esc(d.id)}">Disconnect</button>`}</li>`).join("")
       : `<li class="fine">Only this PC so far${s.me === "main" ? " (your first one)" : ""}.</li>`}</ul>
+    ${oldCopies.length ? `<p class="fine">The same device was added more than once. The newest stays; the older copies can go.</p>
+      <div class="row"><button type="button" class="ghost small" data-oldcopies>Disconnect ${oldCopies.length} older ${oldCopies.length === 1 ? "copy" : "copies"}</button></div>` : ""}
     <div class="row"><button type="button" class="ghost small" data-phone>Add your phone</button>
       ${s.totp ? `<button type="button" class="ghost small danger" data-lockdown>Lock out every other device</button>` : ""}</div>
     <div id="phoneBox"></div>
@@ -133,6 +136,29 @@ function pairFrame(html) {
   $("#pairBody").dataset.stage = "sec";
   $("#pairBody").innerHTML = html;
   $("#pairBody").querySelector("input")?.focus();
+}
+/* the same phone or PC added again (a phone that lost its pairing): every copy but the one seen last */
+let oldCopies = [];
+function olderCopies(devices, me) {
+  const newest = {}, out = [];
+  for (const d of devices) {           // newest first
+    const k = `${d.kind || ""}|${(d.name || "").trim().toLowerCase()}`;
+    if (d.id === me) { newest[k] = me; continue; }
+    if (newest[k] === undefined) newest[k] = d.id; else out.push(d.id);
+  }
+  return out;
+}
+function disconnectOld(list, done = 0) {
+  if (!list.length) { $("#pairDialog").close(); toast(`Disconnected ${done} older ${done === 1 ? "copy" : "copies"}.`, "ok"); openSettings(true); showSettingsTab("sheet"); return; }
+  const total = done + list.length;
+  askCode(`Disconnect older copies (${done + 1} of ${total})`,
+    done ? "Done. Each code works once, so type the next one your authenticator app shows (it changes every 30 seconds)."
+      : "Their keys stop working at once. Type the code from your authenticator app. Each code works once, so you'll type a new one for each copy.",
+    async code => {
+      const r = await api.device_revoke(list[0], code);
+      if (!r?.error || /isn't connected/.test(r.error)) disconnectOld(list.slice(1), done + 1);
+      return r?.error && !/isn't connected/.test(r.error) ? r : null;
+    });
 }
 function askCode(title, help, then) {
   pairFrame(`<h2 id="pairTitle">${esc(title)}</h2><p>${esc(help)}</p>
@@ -195,6 +221,7 @@ document.addEventListener("click", async e => {
   if (t.closest("[data-openscript]")) api.open("https://script.google.com/home");   // your scripts: pick the Masterlog one
   if (t.closest("[data-totp]")) totpOn(t.closest("[data-totp]").dataset.totp === "again");
   if (t.closest("[data-phone]")) showPhone();
+  if (t.closest("[data-oldcopies]")) disconnectOld(oldCopies.slice());
   const rv = t.closest("[data-revoke]");
   if (rv) askCode("Disconnect this device?", "Its key stops working at once. Type the code from your authenticator app to confirm.", async code => {
     const r = await api.device_revoke(rv.dataset.revoke, code);

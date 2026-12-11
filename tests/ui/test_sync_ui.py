@@ -99,6 +99,32 @@ def test_disconnect_a_device_and_add_a_phone(page):
     ok(page)
 
 
+def test_older_copies_of_a_phone_can_be_disconnected_together(page):
+    """2.3.9: a phone that lost its pairing was added again each time; the older copies are marked and go in one
+    go (one fresh code each, since the script takes each code once)."""
+    page.evaluate("""() => { const h = 3600e3, now = Date.now();
+      window.__sec = { totp: true, devices: [{ id: "d1", name: "STEAMDECK", kind: "deck", last: now - h },
+        { id: "p1", name: "iPhone", kind: "phone", last: now - 13 * h }, { id: "p2", name: "iPhone", kind: "phone", last: now - 22 * h },
+        { id: "p3", name: "iPhone", kind: "phone", last: now - 50 * h }] };
+      window.revoked = []; const o = api.device_revoke; api.device_revoke = (id, code) => { revoked.push([id, code]); return o(id, code); };
+      openSettings(false, 'sheet'); }""")
+    page.wait_for_timeout(900)
+    rows = page.locator("#secBox .devlist li").all_inner_texts()
+    assert [("older copy" in r) for r in rows] == [False, False, True, True], rows
+    page.click("[data-oldcopies]")
+    page.wait_for_timeout(300)
+    assert "1 of 2" in page.locator("#pairTitle").inner_text()
+    page.fill("#codeIn", "000000"); page.press("#codeIn", "Enter"); page.wait_for_timeout(500)
+    assert "isn't right" in page.locator("#codeErr").inner_text()
+    page.fill("#codeIn", "123456"); page.press("#codeIn", "Enter"); page.wait_for_timeout(500)
+    assert "2 of 2" in page.locator("#pairTitle").inner_text()
+    page.fill("#codeIn", "123456"); page.press("#codeIn", "Enter"); page.wait_for_timeout(700)
+    assert "Disconnected 2 older copies" in page.locator("#toast").inner_text()
+    assert [r[0] for r in page.evaluate("revoked")] == ["p2", "p2", "p3"]
+    page.evaluate("delete window.__sec; $('#settings').open && $('#settings').close(); 1")
+    ok(page)
+
+
 def test_snapshots_restore_takes_two_clicks(page):
     page.evaluate("openSettings(false, 'sheet'); 1")
     page.wait_for_timeout(900)
