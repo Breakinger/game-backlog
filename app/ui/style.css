@@ -3573,8 +3573,8 @@ body.fx-off .rdisc, body.fx-light .rdisc { animation: none; }
 .rpil b { font-weight: 500; font-size: 14.5px; margin-top: 6px; }
 .rpil small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ric { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--pc, #74C0FC); background: color-mix(in srgb, var(--pc, #74C0FC) 14%, transparent); }
-.ric svg, .rempty > svg, .rc > svg, .rmini > svg, .rbackups li > svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.ric svg .f, .rc svg .f { fill: currentColor; stroke: none; }
+.ric svg, .rempty > svg, .retrowrap .rc > svg, .rmini > svg, .rbackups li > svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ric svg .f, .retrowrap .rc svg .f { fill: currentColor; stroke: none; }
 .rpanel { --pc: #74C0FC; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--pc) 35%, var(--line)); background: rgba(6, 12, 31, .6); padding: 18px 22px 22px; }
 .rpanel > header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .rpanel > header h2 { font-weight: 400; font-size: 23px; margin: 0; }
@@ -3609,7 +3609,7 @@ body.fx-off .rdisc, body.fx-light .rdisc { animation: none; }
 .rart .mi { fill: #8EA3CC; font-size: 8px; text-anchor: start; } .rart .mi.on { fill: #E6FCF5; }
 .rgcap { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 12px 14px 14px; align-items: center; }
 .rgcap b { font-weight: 500; font-size: 15px; } .rgcap small { grid-column: 2; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.rnum { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pc, #63E6BE); color: #06122E; font-weight: 700; font-size: 13px; flex: none; }
+.retrowrap .rnum { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pc, #63E6BE); color: #06122E; font-weight: 700; font-size: 13px; flex: none; }
 /* the tools: what each one does, shown */
 .rtools { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px; }
 .rtool { display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); }
@@ -3632,7 +3632,7 @@ body.fx-off .rdisc, body.fx-light .rdisc { animation: none; }
 .rtv .tvb { fill: #121C3A; stroke: #8EA3CC; stroke-width: 1.6; } .rtv .tvs { fill: none; stroke: #8EA3CC; stroke-width: 1.6; } .rtv text { text-anchor: middle; font-size: 8px; }
 .rarrow { color: #63E6BE; font-size: 22px; }
 .rswitch { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--silver); cursor: pointer; position: relative; }
-.rswitch input { position: absolute; opacity: 0; width: 34px; height: 20px; margin: 0; cursor: pointer; }
+.rswitch input { position: absolute; opacity: 0; width: 34px; height: 20px; margin: 0; cursor: pointer; left: 0; z-index: 1; }
 .rswitch span { width: 34px; height: 20px; border-radius: 20px; background: rgba(255, 255, 255, .16); position: relative; transition: background .15s; flex: none; }
 .rswitch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
 .rswitch input:checked + span { background: #12B886; } .rswitch input:checked + span::after { transform: translateX(14px); }
@@ -3649,15 +3649,15 @@ body.fx-off .rdisc, body.fx-light .rdisc { animation: none; }
 .rdg .case { --case-w: 110px; pointer-events: none; }
 .rdg .rnocase { width: 110px; font-size: 12px; }
 .rdg b { font-weight: 500; font-size: 13.5px; line-height: 1.25; } .rdg small { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
-.rx { position: absolute; top: -6px; right: 0; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); background: rgba(6, 12, 31, .9); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 15px; }
-.rdg:hover .rx, .rx:focus-visible, .rx[data-sure] { opacity: 1; } .rx[data-sure] { color: #FF8787; border-color: #FF8787; width: auto; padding: 0 10px; border-radius: 13px; font-size: 12px; }
+.retrowrap .rx { position: absolute; top: -6px; right: 0; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line-strong); background: rgba(6, 12, 31, .9); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 15px; }
+.retrowrap .rdg:hover .rx, .retrowrap .rx:focus-visible, .retrowrap .rx[data-sure] { opacity: 1; } .retrowrap .rx[data-sure] { color: #FF8787; border-color: #FF8787; width: auto; padding: 0 10px; border-radius: 13px; font-size: 12px; }
 .rmini { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--line-strong); color: #B197FC; }
 .rmini div { flex: 1; display: grid; } .rmini b { color: var(--glass); font-weight: 500; } .rmini small { color: var(--muted); }
 /* copy and check: three cards */
 .rcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.rc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--pc); }
-.rc > svg { width: 34px; height: 34px; } .rc b { color: var(--glass); font-weight: 500; font-size: 15.5px; } .rc small { color: var(--muted); font-size: 13px; line-height: 1.4; flex: 1; }
-.rc em { font-style: normal; font-size: 12.5px; color: var(--muted); } .rc em.good { color: #69DB7C; } .rc em.warn { color: #FFC078; }
+.retrowrap .rc { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--pc); }
+.retrowrap .rc > svg { width: 34px; height: 34px; } .retrowrap .rc b { color: var(--glass); font-weight: 500; font-size: 15.5px; } .retrowrap .rc small { color: var(--muted); font-size: 13px; line-height: 1.4; flex: 1; }
+.retrowrap .rc em { font-style: normal; font-size: 12.5px; color: var(--muted); } .retrowrap .rc em.good { color: #69DB7C; } .retrowrap .rc em.warn { color: #FFC078; }
 .rsteprow { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .rsteprow .rmedia { flex: 1; margin: 0; }
 .rsteprow .spacer { flex: 1; }
@@ -3688,10 +3688,27 @@ body.fx-off .rdisc, body.fx-light .rdisc { animation: none; }
 .rtoolbar { margin: 14px 0 12px; padding: 0; position: static; background: none; border: 0; box-shadow: none; }
 .rnext { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--pc) 10%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 35%, transparent); }
 .rnext b { font-weight: 500; font-size: 16px; } .rnext .muted { font-size: 13.5px; } .rnext button { margin-left: auto; }
-.rlabel { font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--pc); }
-.rlive { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: #FF8787; }
-.rlive i { width: 8px; height: 8px; border-radius: 50%; background: #FF4D4D; animation: pulse 1.4s ease-in-out infinite; }
+.rnext .rlabel { font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--pc); }
+.rnext .rlive { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; color: #FF8787; }
+.rnext .rlive i { width: 8px; height: 8px; border-radius: 50%; background: #FF4D4D; animation: pulse 1.4s ease-in-out infinite; }
 .rpanel .rnight { margin-top: 10px; padding-top: 0; border-top: 0; }
 .rpcell { display: grid; gap: 6px; align-content: start; }
 .rpcell .rchips { margin-top: -4px; }
 .rwhy { color: #CDBBFF; font-size: 12px; line-height: 1.35; }
+
+/* 2.4.1 the Retro Bay disc, stylized: iridescent data side, sunset label, still shine on top */
+.rhero .rdisc { width: 112px; }
+.rdisc { position: relative; border-radius: 50%; animation: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 0 34px rgba(116, 192, 252, .28), 0 14px 30px rgba(0, 0, 0, .55);
+  background: conic-gradient(from 20deg, #1A2550, #4263EB 9%, #1A2550 17%, #7048E8 27%, #12B886 36%, #1A2550 45%, #F59F00 54%, #E64980 61%, #1A2550 70%, #4DABF7 81%, #1A2550 90%, #845EF7 96%, #1A2550); }
+.rdisc .rdspin { position: absolute; inset: 0; width: 100%; height: 100%; animation: rspin 22s linear infinite; }
+.rdisc::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 33%, rgba(6, 12, 31, .55) 34%, rgba(6, 12, 31, .2) 70%, rgba(6, 12, 31, .45)); }
+.rdisc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen;
+  background: conic-gradient(from -50deg, transparent 0 6%, rgba(255, 255, 255, .5) 9%, transparent 13% 50%, rgba(255, 255, 255, .28) 54%, transparent 58%),
+              radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .22), transparent 45%); }
+.rdisc .rdtext { fill: #C5D2EE; font-size: 10.5px; font-weight: 700; letter-spacing: .32em; text-anchor: middle; }
+body.fx-off .rdisc .rdspin, body.fx-light .rdisc .rdspin { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rdisc .rdspin { animation: none; } }
+/* big screens: drawings stop growing so a 27-inch 1440p screen doesn't get poster-sized pictures */
+.rart { max-height: 230px; }
+.rba, .rexample { max-width: 520px; margin-inline: auto; width: 100%; }
+.rillu { display: flex; justify-content: center; }

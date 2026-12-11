@@ -168,13 +168,33 @@ function pillarStatus(k) {
   if (k === "saves") return `${(d?.backups || []).length} ${(d?.backups || []).length === 1 ? "backup" : "backups"}`;
   return `${romSites().length} ${romSites().length === 1 ? "site" : "sites"}`;
 }
+/* the Retro Bay disc: iridescent data side, a striped sunset label, a clear hub; the shine stays still while the disc turns */
+const RDISC = `<div class="rdisc" aria-hidden="true"><svg class="rdspin" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="rdSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE066"/><stop offset=".5" stop-color="#FF8787"/><stop offset="1" stop-color="#DA77F2"/></linearGradient>
+    <radialGradient id="rdLabel" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#1C3270"/><stop offset="1" stop-color="#091330"/></radialGradient>
+    <radialGradient id="rdHub" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#F1F5FF" stop-opacity=".95"/><stop offset="1" stop-color="#8EA3CC" stop-opacity=".55"/></radialGradient>
+    <clipPath id="rdSunClip"><circle cx="100" cy="100" r="44"/></clipPath>
+    <path id="rdArc" d="M 100 100 m -55 0 a 55 55 0 1 1 110 0"/>
+  </defs>
+  <g fill="none" stroke="#fff">${[76, 80, 84, 88, 92].map((r, i) => `<circle cx="100" cy="100" r="${r}" stroke-opacity="${.04 + (i % 2) * .03}"/>`).join("")}
+    <circle cx="100" cy="100" r="97" stroke-opacity=".35" stroke-width="1.5"/></g>
+  <circle cx="100" cy="100" r="68" fill="url(#rdLabel)" stroke="#74C0FC" stroke-opacity=".55" stroke-width="1.2"/>
+  <g clip-path="url(#rdSunClip)"><circle cx="100" cy="100" r="44" fill="url(#rdSun)"/>
+    ${[[106, 3], [116, 4], [126, 5], [136, 6]].map(([y, h]) => `<rect x="50" y="${y}" width="100" height="${h}" fill="#0E1C44"/>`).join("")}</g>
+  <text class="rdtext"><textPath href="#rdArc" startOffset="50%">RETRO BAY</textPath></text>
+  <path d="M 64 150 l -9 -6 l 9 -6 z M 74 150 l -9 -6 l 9 -6 z" fill="#63E6BE" transform="rotate(38 100 100)" opacity=".9"/>
+  <circle cx="100" cy="100" r="24" fill="url(#rdHub)"/>
+  <circle cx="100" cy="100" r="17" fill="none" stroke="#0A1430" stroke-opacity=".35"/>
+  <circle cx="100" cy="100" r="8.5" fill="#050A1A" stroke="#fff" stroke-opacity=".5"/>
+</svg></div>`;
 function retroHTML() {
   const d = rS.d;
   if (!d) { loadRetro(); return `${modTabs()}<div class="mwrap"><div class="news-loading"><span class="spinner"></span> Looking for your PS2's drive…</div></div>`; }
   loadRetroPicks();
   const sc = d.scan, dr = (d.drives || []).find(x => x.root === d.drive), cur = retroPillar();
   const used = sc && sc.total ? 1 - sc.free / sc.total : 0;
-  const hero = `<section class="rhero"><div class="rdisc" aria-hidden="true"></div>
+  const hero = `<section class="rhero">${RDISC}
     <div class="rhtext"><h1>Retro Bay</h1>
       <div class="rdrive ${sc ? "on" : ""}">${RICON.drive}<span>${sc ? esc(`${dr?.label || d.drive} · ${(dr?.fs || "").replace("EXFAT", "exFAT")}`) : "No PS2 drive plugged in"}</span>
         ${sc ? `<span class="rspace" title="${fmtSize(sc.total - sc.free)} used of ${fmtSize(sc.total)}"><i style="width:${Math.round(used * 100)}%"></i></span><small>${fmtSize(sc.free)} free</small>` : ""}
@@ -348,7 +368,7 @@ function picRowHTML(g, plat) {
   const lg = g.library ? retroGame(g.library) : null, name = lg?.name || g.title;
   if (plat === "PS2") {
     const cfg = g.cfg || {}, on = cfg.$GSMSource === "1" && cfg.$EnableGSM === "1", mode = on ? +cfg.$GSMVMode : null;
-    const modes = [[null, "Off"], [8, "480p"], [9, "576p"], [11, "1080i"], [10, "720p"]];
+    const modes = [[null, "Off"], [8, "480p"], [9, "576p"], [10, "720p"], [11, "1080i"]];
     const bad = gsmBad().includes(g.startup);
     return `<div class="rpg ${bad ? "bad" : ""}"><span class="rtag ps2">PS2</span><b>${esc(name)}${bad ? `<em class="rwarnline">Showed a black screen with Sharper picture</em>` : ""}</b>
       <label class="rsel">Picture <select data-rgsm="${esc(g.startup || "")}" aria-label="Picture for ${esc(name)}">${modes.map(([m, l]) => `<option value="${m ?? "off"}" ${m === mode ? "selected" : ""}>${l}</option>`).join("")}</select></label>

@@ -558,6 +558,21 @@
    "ON PS2 badge on covers for games on the drive, on every PC",
    "Phone: a play clock on each game's page that adds the time to its hours",
    "Your sites from Emulation show in Retro Bay too. Masterlog never downloads games, BIOS files or Sony's PS1 emulator"
+  ],
+  "hotfixes": [
+   {
+    "v": "2.4.1",
+    "date": "2026-12-11",
+    "notes": [
+     "Retro Bay rebuilt into eight sections with their own icon and colour: Play next, Picks for you, Your drive, Picture, Copy and check, Burn a disc, Save backups and Your sites. Long explanations sit behind a small ?",
+     "A new Retro Bay disc, and the drive line only offers drives set up for Open PS2 Loader",
+     "Play next and Picks for you use Library's search, sort and Covers, List and Sidebar views",
+     "Picture: a 3-step drawn guide for the component cable and converter, a before and after slider, and example pictures for Black screen fix and Widescreen",
+     "PS1 games get picture settings too: smoothing, 480p and widescreen through POPStarter",
+     "Masterlog remembers games that went black with Sharper picture, warns before you turn it back on, and skips them when turning it on for every game",
+     "Retro Bay fits 1080p and 1440p screens at any Windows scaling, and its pictures stop growing on big monitors"
+    ]
+   }
   ]
  }
 ]
