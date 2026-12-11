@@ -448,7 +448,7 @@
   "title": "Mod Menu",
   "major": "2.3",
   "from": 82,
-  "to": null,
+  "to": 92,
   "date": "2026-12-08",
   "highlights": [
    "New Modding tab, right after Backlog: the game you're modding now with a Play modded button, every game being modded, your mod managers, the mod sites and Emulation in one place",
@@ -535,6 +535,29 @@
      "Phone: opening a game no longer pops up the Status picker by itself"
     ]
    }
+  ]
+ },
+ {
+  "n": 18,
+  "title": "Rewind",
+  "major": "2.4",
+  "from": 93,
+  "to": null,
+  "date": "2026-12-12",
+  "highlights": [
+   "New Retro Bay in Modding, for your PS2 and PS1: your PS2's drive, your discs, a sharper picture, and reasons to play",
+   "Your PS2's drive: Masterlog finds the USB stick or hard drive Open PS2 Loader plays from, lists its games with their covers, shows the space left, and adds games from your own disc copies with the right name, folder and cover",
+   "Copy a disc to the drive straight from this PC's disc drive, then check it's a perfect copy against Redump's list",
+   "Sharper picture: a step-by-step checklist for your component cable and converter, and GSM turned on for every game in one press (480p, or 576p for European games). Black screen? Try another picks the next mode",
+   "Widescreen for each game with patches from the PS2-Widescreen project, when there is one",
+   "Burn a disc: presets for PS2, PS1, Xbox 360, PS3, Wii, GameCube and Wii U, and every kind of blank disc (CD-R, CD-RW, DVD-R, DVD+R, DVD-RW, DVD+RW, dual layer, BD-R, BD-RE), each marked best, works or avoid. PS2 DVDs get the ESR patch for FreeMcBoot, on a copy",
+   "PS1 games: on your Steam Deck through DuckStation, or on the PS2's drive through POPStarter with files you supply",
+   "Save backups: the drive's memory cards are copied to this PC whenever something changed, and can be put back",
+   "Picks for you: PS2, Xbox 360, PS3, Wii, Wii U, GameCube and PS1 games that fit your taste, never-remade games first, with Runs on Deck labels from community tests",
+   "Play next: your PS2 and PS1 games as a plan with a goal for the month, a play clock for the real console, and Retro night, a weekly reminder",
+   "ON PS2 badge on covers for games on the drive, on every PC",
+   "Phone: a play clock on each game's page that adds the time to its hours",
+   "Your sites from Emulation show in Retro Bay too. Masterlog never downloads games, BIOS files or Sony's PS1 emulator"
   ]
  }
 ]

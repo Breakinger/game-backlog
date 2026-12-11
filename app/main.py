@@ -42,6 +42,9 @@ import store as storemod
 import deals
 import modpacks
 import modding
+import retro
+import retro_catalog
+import tempfile
 import pair
 import twitch
 import names
@@ -84,16 +87,16 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
          "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
-         "event_reminders", "holidays", "rom_sites")
+         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_drive")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
 # what stays with each PC when you copy Masterlog to another one
-MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key", "mod_apps", "mod_paths")
+MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing", "assistant_model", "assistant_usage", "script_update", "ambience_path", "heroic_linked", "ea_linked", "ubisoft_linked", "backups", "big_picture", "state_meta", "pair_pending", "joined", "native_titlebar", "pad_scroll", "close_to_tray", "sync_device", "script_info", "take_key", "mod_apps", "mod_paths", "retro_drive")
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
-                "sale_stores", "news_outlets", "event_reminders", "holidays")
+                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -1089,7 +1092,36 @@ class Api:
                 self._reminder_tick()
             except Exception:
                 pass
+            try:
+                self._retro_night_tick()
+            except Exception:
+                pass
             time.sleep(300)
+
+    def _retro_night_tick(self, now=None):
+        """Retro night: a tray reminder on your evening, an hour before and when it starts (Retro Bay → Retro night)."""
+        rn = self._settings.get("retro_night") if isinstance(self._settings.get("retro_night"), dict) else {}
+        if not rn.get("on") or not getattr(self, "_tray", None):
+            return None
+        now = now or time.time()
+        lt = time.localtime(now)
+        try:
+            hh, mm = (int(x) for x in str(rn.get("time") or "20:00").split(":")[:2])
+        except ValueError:
+            hh, mm = 20, 0
+        if lt.tm_wday != int(rn.get("day", 4)):
+            return None
+        start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hh, mm, 0, 0, 0, -1))
+        d = start - now
+        stage = "soon" if 0 < d <= 60 * 60 else "now" if -15 * 60 <= d <= 0 else None
+        key = time.strftime("%Y-%m-%d", lt) + stage if stage else None
+        if not stage or key in getattr(self, "_retro_told", set()):
+            return None
+        self._retro_told = getattr(self, "_retro_told", set()) | {key}
+        nxt = str(rn.get("next") or "").strip()
+        text = (f"Retro night in {max(1, round(d / 60))} minutes" if stage == "soon" else "It's retro night") + (f": {nxt} is up next." if nxt else ". Time to boot up the PS2.")
+        self._tray.notify(text, "Masterlog: retro night")
+        return text
 
     def _reminder_tick(self, now=None):
         prefs = self._settings.get("event_reminders") if isinstance(self._settings.get("event_reminders"), dict) else {}
@@ -2001,6 +2033,395 @@ class Api:
         name = next((e[1] for e in modding.EMUDECK if e[0] == key), key)
         err = modding.start(cmd, name=name)
         return {"error": err} if err else {"ok": True}
+
+    # ----- Retro Bay (2.4): your PS2's drive, burning your own discs, GSM, PS1 games, retro picks -----
+    def _retro(self):
+        r = getattr(self, "_retro_state", None)
+        if r is None:
+            r = self._retro_state = {"names": retro.GameIndex(self._dir), "redump": retro.Redump(self._dir),
+                                     "deck": retro.DeckList(self._dir), "files": set(), "lock": threading.Lock()}
+        return r
+
+    def _retro_root(self, root):
+        """Only a drive Masterlog itself listed can be written to."""
+        ok = {d["root"] for d in retro.drives()}
+        if root not in ok:
+            raise retro.RetroError("That drive isn't connected any more. Plug it in and press Look again.")
+        return root
+
+    def _retro_file(self, path):
+        if path not in self._retro()["files"]:
+            raise retro.RetroError("Pick the file again.")
+        return path
+
+    def _retro_call(self, fn, *a):
+        try:
+            return fn(*a)
+        except retro.RetroError as e:
+            return {"error": str(e)}
+        except OSError as e:
+            return {"error": retro._os_error(e)}
+
+    def _retro_library(self):
+        return [g["name"] for g in self._sheet_games() if g.get("name") and g.get("status") != "Wishlist"]
+
+    def retro_overview(self, root=None):
+        """Retro Bay's start: the drives that could be your PS2's, the one in use and what's on it, disc drives, backups."""
+        R = self._retro()
+        drives = retro.drives()
+        pick = root if root and any(d["root"] == root for d in drives) else self._settings.get("retro_drive")
+        if not any(d["root"] == pick for d in drives):
+            pick = next((d["root"] for d in drives if d["opl"]), None)
+        scan = None
+        if pick:
+            names = R["names"]._load() if R["names"].map is not None or os.path.exists(R["names"].path) else {}
+            scan = retro.scan_drive(pick, names, self._retro_library())
+            self._retro_publish(scan)
+            if self._settings.get("retro_drive") != pick:
+                self._settings["retro_drive"] = pick
+                self._write_settings()
+            threading.Thread(target=self._retro_autobackup, args=(pick,), daemon=True).start()
+        if R["names"].map is None:
+            threading.Thread(target=R["names"]._load, daemon=True).start()     # names for the next look
+        return {"drives": drives, "drive": pick, "scan": scan, "optical": retro.optical_drives(), "windows": retro.WIN,
+                "presets": retro.presets(), "backups": [{k: v for k, v in b.items() if k != "path"} for b in retro.list_backups(self._dir)],
+                "gsm_modes": retro.GSM_MODES, "emu_root": self._retro_emu_root()}
+
+    def _retro_emu_root(self):
+        try:
+            return self._emu()["root"]
+        except Exception:
+            return None
+
+    def _retro_publish(self, scan):
+        """What's on the PS2's drive, shared with your other devices for the On your PS2 badge."""
+        on = sorted({g["library"] for g in scan["games"] + scan["ps1"] if g.get("library")})
+        cur = self._settings.get("ps2_drive") if isinstance(self._settings.get("ps2_drive"), dict) else {}
+        if cur.get("games") != on:
+            self._settings["ps2_drive"] = {"games": on, "t": int(time.time()), "free": scan["free"], "total": scan["total"]}
+            self._write_settings()
+
+    def _retro_autobackup(self, root):
+        try:
+            with self._retro()["lock"]:
+                retro.backup_saves(root, self._dir)
+        except Exception:
+            pass
+
+    def retro_pick(self, kind="game"):
+        """The file dialog for a disc image: an .iso (or .zso) for PS2, a .cue for PS1. Returns what it is."""
+        import webview
+        types = {"game": ("Disc images (*.iso;*.zso;*.cue)", "All files (*.*)"), "ps1": ("PS1 games (*.cue)", "All files (*.*)"),
+                 "elf": ("POPSTARTER.ELF (*.ELF;*.elf)", "All files (*.*)"), "pak": ("POPS_IOX.PAK (*.PAK;*.pak)", "All files (*.*)")}[kind]
+        paths = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=types) if self._window else None
+        if not paths:
+            return None
+        p = paths[0] if isinstance(paths, (list, tuple)) else paths
+        self._retro()["files"].add(p)
+        if kind in ("elf", "pak"):
+            return {"path": p, "name": os.path.basename(p)}
+        return self._retro_call(self._retro_describe, p)
+
+    def _retro_describe(self, p):
+        R = self._retro()
+        info = retro.inspect(p)
+        nm = R["names"].get(info.get("serial")) or {}
+        title = retro.clean_title(nm.get("name") or os.path.splitext(info["name"])[0])
+        info["title"] = title
+        info["library"] = retro.match_library(title, [g["name"] for g in self._sheet_games() if g.get("name")])
+        info["region"] = nm.get("region")
+        self._retro()["files"].add(info["path"])
+        return info
+
+    def retro_install(self, path, root):
+        """Copies your PS2 game to the drive (with its cover). Returns a job to follow with retro_job."""
+        def go():
+            R = self._retro()
+            root_ = self._retro_root(root)
+            plan = retro.install_plan(self._retro_file(path), root_, R["names"]._load())
+            job = retro.Job("install", plan["title"])
+            return retro.start(job, self._retro_install_job, plan, root_)
+        return self._retro_call(go)
+
+    def _retro_cover_bytes(self, name):
+        try:
+            self._art.cover(name, "PS2", self._cover_hints(name))
+            e = self._art.index.get(art._norm(name)) or {}
+            p = e.get("file") and os.path.join(self._art.dir, e["file"])
+            if p and os.path.exists(p):
+                with open(p, "rb") as f:
+                    return f.read()
+        except Exception:
+            pass
+        return None
+
+    def _retro_install_job(self, job, plan, root):
+        lib = retro.match_library(plan["title"], [g["name"] for g in self._sheet_games() if g.get("name")])
+        res = retro.install(job, root, plan)
+        job.step = "Adding the cover"
+        img = self._retro_cover_bytes(lib or plan["title"])
+        if img:
+            try:
+                retro.write_cover(root, plan["startup"], img)
+                res["cover"] = True
+            except Exception:
+                res["cover"] = False
+        if self._settings.get("retro_gsm_auto"):     # Sharper picture for new games, once you've set it up
+            retro.set_gsm(root, plan["startup"], retro.suggested_gsm(plan.get("region")))
+        res["library"] = lib
+        job.step = "Done"
+        return res
+
+    def retro_job(self, jid):
+        j = retro.JOBS.get(jid)
+        return j.view() if j else None
+
+    def retro_jobs(self):
+        return [j.view() for j in retro.JOBS.values() if j.state == "running" or time.time() - j.t0 < 600]
+
+    def retro_cancel(self, jid):
+        j = retro.JOBS.get(jid)
+        if j:
+            j.cancel = True
+        return True
+
+    def retro_remove(self, root, file):
+        return self._retro_call(lambda: {"ok": retro.remove_game(self._retro_root(root), file)})
+
+    def retro_covers(self, root):
+        """Covers for every game on the drive that has none yet (or all of them again)."""
+        def go():
+            root_ = self._retro_root(root)
+            scan = retro.scan_drive(root_, self._retro()["names"]._load(), self._retro_library())
+            todo = [g for g in scan["games"] if g["startup"]]
+            job = retro.Job("covers", "Covers")
+
+            def run(job):
+                job.total = len(todo)
+                got = 0
+                for g in todo:
+                    if job.cancel:
+                        break
+                    job.step = g["title"]
+                    img = self._retro_cover_bytes(g["library"] or g["title"])
+                    if img:
+                        retro.write_cover(root_, g["startup"], img)
+                        got += 1
+                    job.done += 1
+                return {"covers": got, "games": len(todo)}
+            return retro.start(job, run)
+        return self._retro_call(go)
+
+    def retro_gsm(self, root, startup, mode):
+        """mode: a GSM mode number, "next" (Try another), "auto" (480p or 576p by region), or None (off)."""
+        def go():
+            root_ = self._retro_root(root)
+            cur = retro.gsm_of(retro.read_cfg(root_, startup))
+            if mode == "next":
+                m = retro.next_gsm(cur["mode"] if cur["on"] else None)
+            elif mode == "auto":
+                nm = self._retro()["names"].get(retro.serial_of(startup)[1]) or {}
+                m = retro.suggested_gsm(nm.get("region"))
+            else:
+                m = None if mode in (None, "", "off") else int(mode)
+            return retro.set_gsm(root_, startup, m)
+        return self._retro_call(go)
+
+    def retro_widescreen(self, root, startup, on):
+        return self._retro_call(lambda: retro.set_widescreen(self._retro_root(root), startup, bool(on)))
+
+    def retro_disc(self, letter):
+        """What's in a disc drive (read from the disc itself)."""
+        def go():
+            dev = retro.disc_device(letter)
+            try:
+                with retro.Image(dev) as img:
+                    pvd = img.sector(16)
+                    if pvd[1:6] != b"CD001":
+                        raise retro.RetroError("Masterlog can't read the disc in that drive. Is it a game disc?")
+                    cnf = (retro.read_file(img, "SYSTEM.CNF") or b"").decode("ascii", "replace")
+            except OSError:
+                raise retro.RetroError("There's no disc in that drive, or it can't be read.")
+            st, se = retro.serial_of(cnf)
+            kind = "ps2" if "BOOT2" in cnf.upper() else "ps1" if "BOOT" in cnf.upper() else "other"
+            nm = self._retro()["names"].get(se) or {}
+            title = retro.clean_title(nm.get("name") or pvd[40:72].decode("ascii", "replace").strip().title())
+            return {"letter": letter, "kind": kind, "startup": st, "serial": se, "title": title, "region": nm.get("region"),
+                    "library": retro.match_library(title, [g["name"] for g in self._sheet_games() if g.get("name")])}
+        return self._retro_call(go)
+
+    def retro_rip(self, letter, root=None):
+        """Copies your disc to the PS2's drive (root) or to Documents/Masterlog rips, then checks it against Redump."""
+        def go():
+            info = self.retro_disc(letter)
+            if info.get("error"):
+                raise retro.RetroError(info["error"])
+            if info["kind"] != "ps2":
+                raise retro.RetroError("Ripping PS1 discs needs raw reads, which this version doesn't do yet. Rip it with your burner's own tool (BIN/CUE), then add the .cue.")
+            name = retro.safe_name(info["title"])
+            if root:
+                root_ = self._retro_root(root)
+                sectors, _ = retro.disc_size(retro.disc_device(letter))
+                media = "DVD" if sectors * retro.SECTOR > 750e6 else "CD"
+                dest = os.path.join(retro._dir(root_, media), f"{info['startup']}.{name}.iso")
+            else:
+                d = os.path.join(os.path.expanduser("~"), "Documents", "Masterlog rips")
+                os.makedirs(d, exist_ok=True)
+                dest = os.path.join(d, f"{name}.iso")
+            job = retro.Job("rip", info["title"])
+
+            def run(job):
+                out = retro.rip(job, retro.disc_device(letter), dest)
+                self._retro()["files"].add(dest)
+                job.step = "Checking against Redump"
+                try:
+                    out["check"] = self._retro()["redump"].check("ps2", out["md5"])
+                except retro.RetroError as e:
+                    out["check"] = {"error": str(e)}
+                if root:
+                    img = self._retro_cover_bytes(info["library"] or info["title"])
+                    if img and info["startup"]:
+                        retro.write_cover(root, info["startup"], img)
+                out["title"], out["dest"] = info["title"], dest
+                return out
+            return retro.start(job, run)
+        return self._retro_call(go)
+
+    def retro_check(self, path):
+        """Is this copy perfect? Its MD5 against Redump's list."""
+        def go():
+            p = self._retro_file(path)
+            info = retro.inspect(p)
+            job = retro.Job("check", os.path.basename(p))
+
+            def run(job):
+                md5, crc = retro.file_hashes(job, info["path"])
+                job.step = "Comparing with Redump"
+                res = self._retro()["redump"].check("ps1" if info["kind"] == "ps1" else "ps2", md5)
+                return {**res, "md5": md5, "crc": crc}
+            return retro.start(job, run)
+        return self._retro_call(go)
+
+    def retro_burn(self, path, letter, console, media):
+        """Burns your game with a preset. ESR presets patch a temporary copy; the file you picked never changes."""
+        def go():
+            p = self._retro_file(path)
+            info = retro.inspect(p)
+            how = retro.burn_ok(console, media, info)
+            if letter not in [d["root"] for d in retro.optical_drives()]:
+                raise retro.RetroError("That disc drive isn't there any more.")
+            job = retro.Job("burn", self._retro_describe(p)["title"])
+
+            def run(job):
+                img = info["path"]
+                tmp = None
+                try:
+                    if how == "esr":
+                        tmp = os.path.join(tempfile.gettempdir(), "masterlog-esr.iso")
+                        if retro.space(tempfile.gettempdir())["free"] < info["size"] + 200 * 1024 ** 2:
+                            raise retro.RetroError(f"Burning with ESR needs {info['size'] / retro.GB:.1f} GB free on this PC for a patched copy.")
+                        job.step = "Making a patched copy for ESR"
+                        retro.copy_with_progress(job, img, tmp)
+                        retro.esr_patch(tmp)
+                        img = tmp
+                    job.done, job.total = 0, 0
+                    return retro.burn(job, img, letter)
+                finally:
+                    if tmp:
+                        try:
+                            os.remove(tmp)
+                        except OSError:
+                            pass
+            return retro.start(job, run)
+        return self._retro_call(go)
+
+    def retro_pops_setup(self, root, elf, pak):
+        return self._retro_call(lambda: {"ok": retro.pops_setup(self._retro_root(root), self._retro_file(elf), self._retro_file(pak))})
+
+    def retro_ps1_add(self, path, where, root=None):
+        """A PS1 game (your .cue and .bin) to the PS2's drive through POPStarter, or to EmuDeck's psx folder."""
+        def go():
+            p = self._retro_file(path)
+            d = self._retro_describe(p)
+            if d["kind"] == "ps2":
+                raise retro.RetroError("That's a PS2 game. Add it with Add a game instead.")
+            job = retro.Job("ps1", d["title"])
+            if where == "deck":
+                return retro.start(job, retro.ps1_to_deck, p, self._retro_emu_root())
+            return retro.start(job, retro.install_ps1, p, self._retro_root(root), d["title"])
+        return self._retro_call(go)
+
+    def retro_backup(self, root):
+        def go():
+            with self._retro()["lock"]:
+                r = retro.backup_saves(self._retro_root(root), self._dir)
+            r["backups"] = [{k: v for k, v in b.items() if k != "path"} for b in r["backups"]]
+            return r
+        return self._retro_call(go)
+
+    def retro_restore(self, name, root):
+        def go():
+            b = next((x for x in retro.list_backups(self._dir) if x["name"] == name), None)
+            if not b:
+                raise retro.RetroError("That backup is gone.")
+            root_ = self._retro_root(root)
+            with self._retro()["lock"]:
+                retro.backup_saves(root_, self._dir, keep=12)        # what's on the drive now is kept first
+                retro.restore_saves(b["path"], root_)
+            return {"ok": True}
+        return self._retro_call(go)
+
+    def retro_open_backups(self):
+        d = os.path.join(self._dir, "retro", "saves")
+        os.makedirs(d, exist_ok=True)
+        return self._open_folder(d)
+
+    def _open_folder(self, d):
+        try:
+            if retro.WIN:
+                os.startfile(d)   # noqa: S606 (a folder of ours)
+            else:
+                import subprocess as sp
+                sp.Popen(["xdg-open", d])
+            return {"ok": True}
+        except Exception as e:
+            return {"error": str(e)}
+
+    def retro_picks(self):
+        """The retro game list with a Runs on Deck label for each emulated game (from community Steam Deck tests)."""
+        R = self._retro()
+        try:
+            deck = R["deck"]
+            out = []
+            for c in retro_catalog.CATALOG:
+                d = deck.lookup(c["platform"], c["name"]) if c["platform"] in retro_catalog.EMULATED or c["platform"] == "PS2" else None
+                out.append({**c, "deck": d})
+            return {"items": out, "weights": retro_catalog.PLATFORM_WEIGHT, "deck_count": len(deck.map or {})}
+        except Exception as e:
+            return {"items": [dict(c, deck=None) for c in retro_catalog.CATALOG], "weights": retro_catalog.PLATFORM_WEIGHT, "error": str(e)}
+
+    def retro_deck(self, names):
+        """Runs on Deck labels for games in your library: [[platform, name], ...]."""
+        deck = self._retro()["deck"]
+        try:
+            return {f"{p}|{n}": deck.lookup(p, n) for p, n in (names or [])[:600]}
+        except Exception:
+            return {}
+
+    def retro_session(self, game, action):
+        """A play session on a real console: Masterlog can't see it, so you start and stop the clock (or the phone does)."""
+        if action == "start":
+            if self._now and self._now.get("via") not in ("PS2", "Console"):
+                return {"error": f"{self._now['game']} is already being timed."}
+            self._now = {"game": game, "since": time.time(), "via": "PS2", "proc_game": game}
+            self._tray_refresh()
+            return {"ok": True, "since": self._now["since"]}
+        n = self._now
+        if not n or n.get("via") != "PS2":
+            return {"ok": False}
+        mins = (time.time() - n["since"]) / 60
+        self._session_end(n["game"], mins, n["since"], "PS2")
+        return {"ok": True, "minutes": round(mins)}
 
     # ----- Play timeline (2.2): sessions from emulators, linked accounts and your own hours -----
     def _log(self, game, minutes, via, start=None, day=None):

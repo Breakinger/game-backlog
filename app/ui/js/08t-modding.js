@@ -5,9 +5,9 @@
    Masterlog never downloads mods, modpacks, emulators or ROMs: the manager, site or EmuDeck does. */
 "use strict";
 
-const MOD_VIEWS = ["modding", "modpacks", "modemu"];
+const MOD_VIEWS = ["modding", "modpacks", "modemu", "modretro"];
 const modS = { data: null, busy: false, t: 0, packs: null, packsBusy: false, packFilter: "all", pf: { game: "", tool: "", lo: 0, hi: 9 }, icons: new Map(), page: null };
-const modTabs = () => `<nav class="subtabs" role="tablist" aria-label="Modding">${[["modding", "Overview"], ["modpacks", "Modpacks"], ["modemu", "Emulation"]].map(([v, l]) =>
+const modTabs = () => `<nav class="subtabs" role="tablist" aria-label="Modding">${[["modding", "Overview"], ["modpacks", "Modpacks"], ["modemu", "Emulation"], ["modretro", "Retro Bay"]].map(([v, l]) =>
   `<button class="subtab" data-view="${v}" role="tab" aria-selected="${state.view === v}">${l}</button>`).join("")}</nav>`;
 const MOD_TOOL_NAME = { vortex: "Vortex", mo2: "Mod Organizer 2", wabbajack: "Wabbajack", r2modman: "r2modman", curseforge: "CurseForge", modrinth: "Modrinth App", prism: "Prism Launcher" };
 const PACK_SOURCE = { wabbajack: "Wabbajack", nexus: "Nexus collection", thunderstore: "Thunderstore", modrinth: "Modrinth" };
@@ -269,10 +269,14 @@ function modEmuHTML() {
     <p class="fine">Every emulator EmuDeck supports. Installed ones open from here; the rest open EmuDeck so it installs and sets them up. Masterlog never downloads emulators, ROMs or BIOS files itself.</p>
     ${groups.map(gr => `<div class="mgh">${esc(gr)}</div><div class="modrow memus">${emus.filter(x => x.group === gr).map(x => emuCardHTML(x)).join("")}</div>`).join("")}
     <div class="mh"><h2>Your sites</h2><span class="count">${romSites().length}</span><span class="mmore">Sites you add yourself. Masterlog doesn't list or suggest any.</span></div>
-    <div class="modrow msites">${romSites().map((s, i) => `<div class="ms mown" style="--c:#4C5A8A"><button type="button" class="msx" data-romdel="${i}" aria-label="Remove ${esc(s.name)}">×</button>
-        <button type="button" class="linkish" data-url="${esc(s.url)}"><span class="mlogo lmid"><b>${esc(monoOf(s.name))}</b></span><b>${esc(s.name)}</b><small>${esc(hostOf(s.url))}</small><span class="mlink">Open ↗</span></button></div>`).join("")}
-      <form class="ms madd small" id="romAdd" autocomplete="off"><b>Add a site</b><input name="name" placeholder="Name" maxlength="60" aria-label="Site name"><input name="url" placeholder="https://…" maxlength="300" aria-label="Site link"><button class="ghost small" type="submit">Add</button></form></div>
+    ${yourSitesHTML()}
   </div>`;
+}
+/* Your sites: one list, shown on Emulation and Retro Bay; only what you add, Masterlog never suggests any */
+function yourSitesHTML() {
+  return `<div class="modrow msites">${romSites().map((s, i) => `<div class="ms mown" style="--c:#4C5A8A"><button type="button" class="msx" data-romdel="${i}" aria-label="Remove ${esc(s.name)}">×</button>
+        <button type="button" class="linkish" data-url="${esc(s.url)}"><span class="mlogo lmid"><b>${esc(monoOf(s.name))}</b></span><b>${esc(s.name)}</b><small>${esc(hostOf(s.url))}</small><span class="mlink">Open ↗</span></button></div>`).join("")}
+      <form class="ms madd small" id="romAdd" autocomplete="off"><b>Add a site</b><input name="name" placeholder="Name" maxlength="60" aria-label="Site name"><input name="url" placeholder="https://…" maxlength="300" aria-label="Site link"><button class="ghost small" type="submit">Add</button></form></div>`;
 }
 function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
 
@@ -473,12 +477,13 @@ renderView = function () {
     renderTabs();
     hidePeek();
     const v = $("#view");
-    v.innerHTML = state.view === "modpacks" ? modpacksHTML() : state.view === "modemu" ? modEmuHTML() : moddingHTML();
+    v.innerHTML = state.view === "modpacks" ? modpacksHTML() : state.view === "modemu" ? modEmuHTML() : state.view === "modretro" ? retroHTML() : moddingHTML();
     activateArt(v);
     drainLazy(v);
     fillLogos(v);
     paintModBg();
     if (state.view === "modding") paintModHero();
+    if (state.view === "modretro") fillPickCovers(v);
     return;
   }
   modBaseRenderView();

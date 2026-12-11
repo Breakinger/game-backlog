@@ -338,13 +338,14 @@ function openItem(uid) {
   const prios = ["", ...OPT(r.tab, "Priority", ["Low", "Medium", "High", "Extreme"])];
   const runs = books ? [] : live("plays").filter(p => p.game === f.game);
   const sel = (n, list, v) => `<select name="${n}">${list.map(x => `<option value="${esc(x)}"${x === (v || "") ? " selected" : ""}>${esc(x || "No priority")}</option>`).join("")}</select>`;
-  $("#sheetBody").innerHTML = `<form id="editForm" method="dialog">
+  $("#sheetBody").innerHTML = `<form id="editForm" method="dialog" data-uid="${esc(uid)}">
     <h2 id="sheetTitle" tabindex="-1" autofocus>${esc(f.game || f.book)}</h2>
     <p class="fine">${esc(books ? [f.author, f.series && `${f.series}${f.number ? ` #${f.number}` : ""}`].filter(Boolean).join(" · ") : [f.platform, f.genre, f.developer].filter(Boolean).join(" · "))}</p>
     <label>Status ${sel("status", statuses.includes(f.status) ? statuses : [f.status || statuses[0], ...statuses], f.status || statuses[0])}</label>
     <label>Priority ${sel("priority", prios, f.priority)}</label>
     ${books ? "" : `<div class="two"><label>Hours <input name="hours" inputmode="decimal" value="${esc(f.hours)}"></label><label>Score <input name="score" inputmode="decimal" value="${esc(f.score)}"></label></div>
-      <label class="check"><input type="checkbox" name="100% plat" ${f["100% plat"] === "TRUE" ? "checked" : ""}> 100% / Platinum</label>`}
+      <label class="check"><input type="checkbox" name="100% plat" ${f["100% plat"] === "TRUE" ? "checked" : ""}> 100% / Platinum</label>
+      <div class="playclock" id="playClock">${clockHTML(uid)}</div>`}
     ${f.completed ? `<p class="fine">Completed ${esc(f.completed)}</p>` : ""}
     ${runs.length ? `<p class="fine">Replays: ${runs.map(p => esc([p.platform, p["run status"] || (p.finished === "TRUE" ? "Finished" : "Playing")].filter(Boolean).join(" "))).join(", ")}</p>` : ""}
     <label>Notes <textarea name="notes" rows="3">${esc(f.notes)}</textarea></label>
@@ -361,7 +362,31 @@ function openItem(uid) {
   });
 }
 
+/* the play clock: for a console Masterlog can't see (your PS2), start it when you play and stop it when you're done;
+   the time is added to the game's hours. It lives on this phone, so it keeps running with the app closed. */
+const clockGet = () => { try { return JSON.parse(localStorage.getItem("ml_clock") || "null"); } catch { return null; } };
+function clockHTML(uid) {
+  const c = clockGet();
+  if (c?.uid === uid) return `<button type="button" class="primary" data-clock="stop">Stop the clock (${Math.max(1, Math.round((Date.now() - c.since) / 60000))} min)</button>`;
+  return `<button type="button" class="ghost" data-clock="start" ${c ? "disabled" : ""}>Playing it now</button><small>${c ? `The clock is running for ${esc(S.lib.rows[c.uid]?.f.game || "another game")}.` : "Start it when you play on a console; the time is added to Hours."}</small>`;
+}
+function clockClick(uid, act) {
+  if (act === "start") localStorage.setItem("ml_clock", JSON.stringify({ uid, since: Date.now() }));
+  else {
+    const c = clockGet(), r = c && S.lib.rows[c.uid];
+    localStorage.removeItem("ml_clock");
+    if (r) {
+      const add = (Date.now() - c.since) / 36e5, had = parseFloat(String(r.f.hours || "0").replace(",", ".")) || 0;
+      const hours = String(Math.round((had + add) * 10) / 10);
+      const inp = $("#editForm [name=hours]"); if (inp) inp.value = hours;
+      edit(c.uid, { hours });
+    }
+  }
+  const box = $("#playClock"); if (box) box.innerHTML = clockHTML(uid);
+}
+
 document.addEventListener("click", e => {
+  const k = e.target.closest("[data-clock]"); if (k && $("#playClock")) { const uid = $("#editForm")?.dataset.uid; if (uid) clockClick(uid, k.dataset.clock); return; }
   const v = e.target.closest("[data-view]"); if (v) { S.view = v.dataset.view; render(); scrollTo(0, 0); }
   const o = e.target.closest("[data-open]"); if (o) openItem(o.dataset.open);
   if (e.target.closest("#syncBtn")) cycle(false);
