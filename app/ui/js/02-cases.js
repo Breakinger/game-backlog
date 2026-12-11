@@ -32,7 +32,7 @@ function caseHTML(g, o = {}) {
   const cached = covers.get(coverKey(g));
   const art = cached ? `<img alt="" decoding="async" src="${cached}">` : `<div class="fallback"><div class="t">${esc(g.name)}</div><div class="d">${esc(g.developer || g.genre || "")}</div></div>`;
   const deck = g.platform === "Steam" && g.play_on === "Steam Deck" ? emblem("deck") : p.tag ? `<span class="tag">${p.tag}</span>` : "";
-  const typeTag = g.family ? `<span class="typetag fam">FAMILY</span>` : g.type === "Live service" ? `<span class="typetag live"><i></i>LIVE</span>` : g.type === "Modded" ? `<span class="typetag mod">MODDED</span>` : "";
+  const typeTag = g.family ? `<span class="typetag fam">FAMILY</span>` : g.type === "Live service" ? `<span class="typetag live"><i></i>LIVE</span>` : g.type === "Modded" ? `<span class="typetag mod">MODDED</span>` : typeof onPS2 === "function" && onPS2(g) ? `<span class="typetag ps2" title="On your PS2's drive">ON PS2</span>` : "";
   const ach = achBadge(g);
   const quick = !o.noLabel ? quickBtn(g) : "";
   const media = p.media === "card"

@@ -51,3 +51,5 @@ dialog select, dialog input:not([type=checkbox]), dialog textarea { display: blo
 dialog .check { display: flex; gap: 10px; align-items: center; color: var(--glass); font-size: 15px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.playclock { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.playclock small { color: var(--muted, #9aa); font-size: 13px; flex: 1; min-width: 160px; }

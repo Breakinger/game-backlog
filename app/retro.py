@@ -552,6 +552,7 @@ def install(job, root, plan, cover_png=None):
 
 def write_cover(root, startup, image_bytes):
     """ART/<startup>_COV.png at OPL's cover size."""
+    startup = _st(startup)
     from PIL import Image as PILImage
     im = PILImage.open(io.BytesIO(image_bytes)).convert("RGB")
     w, h = im.size
@@ -580,13 +581,24 @@ def remove_game(root, file):
 
 
 # ---------------------------------------------------------------- per-game settings (GSM, widescreen) ----------------
+_STARTUP = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}")
+
+
+def _st(startup):
+    """A game's startup name (SLUS_203.12) as it goes into file names on the drive: nothing that could leave the folder."""
+    s = str(startup or "")
+    if not _STARTUP.fullmatch(s) or ".." in s:
+        raise RetroError("Masterlog couldn't read this game's disc ID.")
+    return s
+
+
 def _cfg_path(root, startup):
-    return os.path.join(_dir(root, "CFG"), f"{startup}.cfg")
+    return os.path.join(_dir(root, "CFG"), f"{_st(startup)}.cfg")
 
 
 def read_cfg(root, startup):
     d = _find_dir(root, "CFG")
-    p = d and os.path.join(d, f"{startup}.cfg")
+    p = d and os.path.join(d, f"{_st(startup)}.cfg")
     out = {}
     if p and os.path.exists(p):
         with open(p, encoding="latin-1") as f:
@@ -622,6 +634,8 @@ def gsm_of(cfg):
 
 def set_gsm(root, startup, mode, field_fix=False):
     """mode None turns GSM off for the game (it then follows OPL's global setting, off by default)."""
+    if mode is not None and int(mode) not in GSM_MODES:
+        raise RetroError("That picture mode isn't one OPL knows.")
     if mode is None:
         return gsm_of(write_cfg(root, startup, {"$GSMSource": None, "$EnableGSM": None, "$GSMVMode": None, "$GSMFIELDFix": None}))
     return gsm_of(write_cfg(root, startup, {"$GSMSource": 1, "$EnableGSM": 1, "$GSMVMode": int(mode), "$GSMFIELDFix": 1 if field_fix else None}))
@@ -655,6 +669,7 @@ def _find_cht(root, startup):
 
 def set_widescreen(root, startup, on, fetch=_get):
     """Widescreen through OPL's cheat engine: the game's cheat file from the PS2-Widescreen project, turned on per game."""
+    startup = _st(startup)
     if not on:
         write_cfg(root, startup, {"$CheatsSource": None, "$EnableCheat": None, "$CheatMode": None})
         return {"on": False}

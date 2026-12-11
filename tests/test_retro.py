@@ -343,3 +343,13 @@ def test_catalog_is_well_formed():
         assert bool(x["kind"]) == bool(x["again"]), x["name"]
         assert x["why"] and len(x["why"]) < 120 and x["hours"] > 0
     assert len({(x["name"], x["platform"]) for x in c.CATALOG}) == len(c.CATALOG)
+
+
+def test_disc_ids_cannot_leave_the_drive_folders(tmp_path):
+    root = str(tmp_path)
+    for bad in ("../evil", "..\\evil", "a/b", "", "SLUS_203.12/../../x"):
+        with pytest.raises(retro.RetroError):
+            retro.set_gsm(root, bad, 8)
+    with pytest.raises(retro.RetroError):
+        retro.set_gsm(root, "SLUS_203.12", 99)
+    assert retro.set_gsm(root, "SLUS_203.12", 9)["mode"] == 9
