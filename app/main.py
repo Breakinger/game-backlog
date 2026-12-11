@@ -87,7 +87,7 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
          "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
-         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_drive")
+         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "retro_drive")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
@@ -96,7 +96,7 @@ MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
-                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto")
+                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -2166,7 +2166,7 @@ class Api:
                 res["cover"] = True
             except Exception:
                 res["cover"] = False
-        if self._settings.get("retro_gsm_auto"):     # Sharper picture for new games, once you've set it up
+        if self._settings.get("retro_gsm_auto") and plan["startup"] not in (self._settings.get("retro_gsm_bad") or []):   # not for games that didn't like it
             retro.set_gsm(root, plan["startup"], retro.suggested_gsm(plan.get("region")))
         res["library"] = lib
         job.step = "Done"
@@ -2225,6 +2225,25 @@ class Api:
             else:
                 m = None if mode in (None, "", "off") else int(mode)
             return retro.set_gsm(root_, startup, m)
+        return self._retro_call(go)
+
+    def retro_ps1_picture(self, root, title, change):
+        """A PS1 game's picture on the PS2: change is "fix" (black screen), {"mode": off|smooth|480p} or {"wide": bool}."""
+        def go():
+            root_ = self._retro_root(root)
+            cur = retro.ps1_flags(root_, title)
+            if change == "fix":
+                ch = retro.next_ps1_fix(cur)
+            elif isinstance(change, dict) and "mode" in change:
+                m = change["mode"]
+                if m not in ("off", "smooth", "480p"):
+                    raise retro.RetroError("That picture mode isn't one POPStarter knows.")
+                ch = {"$SMOOTH": m != "off", "$480p": m == "480p"}
+            elif isinstance(change, dict) and "wide" in change:
+                ch = {"$WIDESCREEN": bool(change["wide"])}
+            else:
+                raise retro.RetroError("That isn't a picture setting.")
+            return {"flags": retro.set_ps1_flags(root_, title, ch)}
         return self._retro_call(go)
 
     def retro_widescreen(self, root, startup, on):
