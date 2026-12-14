@@ -26,6 +26,7 @@ jobs:
     needs: checks
     runs-on: ubuntu-24.04
     outputs:
+      publish: ${{ steps.ver.outputs.publish }}
       version: ${{ steps.ver.outputs.version }}
       title: ${{ steps.ver.outputs.title }}
       notes: ${{ steps.ver.outputs.notes }}
@@ -44,6 +45,8 @@ jobs:
 
   windows:
     needs: version
+    # a merge with no new hotfix or wave (a dependency update) is tested above and published with the next hotfix
+    if: needs.version.outputs.publish == 'yes'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -82,6 +85,7 @@ jobs:
 
   steamdeck:
     needs: version
+    if: needs.version.outputs.publish == 'yes'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -154,6 +158,7 @@ jobs:
 
   release:
     needs: [version, windows, steamdeck]
+    if: needs.version.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

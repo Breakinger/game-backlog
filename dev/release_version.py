@@ -2,8 +2,10 @@
 pull request with --check.
 
 A hotfix listed under a wave keeps that wave's version line (2.4.1, 2.4.2…), and the first hotfix that has no tag
-yet is the one this build releases. A build with no new hotfix counts its wave's builds (2.4.0, then 2.4.3…) or,
-for the oldest waves, uses the build number (1.0.N).
+yet is the one this build releases. A new wave's first build is its x.y.0 (the oldest waves used the build number,
+1.0.N). A build with neither, like a dependency update, publishes nothing (2.5): it is tested like any other, and
+it reaches everyone with the next hotfix. Before, it went out as 2.4.N with nothing new in it, and took the number
+the next hotfix had been given, so that hotfix's notes never showed.
 
 The guard (2.4.3): a version is never reused, and never older than the newest release. On 2026-12-11 a hotfix
 filed as 2.3.9 under the 2.3 wave went out after 2.4.1, so no installed copy took it, and the next build failed on
@@ -42,7 +44,8 @@ def stale(waves, tags):
 
 
 def pick(waves, tags, run):
-    """(version, title, notes) for this build. Raises ValueError when it would reuse or go back on a version."""
+    """(version, title, notes) for this build, or None when there is nothing new to publish.
+    Raises ValueError when it would reuse or go back on a version."""
     bad = stale(waves, tags)
     if bad:
         raise ValueError(" ".join(bad))
@@ -51,12 +54,13 @@ def pick(waves, tags, run):
         for k, h in enumerate(w.get("hotfixes") or [], 1):
             if "v" + h["v"] not in tags:
                 return h["v"], f"Masterlog {h['v']} · Wave {w['n']}: {w['title']} · Hotfix {k}", h.get("notes") or []
-    w = next((w for w in waves if w["from"] <= run <= (w["to"] or 10**9)), waves[-1])
+    w = waves[-1]
     if w.get("major"):
-        # a major wave counts its own builds: 2.0.0 first, then 2.0.1, 2.0.2…
-        done = [int(t.rsplit(".", 1)[1]) for t in tags if re.fullmatch(r"v" + re.escape(w["major"]) + r"\.\d+", t)]
-        version = f"{w['major']}.{max(done) + 1 if done else 0}"
+        if any(re.fullmatch(r"v" + re.escape(w["major"]) + r"\.\d+", t) for t in tags):
+            return None                                   # the wave is out and no new hotfix is listed
+        version = f"{w['major']}.0"                       # a new wave's first build
     else:
+        w = next((x for x in waves if x["from"] <= run <= (x["to"] or 10**9)), w)
         version = f"1.0.{run}"
     if top and vkey(version) <= vkey(top):
         raise ValueError(f"This build would be {version}, but v{top} is already out. "
@@ -82,18 +86,27 @@ def main(argv):
                 print(f"::error file=app/waves.json::{b}")
             print("Release versions: " + ("problems above" if bad else f"fine (newest release v{newest(tags)})"))
             return 1 if bad else 0
-        version, title, points = pick(waves, tags, int(os.environ["RUN"]))
+        picked = pick(waves, tags, int(os.environ["RUN"]))
     except (ValueError, RuntimeError, subprocess.CalledProcessError) as e:
         print(f"::error file=app/waves.json::{e}")
         return 1
+    if picked is None:
+        print("Nothing new to publish: app/waves.json lists no new hotfix or wave. Every test ran; this change goes out "
+              "with the next hotfix.")
+        return write("publish=no\n")
+    version, title, points = picked
     msg = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True, cwd=ROOT).stdout.split("Co-Authored-By")[0].strip()
     body = "## " + title.split(" · ", 1)[1] + "\n\n" + "".join(f"- {p}\n" for p in points) + (f"\n### In this build\n{msg}\n\n" if msg else "\n")
-    lines = f"version={version}\ntitle={title}\nnotes<<EOF_NOTES\n{body}\nEOF_NOTES\n"
+    print(f"This build: {title}")
+    return write(f"publish=yes\nversion={version}\ntitle={title}\nnotes<<EOF_NOTES\n{body}\nEOF_NOTES\n")
+
+
+def write(lines):
+    """Hands the outputs to the next jobs ($GITHUB_OUTPUT), or prints them when run by hand."""
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as f:
             f.write(lines)
-        print(f"This build: {title}")
     else:
         print(lines, end="")
     return 0

@@ -613,7 +613,7 @@ function ctxMenu(g, x, y, kind = "game") {
     ${sub("Priority", "priority", [...opts("priority", ["Extreme", "High", "Medium", "Low"]), ""], g.priority, v => v || "No priority")}
     ${sub("Platform", "platform", [...new Set([...opts("platform", Object.keys(PLAT)), ...NEW_PLATS])], g.platform, v => plat(v).label)}
     ${sub("Format", "format", ["Physical", "Digital"], g.format)}
-    ${sub("Type", "type", ["", "Live service", "Modded"], g.type || "", v => v || "Normal game")}
+    ${sub("Category", "type", ["", "Live service", "Modded"], g.type || "", typeLabel)}
     ${state.canEdit ? `<li role="menuitem" tabindex="-1" data-act="classic" class="ctx-classic">${isClassic(g) ? "Remove All Time Classic" : "Crown as All Time Classic"}</li>` : ""}
     ${state.canEdit && !g.family && g.status !== "Wishlist" ? `<li role="menuitem" tabindex="-1" data-act="rerun" class="ctx-rerun">↻ Line up a rerun…</li>` : ""}
     <li role="menuitem" tabindex="-1" data-act="mygoty" class="ctx-goty">${gotyOf(g)?.mine?.length ? `Your Game of ${gotyOf(g).mine.join(", ")} (change in History)` : "Crown as my Game of the Year"}</li>

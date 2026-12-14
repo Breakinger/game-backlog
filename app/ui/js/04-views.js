@@ -247,7 +247,7 @@ function pillsHTML(g) {
   if (up) out.push(`<span class="pill ${up.startsWith("Free") ? "pill-free" : "pill-paid"}">${esc(up)}</span>`);
   if (state.updated[g.name]) out.push(state.updated[g.name].major ? `<span class="pill pill-major">${esc(state.updated[g.name].major)}</span>` : `<span class="pill pill-fresh">Newly updated!</span>`);
   if (g.type === "Live service") out.push(`<span class="pill pill-live">● Live service</span>`);
-  if (g.type === "Modded") out.push(`<span class="pill pill-mod">Modded</span>`);
+  if (g.type === "Modded") out.push(`<span class="pill pill-mod">Modpack</span>`);
   const f = factsOf(g);
   if (f.complete === "Platinum" || (g.platinum && CONSOLES.has(g.platform))) out.push(`<span class="pill pill-plat">◆ Platinum</span>`);
   else if (f.complete || g.platinum) out.push(`<span class="pill pill-ach">★ 100%</span>`);
@@ -307,7 +307,7 @@ function gameListHTML(list) {
         <td><span class="platpill" style="background:${p.chip};color:${p.chipText}">${esc(g.platform)}</span></td>
         ${td("Play on", `<td class="muted">${CONSOLES.has(g.platform) ? "" : esc(g.play_on)}</td>`)}<td class="muted">${esc(g.format)}</td>
         ${td("Upgrade", `<td>${g.upgrade && g.upgrade !== "No upgrade" ? `<span class="upgcell ${g.upgrade.startsWith("Free") ? "free" : "paid"}">${esc(g.upgrade)}</span>` : ""}</td>`)}
-        <td>${cellBool(g.dlc_owned)}${g.dlc_done ? `<span class="tick on small">done</span>` : ""}</td>${td("100%", `<td>${played(g) ? cellBool(g.platinum) : ""}</td>`)}<td>${cellBool(g.modded)}</td>
+        <td>${cellBool(g.dlc_owned)}${g.dlc_done ? `<span class="tick on small">done</span>` : ""}</td>${td("100%", `<td>${played(g) ? cellBool(g.platinum) : ""}</td>`)}<td>${cellBool(playedModded(g))}</td>
         ${td("Runs", `<td class="num">${g.runs || ""}</td>`)}${td("Hours", `<td class="num">${esc(g.hours_text)}</td>`)}
         ${td("Score", `<td class="num">${g.score != null ? `<span class="scorecell" style="--s:${g.score / 10}">${scoreText(g.score)}</span>` : ""}</td>`)}
         <td class="muted clip">${esc(g.genre)}</td></tr>`;

@@ -20,9 +20,17 @@ def test_the_first_hotfix_without_a_tag_is_this_build():
     assert rv.pick(WAVES, tags, 95) == ("2.4.1", "Masterlog 2.4.1 · Wave 18: Rewind · Hotfix 1", ["c"])
 
 
-def test_a_build_with_no_new_hotfix_counts_its_waves_builds():
+def test_a_build_with_nothing_new_publishes_nothing():
+    """A dependency update merged on its own used to go out as 2.4.2 with nothing new in it, and took the number the
+    next hotfix had been given (so that hotfix's notes never showed). Now it is tested and waits for the next hotfix."""
     tags = {"v2.3.0", "v2.3.1", "v2.3.2", "v2.4.0", "v2.4.1", "v", "v2.4.1^{}"}
-    assert rv.pick(WAVES, tags, 96) == ("2.4.2", "Masterlog 2.4.2 · Wave 18: Rewind", ["Retro Bay"])
+    assert rv.pick(WAVES, tags, 96) is None
+
+
+def test_a_new_wave_publishes_its_first_build():
+    waves = json.loads(json.dumps(WAVES)) + [{"n": 19, "title": "Clean Save", "from": 99, "to": None, "major": "2.5", "highlights": ["Two slots"]}]
+    tags = {"v2.3.0", "v2.3.1", "v2.3.2", "v2.4.0", "v2.4.1"}
+    assert rv.pick(waves, tags, 98) == ("2.5.0", "Masterlog 2.5.0 · Wave 19: Clean Save", ["Two slots"])
 
 
 def test_a_hotfix_older_than_the_newest_release_is_refused():
@@ -36,9 +44,10 @@ def test_a_hotfix_older_than_the_newest_release_is_refused():
 
 
 def test_a_build_never_reuses_or_goes_back_on_a_version():
-    tags = {"v2.3.0", "v2.3.1", "v2.3.2", "v2.4.0", "v2.4.1", "v2.5.0"}
-    with pytest.raises(ValueError, match="v2.5.0 is already out"):
-        rv.pick(WAVES, tags, 97)
+    waves = json.loads(json.dumps(WAVES)) + [{"n": 19, "title": "Clean Save", "from": 99, "to": None, "major": "2.5"}]
+    tags = {"v2.3.0", "v2.3.1", "v2.3.2", "v2.4.0", "v2.4.1", "v2.6.0"}
+    with pytest.raises(ValueError, match="v2.6.0 is already out"):
+        rv.pick(waves, tags, 99)
 
 
 def test_the_release_list_only_goes_forward():

@@ -589,6 +589,28 @@ def test_what_to_play_next_favours_installed_games_and_plays_them(page):
     ok(page)
 
 
+def test_modded_means_one_thing_in_modify(page):
+    """Modify used to say "Modded" twice: the Category (a modpack entry) and an Extras switch. The category now reads
+    Modpack, the switch is gone, and a game shows as Modded on its page when it has a Modded run."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => runsOfGame(g).some(r => r.kind === 'Modded')); g.modded = false; return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'overview'); 1")
+    page.wait_for_selector(".flags .flag", timeout=5000)
+    assert page.locator(".flags .flag.on", has_text="Modded").count() == 1      # from its Modded run, not a switch
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm .mextras", timeout=5000)
+    assert page.locator("#editForm [data-field=modded]").count() == 0
+    chips = page.locator("#editForm [data-field=type] .mchip span").all_inner_texts()
+    assert "Modpack" in chips and "Modded" not in chips
+    labels = page.evaluate("[...document.querySelectorAll('#editForm label, #editForm legend, #editForm .mchip span')].map(e => e.textContent.trim())")
+    assert sum(1 for t in labels if t.startswith("Modded")) == 0
+    # the save bar at the bottom used to be see-through with nothing to save, so the Format choices showed through it
+    bar = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#msave')); return [s.opacity, s.backgroundColor]; })()")
+    assert bar == ["1", "rgb(14, 26, 66)"], bar
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
 def test_drm_free_badge_and_modify_switch(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
     page.wait_for_timeout(300)

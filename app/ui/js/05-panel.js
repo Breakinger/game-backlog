@@ -172,7 +172,7 @@ function batchCtxMenu(x, y) {
     ${sub("Priority", "priority", [...o("priority", FALLBACK_OPTIONS[cat].priority), ""], v => v || "No priority")}
     ${kind === "game" ? sub("Platform", "platform", o("platform", Object.keys(PLAT)), v => plat(v).label) : ""}
     ${sub("Format", "format", o("format", FALLBACK_OPTIONS[cat].format))}
-    ${kind === "game" ? sub("Type", "type", ["", "Live service", "Modded"], v => v || "Normal game") : ""}
+    ${kind === "game" ? sub("Category", "type", ["", "Live service", "Modded"], typeLabel) : ""}
     ${kind === "game" ? `<li role="menuitem" tabindex="-1" data-bact="platinum">Mark as 100% / Platinum</li>` : ""}
     <li class="sep" role="separator"></li>
     <li role="menuitem" tabindex="-1" data-bact="clear">Clear selection</li>
@@ -392,7 +392,7 @@ function gameOverviewHTML(g) {
   if (fa.achievements) kv.push(["Achievements", `${fa.achievements.done} / ${fa.achievements.total}${fa.achievements.gamerscore_total ? ` · ${fa.achievements.gamerscore} / ${fa.achievements.gamerscore_total} Gamerscore` : ""}`]);
   if (fa.trophies) kv.push(["Trophies", `${fa.trophies.progress}%${fa.trophies.platinum ? " · Platinum earned" : ""}`]);
   if (g.migrate_to) kv.push(["Migrate to", g.migrate_to]);
-  const flags = [["DLC owned", g.dlc_owned], ["DLC done", g.dlc_done], ["100% / Platinum", g.platinum], ["Modded", g.modded]];
+  const flags = [["DLC owned", g.dlc_owned], ["DLC done", g.dlc_done], ["100% / Platinum", g.platinum], ["Modded", playedModded(g)]];
   if (g.status === "Dropped") flags.push(["Second chance", g.second_chance]);
   const quick = state.canEdit ? `<div class="quick">${opts("games", "status").map(s => `<button class="qs ${g.status === s ? "on" : ""}" data-quick="${esc(s)}" style="--c:${STATUS_COLOR[s] || "#8F9BB3"}">${esc(s)}</button>`).join("")}</div>` : "";
   const fresh = state.updated[g.name];
@@ -603,7 +603,7 @@ const GAME_FORM = [["name", "Name", "text"], ["status", "Status", "select"], ["p
   ["type", "Category", "select"], ["migrate_to", "Migrate to", "select"],
   ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"], ["started", "Started on", "start"],
   ["release", "Release date", "date"], ["genre", "Genre", "text"], ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"],
-  ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"], ["modded", "Modded", "check"]];
+  ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"]];
 const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["series", "Series", "text"], ["number", "Number in series", "number"],
   ["status", "Status", "select"], ["priority", "Priority", "select"], ["format", "Format", "select"], ["score", "Score (0–10)", "number"],
   ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"]];
@@ -614,6 +614,10 @@ const FORM_GROUPS = {
   books: [["Progress", ["status", "priority"]], ["The book", ["author", "series", "number", "format"]], ["Your take", ["score"]], ["Details", ["store_link", "notes"]]],
 };
 const NONE_LABEL = { priority: "None", type: "Normal", play_on: "Any", format: "Not set" };
+/* the category stored as "Modded" is a modpack entry (Fabulously Optimized, a Skyrim list…); a game you play with mods
+   gets its Modded label from its Modded runs instead */
+const CHIP_LABEL = { type: { Modded: "Modpack" } };
+const typeLabel = v => CHIP_LABEL.type[v] || v || "Normal game";
 /* the day you finished (or dropped) a game: the sheet stamps it when you set the status, and you can pick another day
    here. Shown only while the status in the form matches; a date you pick replaces the sheet's own stamp. */
 const WHEN_STATUS = { completed: "Completed", dropped: "Dropped" };
@@ -642,7 +646,7 @@ function fieldHTML(cat, [k, label, type], item) {
   if (type === "select" && CHIP_FIELDS.has(k) && opts(cat, k).length <= 8) {
     const list = k === "status" ? opts(cat, k) : k === "type" || k === "play_on" ? ["", ...opts(cat, k)] : [...opts(cat, k), ""];
     const tint = o => k === "status" ? STATUS_COLOR[o] : k === "priority" ? PRIO_COLOR[o] : "";
-    return `<fieldset class="mf chips" data-field="${k}"><legend>${label}</legend><div class="chiprow">${list.map(o => `<label class="mchip" style="${tint(o) ? `--c:${tint(o)}` : ""}"><input type="radio" name="${k}" value="${esc(o)}" ${(v ?? "") === o ? "checked" : ""}><span>${esc(o || NONE_LABEL[k] || "None")}</span></label>`).join("")}</div></fieldset>`;
+    return `<fieldset class="mf chips" data-field="${k}"><legend>${label}</legend><div class="chiprow">${list.map(o => `<label class="mchip" style="${tint(o) ? `--c:${tint(o)}` : ""}"><input type="radio" name="${k}" value="${esc(o)}" ${(v ?? "") === o ? "checked" : ""}><span>${esc(CHIP_LABEL[k]?.[o] || o || NONE_LABEL[k] || "None")}</span></label>`).join("")}</div></fieldset>`;
   }
   if (type === "select") return `<label class="mf" data-field="${k}">${label}<select name="${k}"><option value="">Not set</option>${opts(cat, k).map(o => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
   if (k === "score") {

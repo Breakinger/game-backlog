@@ -16,6 +16,8 @@ function runsOfGame(g) {
   const k = rankKey(g.name);
   return state.plays.filter(p => p.game === g.name || rankKey(p.game) === k);
 }
+/* a game counts as modded when you've logged a Modded run (or the old Modded switch was on for it) */
+const playedModded = g => !!g?.modded || runsOfGame(g).some(r => r.kind === "Modded");
 function runNumber(p) {
   if (p.run) return p.run;
   const g = state.games.find(x => x.name === p.game);
