@@ -694,6 +694,10 @@ def test_playing_slots(page):
     page.wait_for_timeout(500)
     assert page.locator("#quests.n2.has-main .quest.live h3").inner_text() == live
     assert "played" in page.locator("#quests .quest.live .quest-sub").inner_text()
+    # Daily quest's second line is the game's latest update, once there is one
+    page.evaluate(f"state.updated[{json.dumps(live)}] = {{ title: 'Season 9 is live', major: 'Major update' }}; render()")
+    page.wait_for_timeout(300)
+    assert "Season 9 is live" in page.locator("#quests .quest.live .quest-note").inner_text()
     # ⋯ on a card opens that game's menu; moving the big game to Side quest leaves Main quest empty, so it isn't shown
     page.click("#quests .quest.main [data-slotmenu]")
     page.wait_for_timeout(200)

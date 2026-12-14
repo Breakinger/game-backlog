@@ -80,9 +80,13 @@ function slotCardHTML(s, g) {
       <div class="quest-body">${kicker}<h2>${esc(g.name)}</h2><div class="quest-line">${line}</div>
         <div class="quest-prog">${prog}</div><div class="quest-actions">${play}${details}${more}</div></div></article>`;
   }
+  // a second line: a live-service game's latest update (what's new since you last jumped in), or when you last played
+  const up = state.updated[g.name];
+  const note = s.k === "live" && up ? `<span class="pill ${up.major ? "pill-major" : "pill-fresh"}">${esc(up.major || "Updated")}</span><span>${esc(up.title)}</span>`
+    : s.k !== "live" && last ? `<span>${last[0].toUpperCase() + last.slice(1)}</span>` : "";
   return `<article class="quest compact ${s.k}" data-id="${g.id}">${head}
-    <div class="quest-body">${kicker}<h3>${esc(g.name)}</h3><div class="quest-sub">${prog}</div></div>
-    <div class="quest-actions">${play || details}${more}</div></article>`;
+    <div class="quest-body">${kicker}<h3>${esc(g.name)}</h3><div class="quest-sub">${prog}</div>${note ? `<div class="quest-note">${note}</div>` : ""}</div>
+    <div class="quest-actions">${play}${play && s.k === "live" ? "" : details}${more}</div></article>`;
 }
 /* the slots at the top of Home; nothing at all when none is picked */
 function slotsHTML() {

@@ -3706,10 +3706,10 @@ body.fx-off .rdisc .rdspin, body.fx-light .rdisc .rdspin { animation: none; }
 .rba, .rexample { max-width: 520px; margin-inline: auto; width: 100%; }
 .rillu { display: flex; justify-content: center; }
 
-/* ---------- Home: Playing slots (part 8v, 2.5): Main quest big on the left, Side and Daily quest stacked beside it ---------- */
+/* ---------- Home: Playing slots (part 8v, 2.5): Main quest big on the left, Side and Daily quest stacked beside it, each card filled ---------- */
 .quests { display: grid; gap: 14px 16px; padding: 16px 48px 6px; position: relative; z-index: 1; }
-.quests.has-main.n3 { grid-template-columns: 1.7fr 1fr; grid-template-rows: 1fr 1fr; }
-.quests.has-main.n2 { grid-template-columns: 1.7fr 1fr; }
+.quests.has-main.n3 { grid-template-columns: 1.6fr 1fr; grid-template-rows: 1fr 1fr; }
+.quests.has-main.n2 { grid-template-columns: 1.6fr 1fr; }
 .quests.has-main.n1 { grid-template-columns: minmax(0, 1100px); }
 .quests:not(.has-main) { grid-template-columns: 1fr 1fr; }
 .quests.n1:not(.has-main) { grid-template-columns: minmax(0, 640px); }
@@ -3733,28 +3733,36 @@ body.fx-off .rdisc .rdspin, body.fx-light .rdisc .rdspin { animation: none; }
 .quest .more { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 8px; flex: none; }
 .quest .more svg { width: 18px; height: 18px; }
 /* the big card */
-.quest.main { grid-row: 1 / span 2; display: grid; grid-template-columns: auto 1fr; column-gap: 28px; align-items: center; padding: 22px 26px; min-height: 250px; }
-.quest.main .case { --case-w: calc(140px * var(--scale)); }
-.quest.main h2 { font-weight: 300; font-size: clamp(30px, 2.8vw, 42px); line-height: 1.05; margin: 10px 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
-.quest-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--silver); font-size: 15px; }
-.quest-prog { display: flex; align-items: center; gap: 14px; margin-top: 16px; font-size: 15px; color: var(--silver); white-space: nowrap; }
-.quest-prog .qbar { flex: 0 1 300px; min-width: 60px; }
+.quest.main { grid-row: 1 / span 2; display: grid; grid-template-columns: auto 1fr; column-gap: 34px; align-items: center; padding: 22px 32px; min-height: 250px; }
+.quest.main .case { --case-w: calc(200px * var(--scale)); }
+.quest.main h2 { font-weight: 300; font-size: clamp(34px, 3vw, 48px); line-height: 1.05; margin: 10px 0 12px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; letter-spacing: -.01em; }
+.quest-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; color: var(--silver); font-size: 16px; }
+.quest-prog { display: flex; align-items: center; gap: 14px; margin-top: 16px; font-size: 16px; color: var(--silver); white-space: nowrap; }
+.quest-prog .qbar { flex: 0 1 380px; min-width: 60px; height: 8px; }
 .quest-actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; }
 .quest.main .more { margin-left: auto; }
-/* the two smaller cards */
-.quest.compact { display: grid; grid-template-columns: auto 1fr auto; column-gap: 16px; align-items: center; padding: 12px 16px; }
-.quests.has-main.n2 .quest.compact { grid-row: 1 / span 2; }
-.quest.compact .case { --case-w: calc(62px * var(--scale)); }
+/* the two smaller cards: cover on the left, text and buttons beside it, no empty middle */
+.quest.compact { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "case body" "case actions"; column-gap: 18px; row-gap: 10px; align-content: center; padding: 14px 18px; }
+.quest.compact .quest-case { grid-area: case; align-self: center; }
+.quest.compact .quest-body { grid-area: body; align-self: end; }
+.quest.compact .quest-actions { grid-area: actions; align-self: start; margin: 0; gap: 8px; }
+.quest.compact .quest-actions .small { padding: 6px 12px; font-size: 13px; }
+.quest.compact .quest-actions .more { margin-left: auto; }
+.quests.has-main.n2 .quest.compact { grid-row: 1 / span 2; padding: 22px; }
+.quest.compact .case { --case-w: calc(80px * var(--scale)); }
+.quests.has-main.n2 .quest.compact .case { --case-w: calc(112px * var(--scale)); }
 .quest.compact .quest-kicker { font-size: 12px; }
 .quest.compact .quest-kicker b { font-size: 11px; }
 .quest.compact .quest-kicker svg { width: 16px; height: 16px; }
-.quest.compact h3 { font-weight: 400; font-size: 21px; margin: 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.quest-sub { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--silver); white-space: nowrap; min-width: 0; }
+.quest.compact h3 { font-weight: 300; font-size: 25px; margin: 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quests.has-main.n2 .quest.compact h3 { font-size: 30px; }
+.quest-sub { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--silver); white-space: nowrap; min-width: 0; }
 .quest-sub > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.quest-sub .qbar { width: 90px; height: 5px; flex: none; }
+.quest-sub .qbar { flex: 1 1 auto; max-width: 260px; min-width: 60px; height: 6px; }
 .quest-sub .dot { width: 7px; height: 7px; border-radius: 50%; background: #C3A6FF; box-shadow: 0 0 0 3px rgba(195, 166, 255, .18); flex: none; }
-.quest.compact .quest-actions { margin: 0; gap: 8px; }
-.quest.compact .quest-actions .small { padding: 6px 12px; font-size: 13px; }
+.quest-note { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+.quest-note .pill { flex: none; }
+.quest-note span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* picking a slot: right-click → Playing slot, and the row on a game's page */
 .ctx .slotsub { min-width: 250px; }
 .ctx .slotsub li { white-space: nowrap; display: flex; align-items: center; }
