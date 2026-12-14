@@ -148,7 +148,7 @@ function paintSelection() {
       if (e.target.closest("[data-selclear]")) clearSelection();
       if (e.target.closest("[data-selall]")) {
         const kind = [...selection][0]?.split(":")[0] || "game";
-        document.querySelectorAll(`#view .case[data-kind="${kind}"]`).forEach(el => { if (el.closest(".hero")) return; const it = findItem(kind, el.dataset.id); if (it) selection.add(selKey(kind, it.virtual && kind === "game" ? state.games.find(x => x.row === it.row) || it : it)); });
+        document.querySelectorAll(`#view .case[data-kind="${kind}"]`).forEach(el => { if (el.closest(".hero, .quest-case")) return; const it = findItem(kind, el.dataset.id); if (it) selection.add(selKey(kind, it.virtual && kind === "game" ? state.games.find(x => x.row === it.row) || it : it)); });
         paintSelection();
       }
     });
@@ -404,7 +404,7 @@ function gameOverviewHTML(g) {
     <div class="gallery" id="gallery"><div class="g-main" id="gMain"><div class="g-empty"><span class="spinner"></span></div></div><div class="g-strip" id="gStrip"></div></div>
     <div class="links" id="links"><button class="ghost" disabled>Finding links…</button></div>
     <div class="scores" id="ovScores"><span class="muted">Fetching scores…</span></div>
-    ${quick}
+    ${quick}${slotPickHTML(g)}
     <div class="kv">${kv.map(([k, v]) => `<div><small>${esc(k)}</small><span>${esc(v)}</span></div>`).join("")}</div>
     <div class="flags">${flags.map(([k, on]) => `<span class="flag ${on ? "on" : ""}">${on ? "✓ " : ""}${esc(k)}</span>`).join("")}</div>
     <section class="ovfamily" id="ovFamily" ${g.family ? "hidden" : ""}><p class="fine relwait"><span class="spinner"></span> Looking up its franchise and studios…</p></section>

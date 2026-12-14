@@ -110,8 +110,8 @@ function bindGlobal() {
     if (qc) { e.stopPropagation(); return quickMark(qc); }
     if (e.target.closest("select, input, option")) return;
     const c = e.target.closest(".case");
-    if (c && !c.closest(".hero") && (e.shiftKey || selection.size)) { e.preventDefault(); return toggleSelect(c); }
-    if (c && !c.closest(".hero")) return openPanel(c.dataset.kind, c.dataset.id);
+    if (c && !c.closest(".hero, .quest-case") && (e.shiftKey || selection.size)) { e.preventDefault(); return toggleSelect(c); }
+    if (c && !c.closest(".hero, .quest-case")) return openPanel(c.dataset.kind, c.dataset.id);
     const tr = e.target.closest("tr[data-id]"); if (tr) return openPanel(tr.dataset.kind, tr.dataset.id);
     const more = e.target.closest("[data-go]");
     if (more) {
@@ -297,7 +297,6 @@ function bindGlobal() {
   const hover = e => {
     const c = e.target.closest?.(".shelf .case");
     if (!c) return;
-    if (state.view === "home" && c.dataset.kind === "game") { state.focusId = +c.dataset.id; updateHero(findItem("game", c.dataset.id)); }
     if (state.view === "shelf" && c.dataset.kind === "book") { state.focusId = +c.dataset.id; updateBookHero(findItem("book", c.dataset.id)); }
   };
   view.addEventListener("mouseover", hover);
@@ -610,6 +609,7 @@ function ctxMenu(g, x, y, kind = "game") {
   m.innerHTML = `<div class="ctx-head">${esc(g.name)}</div><ul>
     <li role="menuitem" tabindex="-1" data-act="open">Open</li>
     ${sub("Status", "status", opts("status", ["Library", "Playing", "Paused", "Wishlist", "Completed", "Dropped"]), g.status)}
+    ${slotSubHTML(g)}
     ${sub("Priority", "priority", [...opts("priority", ["Extreme", "High", "Medium", "Low"]), ""], g.priority, v => v || "No priority")}
     ${sub("Platform", "platform", [...new Set([...opts("platform", Object.keys(PLAT)), ...NEW_PLATS])], g.platform, v => plat(v).label)}
     ${sub("Format", "format", ["Physical", "Digital"], g.format)}
@@ -678,6 +678,7 @@ async function ctxAction(li) {
     toast(`${g.name}: ${k.replace("_", " ")} set to ${v || "none"}.`, "ok");
     return;
   }
+  if (act?.startsWith("slot:")) { closeCtx(); return setSlot(act.slice(5), g); }
   if (act?.startsWith("run:") && g.rerun) {
     closeCtx();
     const a = act.slice(4);
@@ -872,7 +873,7 @@ function navLayer() {
 function navTargets(root = navLayer()) {
   const out = [];
   for (const el of root.querySelectorAll(NAV_SEL)) {
-    if (el.closest(".hero, [hidden], .sub") && !el.closest(".has-sub:focus-within > .sub")) continue;
+    if (el.closest(".hero, .quest-case, [hidden], .sub") && !el.closest(".has-sub:focus-within > .sub")) continue;
     if (root === document && el.closest("#panel, dialog, #ctx, #walk")) continue;
     if (!el.getClientRects().length) continue;
     out.push(el);
@@ -918,7 +919,7 @@ function move(dir, smooth = true) {
   else if (root === document && !horiz) { const v = $("#view"); v.scrollBy({ top: dir === "u" ? -innerHeight * 0.6 : innerHeight * 0.6, behavior: smooth ? "smooth" : "auto" }); }
 }
 // B / Escape: close whatever is on top, one layer at a time
-const caseFor = (id, kind) => [...document.querySelectorAll(`#view .case[data-id="${id}"][data-kind="${kind}"], #view tr[data-id="${id}"][data-kind="${kind}"]`)].find(x => !x.closest(".hero"));
+const caseFor = (id, kind) => [...document.querySelectorAll(`#view .case[data-id="${id}"][data-kind="${kind}"], #view tr[data-id="${id}"][data-kind="${kind}"]`)].find(x => !x.closest(".hero, .quest-case"));
 function navBack() {
   const ctx = document.getElementById("ctx");
   if (ctx) { const id = ctx.dataset.id, kind = ctx.dataset.kind; const sub = document.activeElement?.closest?.(".sub")?.closest(".has-sub");

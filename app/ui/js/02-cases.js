@@ -509,8 +509,3 @@ function collapse(list) {
   return out;
 }
 function migrating(g) { return !!g.migrate_to && g.migrate_to !== g.platform && owned(g); }
-function heroGame() {
-  const G = state.games;
-  return G.find(g => g.id === state.focusId) || G.find(g => g.status === "Playing")
-    || G.filter(g => g.status === "Paused").sort(byPrio)[0] || G.filter(g => g.status === "Library").sort(byPrio)[0] || G[0];
-}

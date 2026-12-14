@@ -1,6 +1,7 @@
 """Opens the real app (dev/preview.html, on the stand-in library) in Chromium and walks through it: every view,
 the game panel and its tabs, Modify, every settings tab, controller navigation, multi-select, the Game of the
 Year chooser, the events banner. Fails on any script error, or when a part that should appear doesn't."""
+import json
 import os
 import pathlib
 
@@ -611,6 +612,59 @@ def test_modded_means_one_thing_in_modify(page):
     ok(page)
 
 
+def test_playing_slots(page):
+    """2.5: Main quest, Side quest and Daily quest at the top of Home, each picked by hand (right-click, the game's
+    page, or ⋯ on a card); a slot nobody picked isn't shown, and with none picked there's nothing at all."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); closeCtx(); state.settings.play_slots = {}; go('home'); 1")
+    page.wait_for_timeout(500)
+    assert page.evaluate("!document.querySelector('#quests')")
+    big, live = page.evaluate("""(() => { const G = state.games.filter(g => !g.family && !g.rerun && g.status !== 'Wishlist');
+        const live = G.find(g => g.type === 'Live service'), big = G.find(g => g !== live && g.type !== 'Live service');
+        return [big.name, live.name]; })()""")
+    pick = lambda name, slot: page.evaluate(f"""ctxMenu(state.games.find(g => g.name === {json.dumps(name)}), 400, 300);
+        document.querySelector("#ctx [data-act='slot:{slot}']").click(); 1""")
+    # right-click a game → Playing slot → Main quest
+    page.evaluate(f"ctxMenu(state.games.find(g => g.name === {json.dumps(big)}), 400, 300); 1")
+    assert page.locator("#ctx .slotsub [data-act]").count() == 4
+    page.evaluate("closeCtx(); 1")
+    pick(big, "main")
+    page.wait_for_timeout(400)
+    assert page.evaluate("state.settings.play_slots.main.name") == big
+    assert page.locator("#quests .quest").count() == 1
+    assert page.locator("#quests .quest.main h2").inner_text() == big
+    assert "MAIN QUEST" in page.locator("#quests .quest.main .quest-kicker").inner_text().upper()
+    # the game's page has the same choice: the live-service game goes in Daily quest
+    lid = page.evaluate(f"state.games.find(g => g.name === {json.dumps(live)}).id")
+    page.evaluate(f"openPanel('game', {lid}); 1")
+    page.wait_for_timeout(800)
+    page.click("#panel [data-slotpick='live']")
+    page.wait_for_timeout(300)
+    assert page.locator("#panel [data-slotpick].on").count() == 1
+    assert page.locator("#panel [data-slotpick='live'].on").count() == 1
+    page.evaluate("closePanel(); 1")
+    page.wait_for_timeout(500)
+    assert page.locator("#quests.n2.has-main .quest.live h3").inner_text() == live
+    assert "played" in page.locator("#quests .quest.live .quest-sub").inner_text()
+    # ⋯ on a card opens that game's menu; moving the big game to Side quest leaves Main quest empty, so it isn't shown
+    page.click("#quests .quest.main [data-slotmenu]")
+    page.wait_for_timeout(200)
+    assert page.locator("#ctx .slotsub").count() == 1
+    page.evaluate("document.querySelector(\"#ctx [data-act='slot:side']\").click(); 1")
+    page.wait_for_timeout(400)
+    assert page.locator("#quests .quest.main").count() == 0
+    assert page.locator("#quests .quest.side h3").inner_text() == big
+    # a game sits in one slot at a time: putting the big game where the live one is swaps them
+    pick(big, "live")
+    page.wait_for_timeout(400)
+    assert page.evaluate("[state.settings.play_slots.live.name, state.settings.play_slots.side.name]") == [big, live]
+    # Not in a slot empties it; with nothing picked, nothing shows
+    pick(big, "")
+    pick(live, "")
+    page.wait_for_timeout(400)
+    assert page.evaluate("!document.querySelector('#quests') && !Object.keys(state.settings.play_slots).length")
+    ok(page)
+
+
 def test_drm_free_badge_and_modify_switch(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
     page.wait_for_timeout(300)
@@ -703,8 +757,8 @@ def test_recent_games_row_and_installed_filter(page):
       state.facts[g.name] = { ...factsOf(g), ...fact }; return g.name; })()""")
     page.evaluate("go('home'); 1")
     page.wait_for_timeout(600)
-    # slim hero, then Recent games before the events banner
-    assert page.evaluate("document.querySelector('.hero').classList.contains('slim')")
+    # with no Playing slot picked, Home starts with Recent games (2.5: no hero), before the events banner
+    assert page.evaluate("!document.querySelector('#view .hero') && !document.querySelector('#quests')")
     assert page.evaluate("!!(document.querySelector('.recentshelf').compareDocumentPosition(document.querySelector('#eventsHome')) & 4)")
     labels = page.eval_on_selector_all(".recentshelf .rlabel", "els => els.map(e => e.textContent.trim())")
     assert labels[0] == "Yesterday" and "This week" in labels and labels[-1] == "Continue playing", labels

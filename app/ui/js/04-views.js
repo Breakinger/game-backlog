@@ -32,7 +32,7 @@ function render() {
   try { noteSlow("draw", performance.now() - t0); } catch {}
   if (selection.size) paintSelection();
   if (fk && (!document.activeElement || document.activeElement === document.body)) {
-    const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero"));
+    const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero, .quest-case"));
     el?.focus({ preventScroll: true });
   }
 }
@@ -59,7 +59,7 @@ function renderView() {
   else v.innerHTML = libraryHTML();
   activateArt(v);
   drainLazy(v);
-  if (state.view === "home") { updateHero(heroGame(), true); fillWhatsNew(); fillGotyHome(); loadEvents(); }
+  if (state.view === "home") { fillSlots(); fillWhatsNew(); fillGotyHome(); loadEvents(); }
   if (state.view === "stats") { fillGotyHistory(); loadVirtualArt(v); }
   if (state.view === "friends" || state.view === "home") loadFriends();
   if (state.view === "friends" && !familyState.data) loadFamily().then(() => { if (state.view === "friends" && familyState.data?.linked) bgRender(); });
@@ -197,43 +197,12 @@ function homeHTML() {
         <button class="more" data-go="${s.view}" data-shelf="${i}">See all</button>${s.title === "Modpacks" ? `<button class="more" data-modgo="modpacks">Open in Modding</button>` : ""}</div>
       ${lazyCases(s.items, "shelf-row", 10)}
     </section>`).join("");
-  // the slim hero and Recent games sit at the top, then events and what's new; Game of the Year comes after them
+  // your Playing slots and Recent games sit at the top, then events and what's new; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
   const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
   const top = rows.startsWith("<section class=\"shelf recentshelf") ? rows.slice(0, cut) : "", rest = top ? rows.slice(cut) : rows;
-  return `${bar}<section class="evremind" id="evRemind" hidden></section><section class="hero slim"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${top}<section class="season" id="seasonHome" hidden></section><section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
-}
-
-function updateHero(g, force) {
-  if (!g || state.view !== "home") return;
-  if (!force && $("#heroText")?.dataset.id === String(g.id)) return;
-  const st = statusOf(g);
-  const kicker = g.status === "Playing" ? "Now playing" : st === "Paused" ? "Paused" : g.status === "Wishlist" ? "On your wishlist" : g.status === "Completed" ? "Finished" : st === "Second chance" ? "Waiting for a second chance" : "In your library";
-  const facts = [];
-  if (g.completed) facts.push(`Finished <b>${fmtDate(g.completed)}</b> (${daysAgoLabel(g.completed)})`);
-  if (g.hours_text) facts.push(`<b>${esc(g.hours_text)}</b> hours`);
-  if (g.score != null) facts.push(`Your score <b>${scoreText(g.score)}</b>`);
-  if (g.runs > 1) facts.push(`<b>${g.runs}</b> runs`);
-  if (g.genre) facts.push(esc(g.genre));
-  $("#heroCase").innerHTML = caseHTML(g, { noLabel: true });
-  activateArt($("#heroCase"));
-  const t = $("#heroText");
-  t.dataset.id = g.id;
-  t.innerHTML = `<div class="hero-kicker">${kicker}</div><h1>${esc(g.name)}</h1>
-    <div class="pills">${pillsHTML(g)}</div>
-    <div class="facts">${facts.map(f => `<span>${f}</span>`).join("")}</div>
-    <div class="scores" id="heroScores"></div>
-    <div class="actions" id="heroActions"><button class="primary" data-open="${g.id}" data-kind="game">Details</button></div>`;
-  loadCover(g).then(uri => { const bg = $("#heroBg"); if (bg && $("#heroText")?.dataset.id === String(g.id)) bg.style.backgroundImage = uri ? `url("${uri}")` : `linear-gradient(120deg, ${plat(g.platform).chip}, transparent)`; });
-  Promise.resolve(api?.links(g)).then(links => {
-    const box = $("#heroActions");
-    if (!links || !box || $("#heroText")?.dataset.id !== String(g.id)) return;
-    links.filter(l => l.primary).slice(0, 1).forEach(l => box.insertAdjacentHTML("afterbegin", `<button class="primary" data-url="${esc(l.url)}">${esc(l.label)}</button>`));
-    box.querySelector("[data-open]").className = "ghost";
-  }).catch(() => {});
-  clearTimeout(updateHero.t);
-  updateHero.t = setTimeout(() => getRatings(g).then(r => { const box = $("#heroScores"); if (box && $("#heroText")?.dataset.id === String(g.id)) box.innerHTML = miniScoresHTML(r); }), 350);
+  return `${bar}<section class="evremind" id="evRemind" hidden></section>${slotsHTML()}${top}<section class="season" id="seasonHome" hidden></section><section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
 }
 
 function pillsHTML(g) {

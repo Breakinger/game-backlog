@@ -87,7 +87,7 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
          "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
-         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "retro_drive")
+         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "retro_drive", "play_slots")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
@@ -96,7 +96,7 @@ MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
-                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad")
+                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "play_slots")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
