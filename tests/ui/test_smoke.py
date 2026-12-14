@@ -929,3 +929,27 @@ def test_usage_count_in_about(page):
     assert "Friends" in never and "Walk the shelves" in never and "Library" not in never
     assert "Library 2, Home 1; never:" in page.evaluate("uiDiag().use")
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
+
+
+def test_idling_and_claude_join_the_top_bar_once_set_up(page):
+    """2.5: Card idling and Ask Claude sit in the top bar only once they're set up. Until then card idling opens from
+    Settings → Accounts, and the free copy/paste hand-off from Settings → Assistant."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); window.__asstOn = false; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    assert page.locator("#cardsBtn").is_visible()          # the stand-in is signed in to Steam
+    assert not page.locator("#claudeBtn").is_visible()
+    page.evaluate("""window.__cardsView = api.cards_view; api.cards_view = async () => ({ ...(await __cardsView()), active: false, signed_in: null, t: 0 }); paintCards(); 1""")
+    page.wait_for_timeout(300)
+    assert not page.locator("#cardsBtn").is_visible()
+    page.evaluate("openSettings(false, 'accounts'); 1")
+    page.click("#cardsOpen")
+    page.wait_for_selector("#cardsDialog[open]", timeout=3000)
+    assert not page.evaluate("document.querySelector('#settings').open")
+    page.evaluate("document.querySelector('#cardsDialog').close(); api.cards_view = window.__cardsView; paintCards(); openSettings(false, 'assistant'); 1")
+    page.wait_for_selector("#asstFreeOpen", timeout=3000)
+    page.click("#asstFreeOpen")
+    page.wait_for_selector("#claudeDialog[open]", timeout=3000)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__asstOn = true; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    assert page.locator("#claudeBtn").is_visible() and page.locator("#cardsBtn").is_visible()
+    page.evaluate("window.__asstOn = false; loadAssistant(); 1")

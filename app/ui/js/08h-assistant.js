@@ -7,6 +7,8 @@ const asst = { on: false, status: null, convo: null, log: [], busy: false };
 async function loadAssistant() {
   const s = await Promise.resolve(api?.assistant_status?.()).catch(() => null);
   if (s) { asst.status = s; asst.on = !!s.on; }
+  // ✦ joins the top bar once you add a key (2.5); the free copy/paste hand-off is in Settings → Assistant
+  if ($("#claudeBtn")) $("#claudeBtn").hidden = !asst.on;
   return s;
 }
 const fmtUSD = n => n < 0.01 ? (n ? "under $0.01" : "$0.00") : `$${n.toFixed(2)}`;
@@ -14,7 +16,8 @@ async function renderAssistantSettings() {
   const box = $("#assistantBox");
   if (!box) return;
   const s = await loadAssistant() || { on: false, models: {}, prices: {}, month: {} };
-  box.innerHTML = `<p class="intro">Optional. Ask Masterlog things in plain words, right here: "what should I play tonight?", "mark Hades as completed", "start Hollow Knight". It uses your own Anthropic API key and you pay Anthropic for what you use; the free copy/paste hand-off to Claude.ai stays as it is.</p>
+  box.innerHTML = `<p class="fine asstfree">Free, no key: <button type="button" class="linkish" id="asstFreeOpen">ask Claude.ai about your library</button> by copying a question and pasting its answer back.</p>
+    <p class="intro">Optional. Ask Masterlog things in plain words, right here: "what should I play tonight?", "mark Hades as completed", "start Hollow Knight". It uses your own Anthropic API key and you pay Anthropic for what you use; the free copy/paste hand-off to Claude.ai stays as it is.</p>
     <label>Anthropic API key <input type="password" id="asstKey" autocomplete="off" placeholder="${s.on ? "Saved. Paste a new one to replace it" : "sk-ant-…"}"></label>
     <p class="fine">Get one at <button type="button" class="linkish" data-url="https://console.anthropic.com/settings/keys">console.anthropic.com</button>. It's kept encrypted on this PC only, never in your sheet or on your other PCs.</p>
     <label>Model <select id="asstModel">${Object.entries(s.models || {}).map(([k, l]) => `<option value="${k}" ${s.model === k ? "selected" : ""}>${esc(l)} · $${s.prices[k][0]} in / $${s.prices[k][1]} out per million tokens</option>`).join("")}</select></label>
@@ -157,6 +160,7 @@ document.addEventListener("click", e => {
   if (e.target.id === "asstSend") return asstAsk();
   if (e.target.id === "asstNew") { if (asst.convo) api?.assistant_forget(asst.convo); asst.convo = null; asst.log = []; return openAssistant(); }
   if (e.target.id === "asstFree") { $("#asstDialog").close(); return $("#claudeDialog").showModal(); }
+  if (e.target.id === "asstFreeOpen") { $("#settings").close(); noteUse("claude"); return $("#claudeDialog").showModal(); }
   const y = e.target.closest("[data-aconfirm]"); if (y) return asstReply(y.dataset.aconfirm, true);
   const n = e.target.closest("[data-acancel]"); if (n) return asstReply(n.dataset.acancel, false);
 });

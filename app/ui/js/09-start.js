@@ -97,6 +97,7 @@ async function start() {
   const cached = await api.cached();
   if (cached?.games?.length) applyData(cached);
   render(); syncLabel(); scheduleRefresh();
+  paintCards(); loadAssistant();      // card idling and Ask Claude show in the top bar only once they're set up
   if (state.settings.pair_pending) openSheetApproval(state.settings.pair_pending);
   sync(false);
   setTimeout(() => checkForUpdate(false), 4000);
