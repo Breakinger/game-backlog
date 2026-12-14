@@ -256,7 +256,7 @@ async function checkHealthDot() {
 }
 
 /* ---------- Events on Home, like Steam's big banner: showcases, The Game Awards and sales, live or starting soon ---------- */
-const eventState = { data: null, t: 0, i: 0 };
+const eventState = { data: null, t: 0, i: 0, opened: new Set() };   // opened: events you took from the strip into the section with Details
 const PARTICLES = { winter: 18, autumn: 14, spring: 14, halloween: 10, tga: 16, summer: 8 };
 async function loadEvents(force) {
   if (!api?.events) return;
@@ -304,7 +304,7 @@ function eventCard(e, i) {
     e.url ? `<button type="button" class="linkish ev-src" data-url="${esc(e.url)}" title="${esc(e.headline || "")}">Announced on ${esc(e.source || "the news")}</button>` : "",
   ].join("");
   const n = PARTICLES[e.theme] || 0;
-  return `<article class="ev ev-${esc(e.theme)} st-${e.state} ${e.art ? "has-art" : ""}" data-ev="${i}" aria-roledescription="slide">
+  return `<article class="ev ev-${esc(e.theme)} st-${e.state} ${e.art ? "has-art" : ""}" data-ev="${esc(e.id)}" aria-roledescription="slide">
     ${e.art ? `<div class="ev-art" aria-hidden="true"><img alt="" decoding="async" referrerpolicy="no-referrer" src="${esc(e.art)}"></div>` : ""}
     ${n ? `<div class="ev-fx" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i style="--k:${k};--x:${(k * 53) % 100}%;--d:${(k * 0.7) % 6}s"></i>`).join("")}</div>` : ""}
     <div class="ev-main">
@@ -328,10 +328,15 @@ function keepFocus(box, redraw) {
   }
 }
 function fillEvents() { keepFocus($("#eventsHome"), fillEventsNow); }
+/* the Events section shows every event except the ones the strip at the top already shows, so each is on Home once */
+function homeEvents() {
+  const strip = new Set(remindShown().map(e => e.id));
+  return (eventState.data?.events || []).filter(e => !strip.has(e.id));
+}
 function fillEventsNow() {
   const box = $("#eventsHome");
   if (!box) return;
-  const list = eventState.data?.events || [];
+  const list = homeEvents();
   fillRemind(); fillSeason();
   if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
@@ -350,7 +355,7 @@ function fillEventsNow() {
   eventsTick();
 }
 function eventGo(i) {
-  const list = eventState.data?.events || [], box = $("#eventsHome");
+  const list = homeEvents(), box = $("#eventsHome");
   if (!box || !list.length) return;
   eventState.i = (i + list.length) % list.length;
   box.querySelector(".ev-track")?.style.setProperty("--i", eventState.i);
@@ -362,10 +367,10 @@ function eventsTick() {
   eventsTick.t = setInterval(() => {
     const box = $("#eventsHome");
     if (!box || box.hidden || document.hidden) { if (!box) clearInterval(eventsTick.t); return; }
-    const list = eventState.data?.events || [];
+    const list = homeEvents(), all = eventState.data?.events || [];
     box.querySelectorAll("[data-evwhen]").forEach(p => { const e = list[+p.dataset.evwhen]; if (e) p.textContent = eventWhen(e); });
     const now = Date.now() / 1000;
-    if (list.some(e => (e.state === "soon" && now >= e.start) || (e.state === "live" && now >= e.end))) loadEvents(true);
+    if (all.some(e => (e.state === "soon" && now >= e.start) || (e.state === "live" && now >= e.end))) loadEvents(true);
     eventsTick.n = (eventsTick.n || 0) + 1;
     if (list.length > 1 && eventsTick.n % 4 === 0 && !box.matches(":hover, :focus-within")) eventGo(eventState.i + 1);
   }, 3000);

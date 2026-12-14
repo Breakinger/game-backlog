@@ -77,16 +77,18 @@ function dayWord(ts) {
 function remindList() {
   const now = Date.now() / 1000, hidden = uiGet("remind_hidden", {});
   const big = e => REMIND_BIG.has(e.series) || e.custom || e.series.startsWith("g:") || watched(e);
-  return (eventState.data?.events || []).filter(e => !hidden[e.id] && (
+  return (eventState.data?.events || []).filter(e => !hidden[e.id] && !eventState.opened.has(e.id) && (
     (e.state === "live" && (e.sale ? now - e.start < 86400 : big(e))) ||
     (e.state === "soon" && e.start - now < 2.6 * 86400 && (e.sale || big(e)))));
 }
+/* what the strip shows: live and next events, three at most (none with reminders off); the Events section has the rest */
+function remindShown() { return remindPrefs().off ? [] : remindList().slice(0, 3); }
 function fillRemind() {
   const box = $("#evRemind");
   if (!box) return;
-  const list = remindList().slice(0, 3), all = eventState.data?.events || [];
+  const list = remindShown(), all = eventState.data?.events || [];
   api?.remind_plan?.(all.map(e => e.id));
-  if (!list.length || remindPrefs().off) { box.hidden = true; box.innerHTML = ""; box.dataset.sig = ""; return; }
+  if (!list.length) { box.hidden = true; box.innerHTML = ""; box.dataset.sig = ""; return; }
   box.hidden = false;
   const html = list.map(e => {
     const live = e.state === "live", time = e.timed ? new Date(e.start * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
@@ -146,8 +148,16 @@ document.addEventListener("click", e => {
   if (h) { uiSet("remind_hidden", Object.fromEntries(Object.entries({ ...uiGet("remind_hidden", {}), [h.dataset.evhide]: 1 }).slice(-80))); return fillRemind(); }
   const s = e.target.closest("[data-evshow]");
   if (s) {
-    const i = (eventState.data?.events || []).findIndex(x => x.id === s.dataset.evshow);
-    if (i >= 0) { eventGo(i); $("#eventsHome")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); }
+    // Details moves the event from the strip into the Events section as a full card (until Masterlog restarts)
+    const id = s.dataset.evshow;
+    eventState.opened.add(id);
+    fillEventsNow();
+    const i = homeEvents().findIndex(x => x.id === id);
+    if (i >= 0) {
+      eventGo(i);
+      $("#eventsHome")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      $(`#eventsHome .ev[data-ev="${CSS.escape(id)}"] button`)?.focus({ preventScroll: true });
+    }
   }
 });
 
