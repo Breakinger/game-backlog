@@ -200,7 +200,6 @@ function packHTML(x) {
 /* Modpacks filters: show, game, launcher and a two-handle mod count slider (stops grow, since packs run from 10 to 3,000+ mods) */
 const PACK_STOPS = [0, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
 const packTool = x => x.tool || x.via || "";
-const stopText = i => i >= PACK_STOPS.length - 1 ? "any" : PACK_STOPS[i].toLocaleString();
 function packCountOk(x) {
   const { lo, hi } = modS.pf, top = PACK_STOPS.length - 1;
   if (lo === 0 && hi === top) return true;

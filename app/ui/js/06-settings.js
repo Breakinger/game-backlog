@@ -474,16 +474,6 @@ function offerNew(items) {
   toast(n === 1 ? `${items[0].name} just showed up on your ${SRC_LABEL[items[0].source] || ""} ${items[0].wishlist ? "wishlist" : "account"}.` : `${n} new games on your accounts${bought ? ` (${bought} bought)` : ""}.`,
     "party", { label: "Review", run: () => openImport(null, { fresh: items }) });
 }
-async function autoAdd(items) {
-  const res = await Promise.resolve(api?.import_games(items.map(c => ({ name: c.name, platform: c.platform, store_link: c.url })))).catch(() => null);
-  if (!res?.added?.length) return;
-  const srcs = [...new Set(items.map(c => SRC_LABEL[c.source] || c.source))];
-  const n = res.added.length;
-  try { FX.play.notify(); } catch {}
-  toast(n === 1 ? `New arrival! ${res.added[0]} just landed in your library from ${srcs.join(" and ")}.`
-    : `New arrivals! ${n} games from ${srcs.join(" and ")} just landed in your library: ${res.added.slice(0, 3).join(", ")}${n > 3 ? ` and ${n - 3} more` : ""}.`, "party");
-  sync(true);
-}
 async function syncTrophies() {
   // tick the sheet's 100% / Plat box when Steam or PlayStation says you've done it all
   if (!state.canEdit) return;

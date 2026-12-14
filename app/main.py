@@ -2176,9 +2176,6 @@ class Api:
         j = retro.JOBS.get(jid)
         return j.view() if j else None
 
-    def retro_jobs(self):
-        return [j.view() for j in retro.JOBS.values() if j.state == "running" or time.time() - j.t0 < 600]
-
     def retro_cancel(self, jid):
         j = retro.JOBS.get(jid)
         if j:
@@ -2418,14 +2415,6 @@ class Api:
             return {"items": out, "weights": retro_catalog.PLATFORM_WEIGHT, "deck_count": len(deck.map or {})}
         except Exception as e:
             return {"items": [dict(c, deck=None) for c in retro_catalog.CATALOG], "weights": retro_catalog.PLATFORM_WEIGHT, "error": str(e)}
-
-    def retro_deck(self, names):
-        """Runs on Deck labels for games in your library: [[platform, name], ...]."""
-        deck = self._retro()["deck"]
-        try:
-            return {f"{p}|{n}": deck.lookup(p, n) for p, n in (names or [])[:600]}
-        except Exception:
-            return {}
 
     def retro_session(self, game, action):
         """A play session on a real console: Masterlog can't see it, so you start and stop the clock (or the phone does)."""
@@ -3207,12 +3196,6 @@ class Api:
             return "That folder isn't on this PC."
         os.startfile(p)
         return True
-
-    def open_sheet(self):
-        link = self._settings.get("sheet_url") or ""
-        if sheet.is_script_link(link):
-            return "Open the sheet from Google Drive."
-        return self.open(link) if link else "No sheet link yet."
 
     def toggle_big_picture(self):
         """Borderless fullscreen: no window frame, no taskbar."""
