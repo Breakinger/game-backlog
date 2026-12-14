@@ -649,7 +649,8 @@ const Walk = (() => {
     canvas.addEventListener("mousedown", e => { if (e.button === 2 || e.button === 1) { mouse.dragging = true; mouse.lx = e.clientX; mouse.ly = e.clientY; e.preventDefault(); } });
     addEventListener("mouseup", () => { mouse.dragging = false; });
     canvas.addEventListener("contextmenu", e => e.preventDefault());
-    canvas.addEventListener("click", () => { if (hover >= 0) select(); else if (!mouse.locked) canvas.requestPointerLock?.(); });
+    // Esc right after clicking in makes the lock request fail (a promise in newer WebView2s): nothing to report
+    canvas.addEventListener("click", () => { if (hover >= 0) select(); else if (!mouse.locked) canvas.requestPointerLock?.()?.catch?.(() => {}); });
     canvas.addEventListener("wheel", e => { const f = forward(); cam.x += f[0] * -e.deltaY * 0.0012; cam.z = Math.max(cam.minZ, Math.min(2.6, cam.z + f[2] * -e.deltaY * 0.0012)); cam.x = Math.max(-AISLE + 0.3, Math.min(AISLE - 0.3, cam.x)); wake(); }, { passive: true });
     document.addEventListener("pointerlockchange", () => { mouse.locked = document.pointerLockElement === canvas; root.classList.toggle("locked", mouse.locked); wake(); });
     addEventListener("resize", wake);

@@ -133,7 +133,6 @@ function yearGotyHTML(year) {
     ${!official && y?.tga?.nominees?.length ? `<p class="fine">The Game Awards ${year} haven't picked a winner yet.</p>` : ""}
     ${playedCards.length ? `<div class="ygrow">${playedCards.map(c => gotyFrameCard(c[0], c[1], year)).join("")}</div>` : ""}
     ${waiting.length ? `<div class="ygwait"><span class="ygwait-label">Not played yet</span><div class="ygrow">${waiting.map(c => gotyFrameCard(c[0], c[1], year)).join("")}</div></div>` : ""}
-    ${mine ? "" : `<button type="button" class="ghost small ygpick" data-gpick="${year}">${CROWN("white")}Choose your Game of ${year}</button>`}
   </aside>`;
 }
 /* the other awards a crowned game won (Best Narrative, Best Art Direction…), as small chips under it */

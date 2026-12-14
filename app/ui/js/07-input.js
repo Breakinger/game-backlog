@@ -14,7 +14,7 @@ function bindGlobal() {
   $("#updateBtn").addEventListener("click", installUpdate);
   $("#checkUpdates").addEventListener("click", () => checkForUpdate(true));
   $("#ambChoose").addEventListener("click", () => chooseAmbience(false));
-  $("#claudeBtn").addEventListener("click", () => { if (!state.canEdit) toast("Claude can suggest changes, but applying them needs the sheet connection (Settings)."); $("#claudeDialog").showModal(); });
+  $("#claudeBtn").addEventListener("click", () => { noteUse("claude"); if (!state.canEdit) toast("Claude can suggest changes; they apply once your library has opened on this PC."); $("#claudeDialog").showModal(); });
   $("#claudeCopy").addEventListener("click", async () => {
     const ask = $("#claudeAsk").value.trim();
     if (!ask) return toast("Write what you want first.", "err");
@@ -110,8 +110,8 @@ function bindGlobal() {
     if (qc) { e.stopPropagation(); return quickMark(qc); }
     if (e.target.closest("select, input, option")) return;
     const c = e.target.closest(".case");
-    if (c && !c.closest(".hero") && (e.shiftKey || selection.size)) { e.preventDefault(); return toggleSelect(c); }
-    if (c && !c.closest(".hero")) return openPanel(c.dataset.kind, c.dataset.id);
+    if (c && !c.closest(".hero, .quest-case") && (e.shiftKey || selection.size)) { e.preventDefault(); return toggleSelect(c); }
+    if (c && !c.closest(".hero, .quest-case")) return openPanel(c.dataset.kind, c.dataset.id);
     const tr = e.target.closest("tr[data-id]"); if (tr) return openPanel(tr.dataset.kind, tr.dataset.id);
     const more = e.target.closest("[data-go]");
     if (more) {
@@ -177,7 +177,6 @@ function bindGlobal() {
     const open = e.target.closest("[data-open]"); if (open) return openPanel(open.dataset.kind || "game", open.dataset.open);
     if (e.target.closest("[data-catalog-go]")) { switchCatalog("news"); return go("yours"); }
     if (e.target.closest("[data-modpacks]")) return openModpacks();
-    if (e.target.closest("[data-walk]")) return openWalk();
     if (e.target.closest("[data-unclassic]")) { e.stopPropagation(); return setClassic(null); }
     if (e.target.closest(".classic [data-url], .classic details, .classic summary")) return;
     if (e.target.closest("[data-itch]")) { api?.browse_itch(); return toast("itch.io opened. On any game's page, press \"+ Add to Masterlog wishlist\".", "ok"); }
@@ -297,7 +296,6 @@ function bindGlobal() {
   const hover = e => {
     const c = e.target.closest?.(".shelf .case");
     if (!c) return;
-    if (state.view === "home" && c.dataset.kind === "game") { state.focusId = +c.dataset.id; updateHero(findItem("game", c.dataset.id)); }
     if (state.view === "shelf" && c.dataset.kind === "book") { state.focusId = +c.dataset.id; updateBookHero(findItem("book", c.dataset.id)); }
   };
   view.addEventListener("mouseover", hover);
@@ -333,7 +331,7 @@ function bindGlobal() {
     if (e.target.closest("#subsOpen, #subsOpen2")) return openSubs();
     if (e.target.closest("#redditOpen, #redditOpen2")) { api?.reddit_window(); return toast("Reddit opens in its own window. Its posts show up here as they load.", "ok"); }
     if (e.target.closest("#newsRefresh")) return loadNews(state.view, true);
-    if (e.target.closest("#redditHelp")) { openSettings(false, "sheet"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
+    if (e.target.closest("#redditHelp")) { openSettings(false, "keys"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
     if (e.target.closest("#dealsRefresh")) return loadDeals(true);
     if (e.target.closest("#replaySale")) return maybeSaleEvent(true);
     const mon = e.target.closest("[data-money]");
@@ -366,6 +364,7 @@ function bindGlobal() {
     const cl = e.target.closest("[data-classic]"); if (cl) { const g = findItem("game", cl.dataset.classic); if (g) { setClassic(isClassic(g) ? null : g); showPanelTab("edit"); } return; }
     if (e.target.closest("[data-refresh]")) return refreshGame();
     const dl = e.target.closest("[data-dlcown]"); if (dl) return markDlc(dl.dataset.dlcown);
+    if (e.target.closest("[data-dlcdone]")) return markDlcDone();
     const cp = e.target.closest("[data-copy]"); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("Copied.", "ok")).catch(() => toast("Couldn't copy.", "err")); return; }
     const op = e.target.closest("[data-openpath]"); if (op) { Promise.resolve(api?.open_path(op.dataset.openpath)).then(r => r !== true && toast(r || "That folder isn't on this PC.", "err")); return; }
     const ins = e.target.closest("[data-inside]"); if (ins) { api?.open_inside(ins.dataset.inside, ins.dataset.title || "Masterlog"); return; }
@@ -471,7 +470,16 @@ async function markDlc(name) {
   if (!g || !api) return;
   const own = !(state.dlcMarks?.[g.name] || {})[name];
   state.dlcMarks = await api.mark_dlc(g.name, name, own);
-  if (own && !g.dlc_owned && state.canEdit) { await saveEdit("games", g, { dlc_owned: true }, true); }
+  // the game's "DLC owned" follows the DLC you mark here, both ways (2.5)
+  const any = Object.values(state.dlcMarks?.[g.name] || {}).some(Boolean);
+  if (any !== !!g.dlc_owned && state.canEdit) await saveEdit("games", g, any ? { dlc_owned: true } : { dlc_owned: false, dlc_done: false }, true);
+  try { FX.play.check(); } catch {}
+  showPanelTab("dlc");
+}
+async function markDlcDone() {
+  const g = findItem(panelItem?.kind, panelItem?.id);
+  if (!g || !state.canEdit) return;
+  await saveEdit("games", g, { dlc_done: !g.dlc_done }, true);
   try { FX.play.check(); } catch {}
   showPanelTab("dlc");
 }
@@ -610,10 +618,11 @@ function ctxMenu(g, x, y, kind = "game") {
   m.innerHTML = `<div class="ctx-head">${esc(g.name)}</div><ul>
     <li role="menuitem" tabindex="-1" data-act="open">Open</li>
     ${sub("Status", "status", opts("status", ["Library", "Playing", "Paused", "Wishlist", "Completed", "Dropped"]), g.status)}
+    ${slotSubHTML(g)}
     ${sub("Priority", "priority", [...opts("priority", ["Extreme", "High", "Medium", "Low"]), ""], g.priority, v => v || "No priority")}
     ${sub("Platform", "platform", [...new Set([...opts("platform", Object.keys(PLAT)), ...NEW_PLATS])], g.platform, v => plat(v).label)}
     ${sub("Format", "format", ["Physical", "Digital"], g.format)}
-    ${sub("Type", "type", ["", "Live service", "Modded"], g.type || "", v => v || "Normal game")}
+    ${sub("Category", "type", ["", "Live service", "Modded"], g.type || "", typeLabel)}
     ${state.canEdit ? `<li role="menuitem" tabindex="-1" data-act="classic" class="ctx-classic">${isClassic(g) ? "Remove All Time Classic" : "Crown as All Time Classic"}</li>` : ""}
     ${state.canEdit && !g.family && g.status !== "Wishlist" ? `<li role="menuitem" tabindex="-1" data-act="rerun" class="ctx-rerun">↻ Line up a rerun…</li>` : ""}
     <li role="menuitem" tabindex="-1" data-act="mygoty" class="ctx-goty">${gotyOf(g)?.mine?.length ? `Your Game of ${gotyOf(g).mine.join(", ")} (change in History)` : "Crown as my Game of the Year"}</li>
@@ -678,6 +687,7 @@ async function ctxAction(li) {
     toast(`${g.name}: ${k.replace("_", " ")} set to ${v || "none"}.`, "ok");
     return;
   }
+  if (act?.startsWith("slot:")) { closeCtx(); return setSlot(act.slice(5), g); }
   if (act?.startsWith("run:") && g.rerun) {
     closeCtx();
     const a = act.slice(4);
@@ -840,6 +850,7 @@ function coverChanged(g, uri, msg) {
   toast(msg, "ok");
 }
 async function toggleBigPicture() {
+  if (!document.body.classList.contains("bigpic")) noteUse("bigpic");
   const on = await Promise.resolve(api?.toggle_big_picture()).catch(() => null);
   document.body.classList.toggle("bigpic", !!on);
   try { FX.play.tab(); } catch {}
@@ -850,10 +861,11 @@ function switchCatalog(cat) {
   if (cat === "news") $("#newsDot").hidden = true;
   state.catalog = cat;
   state.view = cat === "books" ? "shelf" : cat === "news" ? "breaking" : "home";
+  noteUse(state.view);
   state.focusId = null;
   closePanel(); render(); $("#view").scrollTop = 0;
 }
-function go(v) { state.view = v; closePanel(); state.focusId = null; render(); $("#view").scrollTop = 0; }
+function go(v) { state.view = v; noteUse(v); closePanel(); state.focusId = null; render(); $("#view").scrollTop = 0; }
 function cycleTab(d) {
   const tabs = TABS[state.catalog].filter(t => t !== "|").map(t => t[0]);
   go(tabs[(tabs.indexOf(state.view) + d + tabs.length) % tabs.length]);
@@ -872,7 +884,7 @@ function navLayer() {
 function navTargets(root = navLayer()) {
   const out = [];
   for (const el of root.querySelectorAll(NAV_SEL)) {
-    if (el.closest(".hero, [hidden], .sub") && !el.closest(".has-sub:focus-within > .sub")) continue;
+    if (el.closest(".hero, .quest-case, [hidden], .sub") && !el.closest(".has-sub:focus-within > .sub")) continue;
     if (root === document && el.closest("#panel, dialog, #ctx, #walk")) continue;
     if (!el.getClientRects().length) continue;
     out.push(el);
@@ -918,7 +930,7 @@ function move(dir, smooth = true) {
   else if (root === document && !horiz) { const v = $("#view"); v.scrollBy({ top: dir === "u" ? -innerHeight * 0.6 : innerHeight * 0.6, behavior: smooth ? "smooth" : "auto" }); }
 }
 // B / Escape: close whatever is on top, one layer at a time
-const caseFor = (id, kind) => [...document.querySelectorAll(`#view .case[data-id="${id}"][data-kind="${kind}"], #view tr[data-id="${id}"][data-kind="${kind}"]`)].find(x => !x.closest(".hero"));
+const caseFor = (id, kind) => [...document.querySelectorAll(`#view .case[data-id="${id}"][data-kind="${kind}"], #view tr[data-id="${id}"][data-kind="${kind}"]`)].find(x => !x.closest(".hero, .quest-case"));
 function navBack() {
   const ctx = document.getElementById("ctx");
   if (ctx) { const id = ctx.dataset.id, kind = ctx.dataset.kind; const sub = document.activeElement?.closest?.(".sub")?.closest(".has-sub");

@@ -32,7 +32,7 @@ function caseHTML(g, o = {}) {
   const cached = covers.get(coverKey(g));
   const art = cached ? `<img alt="" decoding="async" src="${cached}">` : `<div class="fallback"><div class="t">${esc(g.name)}</div><div class="d">${esc(g.developer || g.genre || "")}</div></div>`;
   const deck = g.platform === "Steam" && g.play_on === "Steam Deck" ? emblem("deck") : p.tag ? `<span class="tag">${p.tag}</span>` : "";
-  const typeTag = g.family ? `<span class="typetag fam">FAMILY</span>` : g.type === "Live service" ? `<span class="typetag live"><i></i>LIVE</span>` : g.type === "Modded" ? `<span class="typetag mod">MODDED</span>` : typeof onPS2 === "function" && onPS2(g) ? `<span class="typetag ps2" title="On your PS2's drive">ON PS2</span>` : "";
+  const typeTag = g.family ? `<span class="typetag fam">FAMILY</span>` : g.type === "Live service" ? `<span class="typetag live"><i></i>LIVE</span>` : g.type === "Modded" ? `<span class="typetag mod">MODPACK</span>` : typeof onPS2 === "function" && onPS2(g) ? `<span class="typetag ps2" title="On your PS2's drive">ON PS2</span>` : "";
   const ach = achBadge(g);
   const quick = !o.noLabel ? quickBtn(g) : "";
   const media = p.media === "card"
@@ -176,7 +176,7 @@ function shelves() {
     { title: "Reruns lined up", items: RUNS.filter(r => r.rerun.state === "Planned").sort(byPrio), view: "backlog" },
     { title: "Your live games", items: G.filter(g => g.type === "Live service" && g.status !== "Dropped"), view: "library", preset: { status: "Live service" } },
     { title: "Modpacks", items: G.filter(g => g.type === "Modded"), view: "library", preset: { status: "Modpacks" } },
-    { title: "Replays", items: G.filter(g => (g.runs || 0) > 1 && g.status !== "Wishlist").sort(byDone), view: "library", preset: { status: "Replays" } },
+    { title: "Replayed", items: G.filter(g => (g.runs || 0) > 1 && g.status !== "Wishlist").sort(byDone), view: "library", preset: { status: "Replays" } },
     { title: "Newly updated", items: fresh, view: "library" },
     { title: "Up next", items: G.filter(g => g.status === "Library").sort(byPrio).slice(0, 24), view: "library", preset: { status: "Library" } },
     { title: "On the Steam Deck", items: G.filter(g => g.play_on === "Steam Deck" && ["Library", "Playing", "Paused"].includes(g.status)).sort(byPrio), view: "library", preset: { plats: ["deck"] } },
@@ -509,8 +509,3 @@ function collapse(list) {
   return out;
 }
 function migrating(g) { return !!g.migrate_to && g.migrate_to !== g.platform && owned(g); }
-function heroGame() {
-  const G = state.games;
-  return G.find(g => g.id === state.focusId) || G.find(g => g.status === "Playing")
-    || G.filter(g => g.status === "Paused").sort(byPrio)[0] || G.filter(g => g.status === "Library").sort(byPrio)[0] || G[0];
-}

@@ -6,7 +6,7 @@
 const bySeries = (a, b) => (a.series || "~").localeCompare(b.series || "~") || (a.number || 0) - (b.number || 0) || a.name.localeCompare(b.name);
 function bookHero() { const B = state.books; return B.find(b => b.id === state.focusId) || B.find(b => b.status === "Reading") || B.filter(b => b.status === "To read").sort(byPrio)[0] || B[0]; }
 function bookShelfHTML() {
-  if (!state.books.length) return `<div class="welcome"><h1>No books yet</h1><p class="intro">Add a Books tab to the sheet, or add your first book here.</p>${state.canEdit ? `<div class="actions"><button class="primary" data-add="books">Add a book</button></div>` : ""}</div>`;
+  if (!state.books.length) return `<div class="welcome"><h1>No books yet</h1><p class="intro">Add your first book here.</p>${state.canEdit ? `<div class="actions"><button class="primary" data-add="books">Add a book</button></div>` : ""}</div>`;
   const B = state.books, year = new Date().getFullYear();
   const series = [...new Set(B.map(b => b.series).filter(Boolean))].map(s => ({ title: s, items: B.filter(b => b.series === s).sort(bySeries) }));
   const rows = [
@@ -64,7 +64,6 @@ function bookLibraryHTML() {
       <span class="total">${list.length} ${list.length === 1 ? "book" : "books"}</span>
       ${bActive ? `<button class="ghost small" id="bclear">Clear filters (${bActive})</button>` : ""}
       ${state.canEdit ? `<button class="ghost small" data-add="books">+ Add book</button>` : ""}
-      <button class="ghost small walkbtn" data-walk title="Walk through your bookshelves (Ctrl+L)">Walk the shelves</button>
     </div>
     <div class="line frow frow-status">${multi(asSet(f.status), "status", opts("books", "status")).replace('data-multi="status"', 'data-bmulti="status"')}</div>
     <div class="line frow frow-heat">${multi(asSet(f.prio), "prio", [...Object.keys(PRIO_ORDER), "None"], { None: "No priority" }).replace('data-multi="prio"', 'data-bmulti="prio"')}${multi(asSet(f.formats), "formats", opts("books", "format")).replace('data-multi="formats"', 'data-bmulti="formats"')}</div>
@@ -148,7 +147,7 @@ function paintSelection() {
       if (e.target.closest("[data-selclear]")) clearSelection();
       if (e.target.closest("[data-selall]")) {
         const kind = [...selection][0]?.split(":")[0] || "game";
-        document.querySelectorAll(`#view .case[data-kind="${kind}"]`).forEach(el => { if (el.closest(".hero")) return; const it = findItem(kind, el.dataset.id); if (it) selection.add(selKey(kind, it.virtual && kind === "game" ? state.games.find(x => x.row === it.row) || it : it)); });
+        document.querySelectorAll(`#view .case[data-kind="${kind}"]`).forEach(el => { if (el.closest(".hero, .quest-case")) return; const it = findItem(kind, el.dataset.id); if (it) selection.add(selKey(kind, it.virtual && kind === "game" ? state.games.find(x => x.row === it.row) || it : it)); });
         paintSelection();
       }
     });
@@ -172,7 +171,7 @@ function batchCtxMenu(x, y) {
     ${sub("Priority", "priority", [...o("priority", FALLBACK_OPTIONS[cat].priority), ""], v => v || "No priority")}
     ${kind === "game" ? sub("Platform", "platform", o("platform", Object.keys(PLAT)), v => plat(v).label) : ""}
     ${sub("Format", "format", o("format", FALLBACK_OPTIONS[cat].format))}
-    ${kind === "game" ? sub("Type", "type", ["", "Live service", "Modded"], v => v || "Normal game") : ""}
+    ${kind === "game" ? sub("Category", "type", ["", "Live service", "Modded"], typeLabel) : ""}
     ${kind === "game" ? `<li role="menuitem" tabindex="-1" data-bact="platinum">Mark as 100% / Platinum</li>` : ""}
     <li class="sep" role="separator"></li>
     <li role="menuitem" tabindex="-1" data-bact="clear">Clear selection</li>
@@ -316,6 +315,7 @@ let currentPanelTab = "overview";
 function showPanelTab(tab) {
   if (!panelItem) return;
   currentPanelTab = tab;
+  noteUse(`page:${tab}`);
   const item = findItem(panelItem.kind, panelItem.id);
   if (!item) return closePanel();
   document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.ptab === tab)));
@@ -349,12 +349,21 @@ function showPanelTab(tab) {
   if (tab === "milestones") { body.innerHTML = loading("Gathering milestones…"); Promise.resolve(api?.milestones(item)).then(m => { if (still()) body.innerHTML = milestonesHTML(item, m || []); }); }
   if (tab === "news") { body.innerHTML = loading("Fetching news…"); Promise.resolve(api?.news(item)).then(n => { if (still()) body.innerHTML = newsHTML(item, n || []); }); }
   if (tab === "watch") { body.innerHTML = loading("Looking for streams and videos…"); Promise.resolve(api?.watch(item)).then(w => { if (still()) { body.innerHTML = watchHTML(item, w || {}); watchData = w; } }); }
-  if (tab === "edit") body.innerHTML = editHTML("games", item);
+  if (tab === "edit") {
+    body.innerHTML = editHTML("games", item);
+    // a game with a DLC list: DLC owned and DLC done live on its DLC tab (2.5); the switches stay for games without one
+    if (!item.family) Promise.resolve(api?.dlcs(item)).then(d => {
+      const f = $("#editForm");
+      if (!f || !still() || !(d || []).length) return;
+      f.querySelectorAll("[data-field=dlc_owned], [data-field=dlc_done]").forEach(el => { el.hidden = true; });
+      f.querySelector(".mswitches")?.insertAdjacentHTML("beforeend", `<button type="button" class="linkish mdlcgo" data-ptab="dlc">DLC you own and finished: on the DLC tab</button>`);
+    }).catch(() => {});
+  }
 }
 let watchData = null;
 function watchHTML(g, w) {
   const tw = w.twitch || {}, yt = w.youtube || [];
-  const live = tw.needs_setup ? `<p class="muted">Live streams use the same free Twitch app as IGDB. Add it in Settings → Sheet &amp; sources to see who's streaming.</p>`
+  const live = tw.needs_setup ? `<p class="muted">Live streams use the same free Twitch app as IGDB. Add it in Settings → Keys &amp; services to see who's streaming.</p>`
     : (tw.items || []).length ? `<div class="wgrid">${tw.items.map((s, i) => `<button class="wcard" data-twitch="${i}"><div class="wthumb"><img alt="" loading="lazy" src="${esc(s.thumb)}"><span class="live">LIVE</span><span class="viewers">${(s.viewers || 0).toLocaleString()} watching</span></div><b>${esc(s.name)}</b><small>${esc(s.title)}</small></button>`).join("")}</div>`
     : `<p class="muted">Nobody is streaming ${esc(g.name)} on Twitch right now.</p>`;
   const vids = yt.length ? `<div class="wgrid">${yt.map((v, i) => `<button class="wcard" data-ytw="${i}"><div class="wthumb"><img alt="" loading="lazy" src="${esc(v.thumb)}">${v.seconds ? `<span class="viewers">${Math.floor(v.seconds / 60)}:${String(v.seconds % 60).padStart(2, "0")}</span>` : ""}</div><b>${esc(v.name)}</b><small>${esc(v.channel || "")}${v.published ? ` · ${esc(v.published)}` : ""}</small></button>`).join("")}</div>` : `<p class="muted">No videos found.</p>`;
@@ -392,19 +401,19 @@ function gameOverviewHTML(g) {
   if (fa.achievements) kv.push(["Achievements", `${fa.achievements.done} / ${fa.achievements.total}${fa.achievements.gamerscore_total ? ` · ${fa.achievements.gamerscore} / ${fa.achievements.gamerscore_total} Gamerscore` : ""}`]);
   if (fa.trophies) kv.push(["Trophies", `${fa.trophies.progress}%${fa.trophies.platinum ? " · Platinum earned" : ""}`]);
   if (g.migrate_to) kv.push(["Migrate to", g.migrate_to]);
-  const flags = [["DLC owned", g.dlc_owned], ["DLC done", g.dlc_done], ["100% / Platinum", g.platinum], ["Modded", g.modded]];
+  const flags = [["DLC owned", g.dlc_owned], ["DLC done", g.dlc_done], ["100% / Platinum", g.platinum], ["Modded", playedModded(g)]];
   if (g.status === "Dropped") flags.push(["Second chance", g.second_chance]);
   const quick = state.canEdit ? `<div class="quick">${opts("games", "status").map(s => `<button class="qs ${g.status === s ? "on" : ""}" data-quick="${esc(s)}" style="--c:${STATUS_COLOR[s] || "#8F9BB3"}">${esc(s)}</button>`).join("")}</div>` : "";
   const fresh = state.updated[g.name];
   collapse(withCopies(state.games));
   const others = dupsOf.get(g) || withCopies(state.games).filter(x => x !== g && (dupsOf.get(x) || []).includes(g));
-  const copies = (g.virtual ? `<div class="copiesbar"><span>Owned on ${esc(plat(g.platform).label)} (from your ${esc(g.from)} account); your sheet lists it on ${esc(plat(state.games.find(x => x.row === g.row)?.platform).label)}.</span></div>` : "")
+  const copies = (g.virtual ? `<div class="copiesbar"><span>Owned on ${esc(plat(g.platform).label)} (from your ${esc(g.from)} account); your library lists it on ${esc(plat(state.games.find(x => x.row === g.row)?.platform).label)}.</span></div>` : "")
     + (others.length ? `<div class="copiesbar"><span>Also in your library:</span>${others.map(o => `<button class="chip" data-open="${o.id}" data-kind="game">${esc(o.name)} · ${esc(plat(o.platform).label)}${o.format === "Physical" ? " (disc)" : ""} · ${esc(statusOf(o))}</button>`).join("")}</div>` : "");
   return `${fresh ? `<div class="freshbar${fresh.major ? " major" : ""}" data-url="${esc(fresh.url || "")}"><b>${fresh.major ? esc(fresh.major) : "Newly updated!"}</b> ${esc(fresh.title)} · ${ago(fresh.date)}</div>` : ""}${copies}${playButtonHTML(g)}
     <div class="gallery" id="gallery"><div class="g-main" id="gMain"><div class="g-empty"><span class="spinner"></span></div></div><div class="g-strip" id="gStrip"></div></div>
     <div class="links" id="links"><button class="ghost" disabled>Finding links…</button></div>
     <div class="scores" id="ovScores"><span class="muted">Fetching scores…</span></div>
-    ${quick}
+    ${quick}${slotPickHTML(g)}
     <div class="kv">${kv.map(([k, v]) => `<div><small>${esc(k)}</small><span>${esc(v)}</span></div>`).join("")}</div>
     <div class="flags">${flags.map(([k, on]) => `<span class="flag ${on ? "on" : ""}">${on ? "✓ " : ""}${esc(k)}</span>`).join("")}</div>
     <section class="ovfamily" id="ovFamily" ${g.family ? "hidden" : ""}><p class="fine relwait"><span class="spinner"></span> Looking up its franchise and studios…</p></section>
@@ -484,7 +493,8 @@ function dlcHTML(g, list) {
         ${d.steam ? `<span class="steamr" title="${esc(d.steam.label)}">${d.steam.percent}%</span>` : ""}
         ${d.url ? `<button class="linkish" data-url="${esc(d.url)}">Store</button>` : ""}${rowEnd(d)}</div></li>`;
   const n = Object.values(marks).filter(Boolean).length;
-  return `<p class="fine">${n ? `You own ${n} of these.` : g.dlc_owned ? `You own DLC for this game${g.dlc_done ? " and you've finished it" : ""}.` : "Mark the DLC you own; DLC on your Steam wishlist is flagged automatically."}</p>
+  const done = g.dlc_owned && state.canEdit ? ` <button class="ghost small" data-dlcdone aria-pressed="${!!g.dlc_done}">${g.dlc_done ? "Finished ✓" : "I've finished the DLC"}</button>` : "";
+  return `<p class="fine">${n ? `You own ${n} of these.` : g.dlc_owned ? `You own DLC for this game${g.dlc_done ? " and you've finished it" : ""}.` : "Mark the DLC you own; DLC on your Steam wishlist is flagged automatically."}${done}</p>
     <ul class="dlcs">${list.map(d => row0(d).replace(/^<li class="/, `<li class="${marks[d.name] ? "owned " : ""}`)).join("")}</ul>`;
 }
 function milestonesHTML(g, items) {
@@ -599,11 +609,11 @@ function bookAboutHTML(b, i) {
 
 /* ----- editing ----- */
 const GAME_FORM = [["name", "Name", "text"], ["status", "Status", "select"], ["priority", "Priority", "select"], ["platform", "Platform", "select"], ["play_on", "Play on", "select"],
-  ["format", "Format", "select"], ["upgrade", "Upgrade", "select"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
+  ["format", "Format", "select"], ["upgrade", "Upgrade", "upgrade"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
   ["type", "Category", "select"], ["migrate_to", "Migrate to", "select"],
   ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"], ["started", "Started on", "start"],
   ["release", "Release date", "date"], ["genre", "Genre", "text"], ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"],
-  ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"], ["modded", "Modded", "check"]];
+  ["second_chance", "Second chance", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"]];
 const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["series", "Series", "text"], ["number", "Number in series", "number"],
   ["status", "Status", "select"], ["priority", "Priority", "select"], ["format", "Format", "select"], ["score", "Score (0–10)", "number"],
   ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"]];
@@ -614,6 +624,10 @@ const FORM_GROUPS = {
   books: [["Progress", ["status", "priority"]], ["The book", ["author", "series", "number", "format"]], ["Your take", ["score"]], ["Details", ["store_link", "notes"]]],
 };
 const NONE_LABEL = { priority: "None", type: "Normal", play_on: "Any", format: "Not set" };
+/* the category stored as "Modded" is a modpack entry (Fabulously Optimized, a Skyrim list…); a game you play with mods
+   gets its Modded label from its Modded runs instead */
+const CHIP_LABEL = { type: { Modded: "Modpack" } };
+const typeLabel = v => CHIP_LABEL.type[v] || v || "Normal game";
 /* the day you finished (or dropped) a game: the sheet stamps it when you set the status, and you can pick another day
    here. Shown only while the status in the form matches; a date you pick replaces the sheet's own stamp. */
 const WHEN_STATUS = { completed: "Completed", dropped: "Dropped" };
@@ -636,13 +650,25 @@ function modifyWhen(form) {
   });
   if (form.elements.completed && form.elements.completed_unknown) form.elements.completed.disabled = form.elements.completed_unknown.checked;
 }
+/* Upgrade is one choice (2.5): the sheet keeps it as "upgrade" plus an "upgrade owned" box, which Modify used to show
+   as a separate switch */
+const UPGRADE_CHOICES = [["none", "No upgrade"], ["free", "Free"], ["paid", "Paid, not bought"], ["owned", "Paid, bought"]];
+function upgradeChoice(g) {
+  const u = g?.upgrade || "";
+  return !u || u === "No upgrade" ? "none" : u.startsWith("Free") ? "free" : g.upgrade_owned ? "owned" : "paid";
+}
 function fieldHTML(cat, [k, label, type], item) {
   const v = item?.[k];
   if (type === "when") return whenHTML(k, label, item);
+  if (type === "upgrade") {
+    const cur = upgradeChoice(item);
+    return `<fieldset class="mf chips" data-field="upgrade"><legend>${label}</legend><div class="chiprow">${UPGRADE_CHOICES.map(([o, text]) =>
+      `<label class="mchip"><input type="radio" name="upgrade" value="${o}" ${cur === o ? "checked" : ""}><span>${text}</span></label>`).join("")}</div></fieldset>`;
+  }
   if (type === "select" && CHIP_FIELDS.has(k) && opts(cat, k).length <= 8) {
     const list = k === "status" ? opts(cat, k) : k === "type" || k === "play_on" ? ["", ...opts(cat, k)] : [...opts(cat, k), ""];
     const tint = o => k === "status" ? STATUS_COLOR[o] : k === "priority" ? PRIO_COLOR[o] : "";
-    return `<fieldset class="mf chips" data-field="${k}"><legend>${label}</legend><div class="chiprow">${list.map(o => `<label class="mchip" style="${tint(o) ? `--c:${tint(o)}` : ""}"><input type="radio" name="${k}" value="${esc(o)}" ${(v ?? "") === o ? "checked" : ""}><span>${esc(o || NONE_LABEL[k] || "None")}</span></label>`).join("")}</div></fieldset>`;
+    return `<fieldset class="mf chips" data-field="${k}"><legend>${label}</legend><div class="chiprow">${list.map(o => `<label class="mchip" style="${tint(o) ? `--c:${tint(o)}` : ""}"><input type="radio" name="${k}" value="${esc(o)}" ${(v ?? "") === o ? "checked" : ""}><span>${esc(CHIP_LABEL[k]?.[o] || o || NONE_LABEL[k] || "None")}</span></label>`).join("")}</div></fieldset>`;
   }
   if (type === "select") return `<label class="mf" data-field="${k}">${label}<select name="${k}"><option value="">Not set</option>${opts(cat, k).map(o => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
   if (k === "score") {
@@ -659,9 +685,9 @@ function fieldHTML(cat, [k, label, type], item) {
   return `<label class="mf ${k === "store_link" ? "wide" : ""}" data-field="${k}">${label}<input name="${k}" type="text" value="${esc(v ?? "")}" ${k === "store_link" ? 'placeholder="https://"' : ""}></label>`;
 }
 function editHTML(cat, item) {
-  if (item?.family) return `<div class="mgroup famnote"><h4>Shared with you</h4><p>${esc(item.name)} is in your Steam Family's library, shared by ${esc((item.owners || []).join(", ") || "a family member")}. It isn't in your sheet, so there's nothing to change yet.</p>
+  if (item?.family) return `<div class="mgroup famnote"><h4>Shared with you</h4><p>${esc(item.name)} is in your Steam Family's library, shared by ${esc((item.owners || []).join(", ") || "a family member")}. It isn't in your library, so there's nothing to change yet.</p>
     ${state.canEdit ? `<button class="primary" data-famadd="${item.id}">Add it to Masterlog</button>` : ""}</div>`;
-  if (!state.canEdit) return `<p class="muted">To change things here, connect the app to your sheet: open Settings and follow "How to connect your sheet". Until then, edit the sheet itself and the app picks up the changes on the next sync.</p>`;
+  if (!state.canEdit) return `<p class="muted">Your library hasn't opened on this PC yet, so nothing can change here. If this stays, look at Settings → Sync &amp; security.</p>`;
   const form = cat === "games" ? GAME_FORM : BOOK_FORM, byKey = Object.fromEntries(form.map(f => [f[0], f]));
   return `<form class="modify" id="editForm" data-cat="${cat}" autocomplete="off">
     <label class="mname" data-field="name"><span>${byKey.name[1]}</span><input name="name" type="text" value="${esc(item?.name ?? "")}" required></label>
@@ -671,7 +697,7 @@ function editHTML(cat, item) {
         <p class="fine">Type 55 and it goes to #55; everything from #55 down moves one place. Clear it to take the game out.</p>
         <button type="button" class="mcrown" data-classic="${item.id}">${isClassic(item) ? "Remove All Time Classic" : "Crown as All Time Classic"}</button></div></section>` : ""}
     <section class="mgroup mtools"><div class="mrow"><button type="button" class="ghost small" data-coverpick>Change cover…</button><button type="button" class="ghost small" data-refresh>Refresh info</button></div>
-      <p class="fine">Runs and "Beaten on" are filled in by the sheet itself. Finish and drop dates are too, until you pick a day under Progress. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
+      <p class="fine">Runs and "Beaten on" fill in by themselves. Finish and drop dates do too, until you pick a day under Progress. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
     <div class="msave" id="msave"><span id="mcount">No changes yet</span><button type="button" class="ghost small" data-discard>Discard</button><button type="submit" class="primary">Save changes</button></div>
   </form>`;
 }
@@ -680,8 +706,8 @@ function modifyDirty(form) {
   if (!item || !form) return;
   const ch = readForm(form, form.dataset.cat, item);
   const rankChanged = !!form.elements.top_rank && String(form.elements.top_rank.value) !== String(rankOf(item) || "");
-  const n = Object.keys(ch).length + (rankChanged ? 1 : 0);
-  form.querySelectorAll("[data-field]").forEach(el => el.classList.toggle("changed", el.dataset.field in ch || (el.dataset.field === "top_rank" && rankChanged)));
+  const n = Object.keys(ch).filter(k => k !== "upgrade_owned" || !("upgrade" in ch)).length + (rankChanged ? 1 : 0);   // one Upgrade choice counts once
+  form.querySelectorAll("[data-field]").forEach(el => el.classList.toggle("changed", el.dataset.field in ch || (el.dataset.field === "upgrade" && "upgrade_owned" in ch) || (el.dataset.field === "top_rank" && rankChanged)));
   form.classList.toggle("dirty", n > 0);
   const c = form.querySelector("#mcount"); if (c) c.textContent = n ? `${n} change${n === 1 ? "" : "s"} not saved yet` : "No changes yet";
 }
@@ -691,6 +717,14 @@ function readForm(form, cat, item) {
   for (const [k, , type] of fields) {
     const el = form.elements[k];
     if (!el) continue;
+    if (type === "upgrade") {
+      const pick = form.querySelector("input[name=upgrade]:checked")?.value;
+      if (!pick || pick === upgradeChoice(item)) continue;
+      const [up, owned] = { none: ["", false], free: ["Free upgrade", !!item?.upgrade_owned], paid: ["Paid upgrade", false], owned: ["Paid upgrade", true] }[pick];
+      if (up !== (item?.upgrade || "")) changes.upgrade = up;
+      if (owned !== !!item?.upgrade_owned) changes.upgrade_owned = owned;
+      continue;
+    }
     if (type === "when") {
       // a hidden date belongs to another status; an empty box leaves the sheet's own date alone
       if (el.closest("[data-when]")?.hidden) continue;
@@ -726,9 +760,7 @@ async function saveEdit(cat, item, changes, quiet) {
   }
   try { FX.play.save(); } catch {}
   if (changes.name) { covers.delete(coverKey(before)); }
-  if (force.length && (res.skipped || []).some(h => /completed|dropped/i.test(h)))
-    toast("Saved, but the sheet kept its own date: the date you pick needs the newer sheet connection. Fix the connection script (Settings → Sheet & sources) and save again.", "err");
-  else toast(`Saved to the sheet${res.skipped?.length ? ` (the sheet fills in ${res.skipped.join(", ")} itself)` : ""}.`, "ok");
+  toast("Saved.", "ok");
   setTimeout(() => sync(false), 1500);
 }
 let panelSig = "";
@@ -821,6 +853,7 @@ function walkShrine() {
     }).catch(() => []) };
 }
 async function openWalk() {
+  noteUse("walk");
   const books = isBooks();
   const logos = books ? {} : await walkLogos().catch(() => ({}));
   if (state.catalog === "news") switchCatalog("games");
@@ -869,7 +902,7 @@ function openAdd(cat) {
     ? `<button type="button" class="ghost small addfromacc" data-addacc>Add from your accounts (${(state.candidates?.length || 0) + (state.steamWish?.length || 0)} not in Masterlog yet)…</button>` : "";
   f.innerHTML = `<h2>${cat === "games" ? "Add a game" : "Add a book"}</h2>${fromAccounts}
     <div class="fields">${fields.map(x => fieldHTML(cat, x, defaults)).join("")}</div>
-    <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="add" class="primary">Add to the sheet</button></div>`;
+    <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="add" class="primary">Add to your library</button></div>`;
   $("#addDialog").showModal();
   f.elements.name.focus();
 }

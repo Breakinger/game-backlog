@@ -191,3 +191,16 @@ def test_an_update_reads_the_new_sources_at_once(monkeypatch):
     r = E.current()
     time.sleep(0.2)
     assert not started and not r["reading"]
+
+
+def test_settings_lists_the_shows_and_checks_a_source(monkeypatch):
+    """2.5: since 2.2.0 both failed (the events module was never imported there), so Settings → Events had no
+    switch for The Game Awards, State of Play or the Directs, and checking a source for your own event always failed."""
+    import main
+    api = object.__new__(main.Api)
+    keys = [e["key"] for e in api.events_catalog()]
+    assert {"tga", "sop", "direct"} <= set(keys) and "steam_awards" not in keys
+    feed = {"kind": "feed", "url": "https://ex.com/feed", "title": "Example", "items": [{"title": "Nintendo Direct returns June 3"}, {"title": "Patch notes"}]}
+    monkeypatch.setattr(main.feeds, "discover", lambda url, kind="": feed)
+    r = api.event_source_check("ex.com", "Nintendo Direct")
+    assert r["kind"] == "feed" and r["count"] == 2 and r["hits"] == ["Nintendo Direct returns June 3"]

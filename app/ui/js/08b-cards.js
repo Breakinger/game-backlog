@@ -7,6 +7,7 @@ const steamCap = a => `https://cdn.cloudflare.steamstatic.com/steam/apps/${a}/ca
 function hm(min) { const h = Math.floor((min || 0) / 60), m = (min || 0) % 60; return h ? `${h} h${m ? ` ${m} m` : ""}` : `${m} m`; }
 
 async function openCards() {
+  noteUse("idle");
   const d = $("#cardsDialog");
   if (!d.open) d.showModal();
   await paintCards();
@@ -17,6 +18,8 @@ async function paintCards() {
   const v = await Promise.resolve(api?.cards_view?.(!!$("#cardsDialog")?.open)).catch(() => null);
   if (!v) return;
   cardsState.v = v;
+  // the top bar button shows once card idling is set up: signed in to Steam, checked once, or running (2.5)
+  if ($("#cardsBtn")) $("#cardsBtn").hidden = !(v.active || v.signed_in || v.t);
   $("#cardsBtn")?.classList.toggle("on", !!v.active);
   if ($("#cardsBtn")) $("#cardsBtn").title = v.active ? (v.paused_for ? `Card idling paused while ${v.paused_for} runs` : "Card idling is on") : "Card idling";
   if (!$("#cardsDialog").open) return;
@@ -52,6 +55,7 @@ async function paintCards() {
     }).join("");
 }
 $("#cardsBtn")?.addEventListener("click", openCards);
+$("#cardsOpen")?.addEventListener("click", () => { $("#settings").close(); openCards(); });
 $("#cardsDialog")?.addEventListener("click", async e => {
   const b = e.target.closest("[data-cards]");
   if (!b) return;

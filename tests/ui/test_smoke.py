@@ -1,6 +1,7 @@
 """Opens the real app (dev/preview.html, on the stand-in library) in Chromium and walks through it: every view,
 the game panel and its tabs, Modify, every settings tab, controller navigation, multi-select, the Game of the
 Year chooser, the events banner. Fails on any script error, or when a part that should appear doesn't."""
+import json
 import os
 import pathlib
 
@@ -575,6 +576,157 @@ def test_play_button_starts_an_installed_game(page):
     ok(page)
 
 
+def test_what_to_play_next_favours_installed_games_and_plays_them(page):
+    """2.5: the picks called helpers that had been renamed, so installed games got no boost and no Play button."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid, name = page.evaluate("""(() => { const g = nextPicks()[0].g;
+        installState.games[g.name] = [{ store: 'steam', platform: 'Steam', id: '1', via: 'steam' }]; return [g.id, g.name]; })()""")
+    assert page.evaluate(f"nextPicks().find(p => p.g.id === {gid}).why.includes('installed on this PC')")
+    page.evaluate("window.__played = null; openNext(); 1")
+    page.locator(f"#nextDialog .nppick:has([data-open='{gid}']) .playbtn.mini").click()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__played && window.__played[0]") == name
+    page.evaluate(f"delete installState.games[{name!r}]; $('#nextDialog').close(); 1")
+    ok(page)
+
+
+def test_modded_means_one_thing_in_modify(page):
+    """Modify used to say "Modded" twice: the Category (a modpack entry) and an Extras switch. The category now reads
+    Modpack, the switch is gone, and a game shows as Modded on its page when it has a Modded run."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => runsOfGame(g).some(r => r.kind === 'Modded')); g.modded = false; return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'overview'); 1")
+    page.wait_for_selector(".flags .flag", timeout=5000)
+    assert page.locator(".flags .flag.on", has_text="Modded").count() == 1      # from its Modded run, not a switch
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm .mextras", timeout=5000)
+    assert page.locator("#editForm [data-field=modded]").count() == 0
+    chips = page.locator("#editForm [data-field=type] .mchip span").all_inner_texts()
+    assert "Modpack" in chips and "Modded" not in chips
+    labels = page.evaluate("[...document.querySelectorAll('#editForm label, #editForm legend, #editForm .mchip span')].map(e => e.textContent.trim())")
+    assert sum(1 for t in labels if t.startswith("Modded")) == 0
+    # the save bar at the bottom used to be see-through with nothing to save, so the Format choices showed through it
+    bar = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#msave')); return [s.opacity, s.backgroundColor]; })()")
+    assert bar == ["1", "rgb(14, 26, 66)"], bar
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
+def test_upgrade_is_one_choice_in_modify(page):
+    """2.5: Upgrade used to be a choice plus a separate "Upgrade owned" switch. Now it's one row: No upgrade, Free,
+    Paid not bought, Paid bought; the sheet still gets its two columns."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => g.platform === 'PS4' && !g.family) || state.games[0]; Object.assign(g, { upgrade: 'Paid upgrade', upgrade_owned: false }); return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm [data-field=upgrade] .mchip", timeout=5000)
+    assert page.locator("#editForm [data-field=upgrade] .mchip span").all_inner_texts() == ["No upgrade", "Free", "Paid, not bought", "Paid, bought"]
+    assert page.locator("#editForm [data-field=upgrade_owned]").count() == 0
+    assert page.evaluate("document.querySelector('#editForm input[name=upgrade]:checked').value") == "paid"
+    page.click("#editForm [data-field=upgrade] .mchip:has-text('Paid, bought')")
+    page.wait_for_timeout(200)
+    assert page.evaluate(f"JSON.stringify(readForm($('#editForm'), 'games', findItem('game', {gid})))") == '{"upgrade_owned":true}'
+    assert page.inner_text("#mcount") == "1 change not saved yet"
+    page.click("#editForm [data-field=upgrade] .mchip:has-text('No upgrade')")
+    page.wait_for_timeout(200)
+    assert page.evaluate(f"JSON.stringify(readForm($('#editForm'), 'games', findItem('game', {gid})))") == '{"upgrade":""}'
+    page.click("#editForm [data-discard]")
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
+def test_dlc_owned_comes_from_the_dlc_tab(page):
+    """2.5: for a game with a DLC list, "DLC owned" follows what you mark on its DLC tab (both ways), "DLC done" is a
+    button there, and Modify's two switches give way to a link to the tab."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => !g.family && !g.rerun && g.status === 'Completed'); Object.assign(g, { dlc_owned: false, dlc_done: false }); state.dlcMarks = {}; return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'dlc'); 1")
+    page.wait_for_selector("#pbody [data-dlcown]", timeout=5000)
+    page.locator("#pbody [data-dlcown]").first.click()
+    page.wait_for_selector("#pbody [data-dlcdone]", timeout=5000)
+    assert page.evaluate(f"findItem('game', {gid}).dlc_owned") is True
+    page.click("#pbody [data-dlcdone]")
+    page.wait_for_selector("#pbody [data-dlcdone][aria-pressed=true]", timeout=5000)
+    assert page.evaluate(f"findItem('game', {gid}).dlc_done") is True
+    # Modify: the switches are tucked away for this game, with a way to the DLC tab
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm .mdlcgo", timeout=5000)
+    assert page.evaluate("[...document.querySelectorAll('#editForm [data-field=dlc_owned], #editForm [data-field=dlc_done]')].every(e => e.hidden)")
+    page.click("#editForm .mdlcgo")
+    page.wait_for_selector("#pbody [data-dlcown]", timeout=5000)
+    # unmarking the last one takes DLC owned (and done) back off
+    page.locator("#pbody [data-dlcown][aria-pressed=true]").first.click()
+    page.wait_for_timeout(400)
+    assert page.evaluate(f"[findItem('game', {gid}).dlc_owned, findItem('game', {gid}).dlc_done]") == [False, False]
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
+def test_playing_slots(page):
+    """2.5: Main quest, Side quest and Daily quest at the top of Home, each picked by hand (right-click, the game's
+    page, or ⋯ on a card); a slot nobody picked isn't shown, and with none picked there's nothing at all."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); closeCtx(); state.settings.play_slots = {}; go('home'); 1")
+    page.wait_for_timeout(500)
+    assert page.evaluate("!document.querySelector('#quests')")
+    big, live = page.evaluate("""(() => { const G = state.games.filter(g => !g.family && !g.rerun && g.status !== 'Wishlist');
+        const live = G.find(g => g.type === 'Live service'), big = G.find(g => g !== live && g.type !== 'Live service');
+        return [big.name, live.name]; })()""")
+    pick = lambda name, slot: page.evaluate(f"""ctxMenu(state.games.find(g => g.name === {json.dumps(name)}), 400, 300);
+        document.querySelector("#ctx [data-act='slot:{slot}']").click(); 1""")
+    # right-click a game → Playing slot → Main quest
+    page.evaluate(f"ctxMenu(state.games.find(g => g.name === {json.dumps(big)}), 400, 300); 1")
+    assert page.locator("#ctx .slotsub [data-act]").count() == 4
+    page.evaluate("closeCtx(); 1")
+    pick(big, "main")
+    page.wait_for_timeout(400)
+    assert page.evaluate("state.settings.play_slots.main.name") == big
+    assert page.locator("#quests .quest").count() == 1
+    assert page.locator("#quests .quest.main h2").inner_text() == big
+    assert "MAIN QUEST" in page.locator("#quests .quest.main .quest-kicker").inner_text().upper()
+    # the game's page has the same choice: the live-service game goes in Daily quest
+    lid = page.evaluate(f"state.games.find(g => g.name === {json.dumps(live)}).id")
+    page.evaluate(f"openPanel('game', {lid}); 1")
+    page.wait_for_timeout(800)
+    page.click("#panel [data-slotpick='live']")
+    page.wait_for_timeout(300)
+    assert page.locator("#panel [data-slotpick].on").count() == 1
+    assert page.locator("#panel [data-slotpick='live'].on").count() == 1
+    page.evaluate("closePanel(); 1")
+    page.wait_for_timeout(500)
+    assert page.locator("#quests.n2.has-main .quest.live h3").inner_text() == live
+    assert "played" in page.locator("#quests .quest.live .quest-sub").inner_text()
+    # Daily quest's second line is the game's latest update, once there is one
+    page.evaluate(f"state.updated[{json.dumps(live)}] = {{ title: 'Season 9 is live', major: 'Major update' }}; render()")
+    page.wait_for_timeout(300)
+    assert "Season 9 is live" in page.locator("#quests .quest.live .quest-note").inner_text()
+    # ⋯ on a card opens that game's menu; moving the big game to Side quest leaves Main quest empty, so it isn't shown
+    page.click("#quests .quest.main [data-slotmenu]")
+    page.wait_for_timeout(200)
+    assert page.locator("#ctx .slotsub").count() == 1
+    page.evaluate("document.querySelector(\"#ctx [data-act='slot:side']\").click(); 1")
+    page.wait_for_timeout(400)
+    assert page.locator("#quests .quest.main").count() == 0
+    assert page.locator("#quests .quest.side h3").inner_text() == big
+    # a game sits in one slot at a time: putting the big game where the live one is swaps them
+    pick(big, "live")
+    page.wait_for_timeout(400)
+    assert page.evaluate("[state.settings.play_slots.live.name, state.settings.play_slots.side.name]") == [big, live]
+    # Not in a slot empties it; with nothing picked, nothing shows
+    pick(big, "")
+    pick(live, "")
+    page.wait_for_timeout(400)
+    assert page.evaluate("!document.querySelector('#quests') && !Object.keys(state.settings.play_slots).length")
+    ok(page)
+
+
+def test_errors_say_where_they_came_from(page):
+    """2.5: an error in the window is reported with the script and line it came from, so a pasted diagnostics report
+    says which screen broke (Luka's 2026-12-14 report had only 'Cannot set properties of null')."""
+    where = page.evaluate("(() => { try { caseHTML(null); } catch (e) { return errorPlace(e); } return 'no error'; })()")
+    assert where.startswith(" (at 02-cases.js:"), where
+    assert page.evaluate("errorPlace('just text')") == ""
+    ok(page)
+
+
 def test_drm_free_badge_and_modify_switch(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
     page.wait_for_timeout(300)
@@ -667,8 +819,8 @@ def test_recent_games_row_and_installed_filter(page):
       state.facts[g.name] = { ...factsOf(g), ...fact }; return g.name; })()""")
     page.evaluate("go('home'); 1")
     page.wait_for_timeout(600)
-    # slim hero, then Recent games before the events banner
-    assert page.evaluate("document.querySelector('.hero').classList.contains('slim')")
+    # with no Playing slot picked, Home starts with Recent games (2.5: no hero), before the events banner
+    assert page.evaluate("!document.querySelector('#view .hero') && !document.querySelector('#quests')")
     assert page.evaluate("!!(document.querySelector('.recentshelf').compareDocumentPosition(document.querySelector('#eventsHome')) & 4)")
     labels = page.eval_on_selector_all(".recentshelf .rlabel", "els => els.map(e => e.textContent.trim())")
     assert labels[0] == "Yesterday" and "This week" in labels and labels[-1] == "Continue playing", labels
@@ -727,3 +879,77 @@ def test_oled_care_dims_when_idle_and_wakes(page):
     assert page.evaluate("!document.body.classList.contains('oled-on') && !document.body.classList.contains('oled-dim')")
     page.evaluate("removeEventListener('keydown', __k); delete state.settings.oled_care; oledPoke(); oledShift(); 1")
     ok(page)
+
+
+def test_library_shows_each_thing_once(page):
+    """2.5: Walk the shelves lives in the top bar only, Modpacks is a filter (shown once you have one) with the
+    Modding tab a click away, and the run filters read Replayed and Planned runs."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); state.filter.status.clear(); go('library'); 1")
+    page.wait_for_timeout(500)
+    bar = page.locator("#view .toolbar")
+    assert bar.locator("[data-walk], [data-modgo]").count() == 0
+    assert page.locator("#walkBtn").is_visible()
+    chips = page.eval_on_selector_all("#view [data-multi='status'] button", "els => els.map(e => e.textContent.trim())")
+    assert "Replayed" in chips and "Planned runs" in chips and "Replays" not in chips and "Reruns" not in chips
+    has_pack = page.evaluate("state.games.some(g => g.type === 'Modded')")
+    assert ("Modpacks" in chips) == has_pack
+    # no modpack in the library: no Modpacks chip; add one and it's there
+    gid = page.evaluate("(() => { const g = state.games.find(g => g.type !== 'Modded' && g.status !== 'Wishlist'); window.__type = [g.id, g.type]; state.games.forEach(x => { if (x.type === 'Modded') x.__was = 1, x.type = ''; }); return g.id; })()")
+    page.evaluate("render(); 1")
+    assert page.locator("#view [data-multi='status'] button[data-v='Modpacks']").count() == 0
+    page.evaluate(f"state.games.find(g => g.id === {gid!r}).type = 'Modded'; render(); 1")
+    assert page.locator("#view [data-multi='status'] button[data-v='Modpacks']").count() == 1
+    page.evaluate("(() => { const [id, t] = window.__type; state.games.find(g => g.id === id).type = t; state.games.forEach(x => { if (x.__was) { x.type = 'Modded'; delete x.__was; } }); render(); })(); 1")
+
+
+def test_goty_pick_asked_once_in_history(page):
+    """2.5: History → Years asks "Choose your Game of …" once, on the Game of the Year card, not again inside the year."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); loadGoty(); 1")
+    page.wait_for_timeout(800)
+    year = page.evaluate("""(() => { const ys = new Set(yearStats().map(y => y.year));
+        return (gotyState.data?.years || []).map(y => y.year).find(y => ys.has(y) && gotyYear(y)?.tga?.winner); })()""")
+    assert year
+    page.evaluate(f"window.__mine = state.settings.my_goty; state.settings.my_goty = {{}}; state.gotyHistYear = {year}; state.openYears.add({year}); go('stats'); 1")
+    page.wait_for_timeout(800)
+    assert page.inner_text("#view").count(f"Choose your Game of {year}") == 1
+    assert page.locator(f"#view .year[data-year='{year}'] .ygoty").count() == 1        # the year still shows the winner
+    page.evaluate("state.settings.my_goty = window.__mine; render(); 1")
+
+
+def test_usage_count_in_about(page):
+    """2.5: Settings → About counts the tabs and features you open on this PC, lists what you never open,
+    and Copy diagnostics carries the same line."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); uiSet('usage', null); go('library'); go('library'); go('home'); 1")
+    page.wait_for_timeout(300)
+    page.evaluate("openSettings(false, 'about'); 1")
+    page.wait_for_timeout(500)
+    chips = page.eval_on_selector_all("#usageBox .use", "els => els.map(e => e.textContent.trim())")
+    assert chips[:2] == ["2Library", "1Home"], chips
+    never = page.inner_text("#usageBox .usage-never")
+    assert "Friends" in never and "Walk the shelves" in never and "Library" not in never
+    assert "Library 2, Home 1; never:" in page.evaluate("uiDiag().use")
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
+
+
+def test_idling_and_claude_join_the_top_bar_once_set_up(page):
+    """2.5: Card idling and Ask Claude sit in the top bar only once they're set up. Until then card idling opens from
+    Settings → Accounts, and the free copy/paste hand-off from Settings → Assistant."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); window.__asstOn = false; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    assert page.locator("#cardsBtn").is_visible()          # the stand-in is signed in to Steam
+    assert not page.locator("#claudeBtn").is_visible()
+    page.evaluate("""window.__cardsView = api.cards_view; api.cards_view = async () => ({ ...(await __cardsView()), active: false, signed_in: null, t: 0 }); paintCards(); 1""")
+    page.wait_for_timeout(300)
+    assert not page.locator("#cardsBtn").is_visible()
+    page.evaluate("openSettings(false, 'accounts'); 1")
+    page.click("#cardsOpen")
+    page.wait_for_selector("#cardsDialog[open]", timeout=3000)
+    assert not page.evaluate("document.querySelector('#settings').open")
+    page.evaluate("document.querySelector('#cardsDialog').close(); api.cards_view = window.__cardsView; paintCards(); openSettings(false, 'assistant'); 1")
+    page.wait_for_selector("#asstFreeOpen", timeout=3000)
+    page.click("#asstFreeOpen")
+    page.wait_for_selector("#claudeDialog[open]", timeout=3000)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); window.__asstOn = true; loadAssistant(); 1")
+    page.wait_for_timeout(200)
+    assert page.locator("#claudeBtn").is_visible() and page.locator("#cardsBtn").is_visible()
+    page.evaluate("window.__asstOn = false; loadAssistant(); 1")

@@ -21,16 +21,16 @@ class Host:
     def __init__(self):
         self.calls, self.usage = [], []
 
-    def get_key(self):
+    def _assistant_key(self):
         return "sk-ant-test"
 
-    def model(self):
+    def _assistant_model(self):
         return "claude-haiku-5-5"
 
-    def add_usage(self, model, u):
+    def _assistant_usage(self, model, u):
         self.usage.append((model, u))
 
-    def tool(self, name, inp):
+    def _assistant_tool(self, name, inp):
         self.calls.append((name, inp))
         return {"count": 1, "games": [{"name": "Hades"}]}
 
@@ -71,3 +71,11 @@ def test_changes_wait_for_the_person(monkeypatch):
 
 def test_cost_uses_list_prices():
     assert assistant.cost("claude-haiku-5-5", {"in": 1_000_000, "out": 1_000_000}) == 0.6
+
+
+def test_the_page_cannot_read_the_assistants_key():
+    """pywebview hands the page every public method of Api, so the assistant's helpers (its key above all) stay private."""
+    import main
+    public = {n for n in dir(main.Api) if not n.startswith("_") and callable(getattr(main.Api, n))}
+    assert not public & {"get_key", "model", "add_usage", "tool"}
+    assert all(hasattr(main.Api, n) for n in ("_assistant_key", "_assistant_model", "_assistant_usage", "_assistant_tool"))

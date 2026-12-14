@@ -53,8 +53,7 @@ def test_missing_fextralife_wiki_is_not_an_outage(tmp_path, monkeypatch):
 
 def test_bundles_report_each_store_on_its_own():
     assert health._source("www.humblebundle.com")[1] == "Humble Bundle"
-    assert health._source("www.fanatical.com")[1] == "Fanatical"
-    assert health._source("www.humblebundle.com")[0] != health._source("www.fanatical.com")[0]
+    assert not hasattr(deals, "fanatical_bundles")   # 2.5: Fanatical turns every app away, so it isn't asked any more
 
 
 # ---------- the gate ----------
@@ -235,21 +234,6 @@ def test_leaks_tab_says_what_reddit_said_and_when_it_tries_again(monkeypatch):
 
 # ---------- Fanatical ----------
 
-def test_fanatical_rests_for_a_day_after_a_block(monkeypatch):
-    calls = []
-
-    def fake(url, headers=None, timeout=20):
-        calls.append(url)
-        raise http_error(url, 403)
-    monkeypatch.setattr(deals, "_json", fake)
-    monkeypatch.setattr(deals, "FANATICAL", health.Gate("Fanatical", gap=0, rest=24 * 3600, longest=3 * 24 * 3600))
-    with pytest.raises(urllib.error.HTTPError):
-        deals.fanatical_bundles()
-    with pytest.raises(health.Resting):
-        deals.fanatical_bundles()
-    assert len(calls) == 1 and deals.FANATICAL.until - time.time() > 23 * 3600
-
-
 # ---------- event art ----------
 
 BANNER = ('{"banner":{"imageBannerViewModel":{"image":{"sources":['
@@ -276,16 +260,3 @@ def test_youtube_banner_live_copy():
     if not os.path.exists(path):
         pytest.skip("no copy of yt_tga.html yet")
     assert (events.youtube_banner(open(path, encoding="utf-8", errors="replace").read()) or "").startswith("https://yt3.googleusercontent.com/")
-
-
-def test_fanatical_reads_games_from_the_bundle_list(monkeypatch):
-    listing = [{"name": "Build your own Boomer Shooter Bundle", "slug": "boomer", "type": "pick-and-mix", "available_valid_until": 1799481600,
-                "bundle_covers": [{"name": "ULTRAKILL", "type": "game"}, {"name": "Doom Eternal", "type": "game"}]},
-               {"name": "Robotics Book Bundle", "slug": "robots", "type": "bundle", "bundle_covers": [{"name": "AI for Robotics", "type": "book"}]}]
-    calls = []
-    monkeypatch.setattr(deals, "_json", lambda url, headers=None, timeout=20: calls.append((url, headers)) or listing)
-    monkeypatch.setattr(deals, "FANATICAL", health.Gate("Fanatical", gap=0, rest=60))
-    out = deals.fanatical_bundles()
-    assert [b["name"] for b in out] == ["Build your own Boomer Shooter Bundle"]
-    assert out[0]["items"] == ["ULTRAKILL", "Doom Eternal"] and out[0]["url"].endswith("/pick-and-mix/boomer")
-    assert len(calls) == 1 and calls[0][1]["User-Agent"].startswith("Masterlog/")   # one request, saying who it is

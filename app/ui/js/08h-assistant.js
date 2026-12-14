@@ -7,6 +7,8 @@ const asst = { on: false, status: null, convo: null, log: [], busy: false };
 async function loadAssistant() {
   const s = await Promise.resolve(api?.assistant_status?.()).catch(() => null);
   if (s) { asst.status = s; asst.on = !!s.on; }
+  // ✦ joins the top bar once you add a key (2.5); the free copy/paste hand-off is in Settings → Assistant
+  if ($("#claudeBtn")) $("#claudeBtn").hidden = !asst.on;
   return s;
 }
 const fmtUSD = n => n < 0.01 ? (n ? "under $0.01" : "$0.00") : `$${n.toFixed(2)}`;
@@ -14,14 +16,15 @@ async function renderAssistantSettings() {
   const box = $("#assistantBox");
   if (!box) return;
   const s = await loadAssistant() || { on: false, models: {}, prices: {}, month: {} };
-  box.innerHTML = `<p class="intro">Optional. Ask Masterlog things in plain words, right here: "what should I play tonight?", "mark Hades as completed", "start Hollow Knight". It uses your own Anthropic API key and you pay Anthropic for what you use; the free copy/paste hand-off to Claude.ai stays as it is.</p>
+  box.innerHTML = `<p class="fine asstfree">Free, no key: <button type="button" class="linkish" id="asstFreeOpen">ask Claude.ai about your library</button> by copying a question and pasting its answer back.</p>
+    <p class="intro">Optional. Ask Masterlog things in plain words, right here: "what should I play tonight?", "mark Hades as completed", "start Hollow Knight". It uses your own Anthropic API key and you pay Anthropic for what you use; the free copy/paste hand-off to Claude.ai stays as it is.</p>
     <label>Anthropic API key <input type="password" id="asstKey" autocomplete="off" placeholder="${s.on ? "Saved. Paste a new one to replace it" : "sk-ant-…"}"></label>
     <p class="fine">Get one at <button type="button" class="linkish" data-url="https://console.anthropic.com/settings/keys">console.anthropic.com</button>. It's kept encrypted on this PC only, never in your sheet or on your other PCs.</p>
     <label>Model <select id="asstModel">${Object.entries(s.models || {}).map(([k, l]) => `<option value="${k}" ${s.model === k ? "selected" : ""}>${esc(l)} · $${s.prices[k][0]} in / $${s.prices[k][1]} out per million tokens</option>`).join("")}</select></label>
     <div class="row"><button type="button" class="primary small" id="asstSave">${s.on ? "Save" : "Turn on"}</button>${s.on ? `<button type="button" class="ghost small" id="asstOff">Turn off and delete the key</button>` : ""}</div>
     <div class="asstuse"><b>This month</b><span>${fmtUSD(s.month?.cost || 0)}</span><small>${s.month?.asks || 0} replies · ${(s.month?.tokens_in || 0).toLocaleString()} tokens in, ${(s.month?.tokens_out || 0).toLocaleString()} out · ${fmtUSD(s.all_time || 0)} in all</small></div>
     <p class="fine">Worked out from what Anthropic reports for each reply, at its list prices. Your Anthropic console has the exact bill.</p>
-    <p class="fine">What it can do: look things up in your library, backlog, books, history, deals and friends; start installed games. What needs your yes first: changing a game, adding one, deleting one. Text from your sheet, stores or Reddit is treated as data, never as instructions.</p>`;
+    <p class="fine">What it can do: look things up in your library, backlog, books, history, deals and friends; start installed games. What needs your yes first: changing a game, adding one, deleting one. Text from your library, stores or Reddit is treated as data, never as instructions.</p>`;
 }
 document.addEventListener("click", async e => {
   if (e.target.id === "asstSave") {
@@ -73,15 +76,15 @@ function findGame(name, platform) {
 }
 function describe(c) {
   const i = c.input || {};
-  if (c.tool === "update_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Change ${g.name} (${g.platform}): ${Object.entries(i.changes || {}).map(([k, v]) => `${k} → ${v === "" ? "none" : v}`).join(", ")}` : `Change ${i.name}: no game by that name in your sheet` }; }
+  if (c.tool === "update_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Change ${g.name} (${g.platform}): ${Object.entries(i.changes || {}).map(([k, v]) => `${k} → ${v === "" ? "none" : v}`).join(", ")}` : `Change ${i.name}: no game by that name in your library` }; }
   if (c.tool === "add_game") return { ok: true, text: `Add ${i.name} on ${i.platform} as ${i.status}${i.priority ? `, ${i.priority} priority` : ""}` };
-  if (c.tool === "delete_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Delete ${g.name} (${g.platform}) from your sheet` : `Delete ${i.name}: no game by that name` }; }
+  if (c.tool === "delete_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Delete ${g.name} (${g.platform}) from your library` : `Delete ${i.name}: no game by that name` }; }
   return { ok: false, text: c.tool };
 }
 function confirmCard(m) {
   const d = describe(m.c);
-  return `<div class="amsg confirm ${m.done ? "done" : ""}"><b>${m.c.tool === "delete_game" ? "Delete?" : "Change your sheet?"}</b><span>${esc(d.text)}</span>
-    ${m.done ? `<small>${esc(m.done)}</small>` : `<div class="row">${d.ok && state.canEdit ? `<button type="button" class="primary small" data-aconfirm="${esc(m.c.id)}">${m.c.tool === "delete_game" ? "Delete" : "Confirm"}</button>` : ""}<button type="button" class="ghost small" data-acancel="${esc(m.c.id)}">Cancel</button>${!state.canEdit ? `<small>Connect your sheet in Settings to make changes.</small>` : ""}</div>`}</div>`;
+  return `<div class="amsg confirm ${m.done ? "done" : ""}"><b>${m.c.tool === "delete_game" ? "Delete?" : "Change your library?"}</b><span>${esc(d.text)}</span>
+    ${m.done ? `<small>${esc(m.done)}</small>` : `<div class="row">${d.ok && state.canEdit ? `<button type="button" class="primary small" data-aconfirm="${esc(m.c.id)}">${m.c.tool === "delete_game" ? "Delete" : "Confirm"}</button>` : ""}<button type="button" class="ghost small" data-acancel="${esc(m.c.id)}">Cancel</button>${!state.canEdit ? `<small>Your library hasn't opened on this PC yet, so nothing can change.</small>` : ""}</div>`}</div>`;
 }
 async function doChange(c) {
   const i = c.input || {};
@@ -157,6 +160,7 @@ document.addEventListener("click", e => {
   if (e.target.id === "asstSend") return asstAsk();
   if (e.target.id === "asstNew") { if (asst.convo) api?.assistant_forget(asst.convo); asst.convo = null; asst.log = []; return openAssistant(); }
   if (e.target.id === "asstFree") { $("#asstDialog").close(); return $("#claudeDialog").showModal(); }
+  if (e.target.id === "asstFreeOpen") { $("#settings").close(); noteUse("claude"); return $("#claudeDialog").showModal(); }
   const y = e.target.closest("[data-aconfirm]"); if (y) return asstReply(y.dataset.aconfirm, true);
   const n = e.target.closest("[data-acancel]"); if (n) return asstReply(n.dataset.acancel, false);
 });

@@ -11,72 +11,45 @@ permissions:
 env:
   IMPORTS: "import anthropic, segno, store, cloud, modding, retro, retro_catalog, snapshots, startguard, alerts, recap, friends, launch, emu, backup, assistant, sheet, art, info, igdb, updater, vault, accounts, youtube, feeds, deals, modpacks, twitch, saver, names, guides, pair, lore, family, chrome, platforms, goty, events, health, releases, diag, cards, logos, related, storesearch, xbox, tray, main, version"
 
+# One build at a time. A second merge waits for the first build to finish (instead of running next to it), so two
+# builds never pick the same version: on 2026-12-11 two merges a few seconds apart both went for v2.3.9.
+concurrency:
+  group: build-and-release
+  cancel-in-progress: false
+
 jobs:
-  tests:
-    # Playwright's --with-deps has no package list for ubuntu-latest = 26.04 yet (fonts-unifont, xfonts-* missing)
+  checks:
+    # the code check and every test (the same run every pull request gets)
+    uses: ./.github/workflows/checks.yml
+
+  version:
+    needs: checks
     runs-on: ubuntu-24.04
     outputs:
+      publish: ${{ steps.ver.outputs.publish }}
       version: ${{ steps.ver.outputs.version }}
       title: ${{ steps.ver.outputs.title }}
       notes: ${{ steps.ver.outputs.notes }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Decide this build's version and name (app/waves.json; a listed hotfix keeps its wave's version)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Decide this build's version and name (app/waves.json; never reused, never older than the newest release)
         id: ver
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, re, subprocess
-          n = ${{ github.run_number }}
-          tags = set(l.rsplit("/", 1)[-1] for l in subprocess.run(["git", "ls-remote", "--tags", "origin"], capture_output=True, text=True).stdout.split())
-          waves = json.load(open("app/waves.json"))
-          version, title, points = None, None, []
-          for w in waves:
-              for k, h in enumerate(w.get("hotfixes") or [], 1):
-                  if "v" + h["v"] not in tags and title is None:
-                      version, title, points = h["v"], f"Masterlog {h['v']} · Wave {w['n']}: {w['title']} · Hotfix {k}", h.get("notes") or []
-          if title is None:
-              w = next((w for w in waves if w["from"] <= n <= (w["to"] or 10**9)), waves[-1])
-              if w.get("major"):
-                  # a major wave counts its own builds: 2.0.0 first, then 2.0.1, 2.0.2…
-                  done = [int(t.rsplit(".", 1)[1]) for t in tags if re.fullmatch(r"v" + re.escape(w["major"]) + r"\.\d+", t)]
-                  version = f"{w['major']}.{max(done) + 1 if done else 0}"
-              else:
-                  version = f"1.0.{n}"
-              title, points = f"Masterlog {version} · Wave {w['n']}: {w['title']}", w.get("highlights") or []
-          msg = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout.split("Co-Authored-By")[0].strip()
-          body = "## " + title.split(" · ", 1)[1] + "\n\n" + "".join(f"- {p}\n" for p in points) + (f"\n### In this build\n{msg}\n\n" if msg else "\n")
-          print(f"version={version}"); print(f"title={title}")
-          print("notes<<EOF_NOTES"); print(body); print("EOF_NOTES")
-          PY
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.12"
+        env:
+          RUN: ${{ github.run_number }}
+        run: python3 dev/release_version.py
       - name: Updates must be signed (the key is an encrypted Actions secret)
         env:
           HAS_KEY: ${{ secrets.UPDATE_SIGNING_KEY != '' }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then echo "::error::Add the UPDATE_SIGNING_KEY secret (Settings → Secrets and variables → Actions). Without it, no release is made."; exit 1; fi
-      - name: Install test tools
-        run: |
-          pip install pytest playwright cryptography==51.0.1 Pillow segno==1.6.6
-          python -m playwright install --with-deps chromium
-      - name: Parsers, on saved copies of the sites they read
-        run: python -m pytest -q tests/test_parsers.py tests/test_leaks.py
-      - name: The sheet's connection script, on a stand-in sheet (and its guard - codes, keys, lockout)
-        run: python -m pytest -q tests/test_sheet_script.py
-      - name: The library on each device, sync between devices, snapshots, signed updates
-        run: python -m pytest -q tests/test_cloud.py tests/test_signed_updates.py tests/test_wave16.py tests/test_wave16_events.py
-      - name: The app in a browser, on a stand-in library
-        run: |
-          python tests/ui/make_mock.py
-          python dev/build_preview.py
-          python -m pytest -q tests/ui/test_smoke.py tests/ui/test_sync_ui.py tests/ui/test_web_app.py tests/ui/test_wave16_ui.py tests/ui/test_wave16_events_ui.py
 
   windows:
-    needs: tests
+    needs: version
+    # a merge with no new hotfix or wave (a dependency update) is tested above and published with the next hotfix
+    if: needs.version.outputs.publish == 'yes'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -89,14 +62,14 @@ jobs:
 
       - name: Stamp the version
         shell: bash
-        run: echo "VERSION = \"${{ needs.tests.outputs.version }}\"" > app/version.py
+        run: echo "VERSION = \"${{ needs.version.outputs.version }}\"" > app/version.py
 
       - name: Check the app imports
         shell: bash
         run: python -c "import sys; sys.path.insert(0, 'app'); ${IMPORTS}; print('imports ok', version.VERSION)"
 
       - name: Build the exe
-        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --collect-submodules anthropic --paths app app/main.py
+        run: pyinstaller --noconfirm --onefile --windowed --name Masterlog --icon assets/icon.ico --add-data "app/ui;ui" --add-data "app/top100.txt;." --add-data "app/waves.json;." --add-data "assets/icon.png;." --hidden-import pystray._win32 --collect-submodules anthropic --copy-metadata pywebview --paths app app/main.py
 
       - name: Check the exe has everything inside (tray, waves, Top 100)
         shell: pwsh
@@ -105,16 +78,17 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "selftest failed: $($p.ExitCode)"; exit 1 }
 
       - name: Upload build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: dist/Masterlog.exe
 
   steamdeck:
-    needs: tests
+    needs: version
+    if: needs.version.outputs.publish == 'yes'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -133,14 +107,14 @@ jobs:
           pip install -r requirements.txt
 
       - name: Stamp the version
-        run: echo "VERSION = \"${{ needs.tests.outputs.version }}\"" > app/version.py
+        run: echo "VERSION = \"${{ needs.version.outputs.version }}\"" > app/version.py
 
       - name: Check the app imports
         run: python -c "import sys; sys.path.insert(0, 'app'); ${IMPORTS}; import linuxpad; print('imports ok', version.VERSION)"
 
       - name: Build the app
         run: |
-          pyinstaller --noconfirm --onedir --windowed --name Masterlog --add-data "app/ui:ui" --add-data "app/top100.txt:." --add-data "app/waves.json:." --add-data "assets/icon.png:." --paths app \
+          pyinstaller --noconfirm --onedir --windowed --name Masterlog --add-data "app/ui:ui" --add-data "app/top100.txt:." --add-data "app/waves.json:." --add-data "assets/icon.png:." --copy-metadata pywebview --paths app \
             --collect-data webview --hidden-import webview.platforms.qt --hidden-import qtpy --hidden-import linuxpad --collect-submodules anthropic app/main.py
 
       - name: Check the built app starts its toolkit
@@ -177,22 +151,23 @@ jobs:
           timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" dist/Masterlog-SteamDeck.AppImage --smoketest
 
       - name: Upload build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: steamdeck
           path: dist/Masterlog-SteamDeck.AppImage
 
   release:
-    needs: [tests, windows, steamdeck]
+    needs: [version, windows, steamdeck]
+    if: needs.version.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: src
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -200,7 +175,7 @@ jobs:
       - name: Sign the builds (the app refuses an update without a valid signature)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
-          VERSION: ${{ needs.tests.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           pip install cryptography==51.0.1
           cp dist/Masterlog.exe dist/GameBacklog.exe   # older builds update themselves from this name
@@ -209,10 +184,11 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: ${{ needs.tests.outputs.title }}
-          NOTES: ${{ needs.tests.outputs.notes }}
-          VERSION: ${{ needs.tests.outputs.version }}
+          TITLE: ${{ needs.version.outputs.title }}
+          NOTES: ${{ needs.version.outputs.notes }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
+          if [ -z "$VERSION" ]; then echo "::error::No version reached this step (a masked job output?), so nothing is published."; exit 1; fi
           gh release create "v$VERSION" dist/Masterlog.exe dist/GameBacklog.exe dist/Masterlog-SteamDeck.AppImage dist/signatures.json \
             --repo "${{ github.repository }}" \
             --title "$TITLE" \

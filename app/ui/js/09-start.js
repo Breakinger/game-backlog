@@ -4,8 +4,13 @@
 
 /* ---------- errors worth knowing about: kept (scrubbed) for Settings → Source status → Copy diagnostics ---------- */
 const errSeen = new Map();
+/* where in Masterlog's own scripts an error came from ("05-panel.js:123"), so a pasted report says which screen it was */
+function errorPlace(err) {
+  const m = String(err?.stack || "").match(/\/((?:js\/)?[\w.-]+\.js):(\d+)(?::\d+)?\)?\s*(?:\n|$)/);
+  return m ? ` (at ${m[1].replace(/^js\//, "")}:${m[2]})` : "";
+}
 function noteError(where, err) {
-  const msg = String(err?.message || err || "").slice(0, 600);
+  const msg = (String(err?.message || err || "").slice(0, 560) + errorPlace(err)).trim();
   if (!msg || /AbortError|ResizeObserver loop/.test(msg)) return;
   const k = where + "|" + msg, now = Date.now();
   if (now - (errSeen.get(k) || 0) < 5000) return;
@@ -40,7 +45,7 @@ function uiDiag() {
   const ua = navigator.userAgent.match(/(Edg|Chrome|QtWebEngine)\/[\d.]+/g) || [];
   return { view: state.view, window: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`, dpr: devicePixelRatio, scale: state.settings?.scale || 1,
     engine: ua.join(" "), pads, games: state.games?.length || 0, books: state.books?.length || 0, big_picture: document.body.classList.contains("bigpic"), online: navigator.onLine,
-    layers_hint: document.querySelectorAll("#view .case").length, slow: slowLog.slice(-15) };
+    layers_hint: document.querySelectorAll("#view .case").length, slow: slowLog.slice(-15), use: usageText() };
 }
 async function copyDiagnostics(show) {
   const out = $("#diagText"), b = $("#diagCopy");
@@ -92,6 +97,7 @@ async function start() {
   const cached = await api.cached();
   if (cached?.games?.length) applyData(cached);
   render(); syncLabel(); scheduleRefresh();
+  paintCards(); loadAssistant();      // card idling and Ask Claude show in the top bar only once they're set up
   if (state.settings.pair_pending) openSheetApproval(state.settings.pair_pending);
   sync(false);
   setTimeout(() => checkForUpdate(false), 4000);

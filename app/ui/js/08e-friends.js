@@ -65,7 +65,7 @@ function friendsHTML() {
     <p class="fine">Read-only: Masterlog only looks. Steam shows a friend's games when their game details are public; PlayStation only shows the games they have trophies in.</p>
   </section>
   <section class="famsec"><header class="fhead"><h2>Steam Family</h2>${fd.family ? `<span class="count">${esc(fd.family)}</span>` : ""}</header>
-    <p class="fine">Who owns what. Covers are games a member shares that aren't in your sheet; right-click one to add it.</p>${famBlock}</section>`;
+    <p class="fine">Who owns what. Covers are games a member shares that aren't in your library; right-click one to add it.</p>${famBlock}</section>`;
 }
 // the game's page: which friends have it
 function friendsOnGameHTML(g) {

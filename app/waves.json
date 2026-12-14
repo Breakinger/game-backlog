@@ -542,7 +542,7 @@
   "title": "Rewind",
   "major": "2.4",
   "from": 93,
-  "to": null,
+  "to": 97,
   "date": "2026-12-12",
   "highlights": [
    "New Retro Bay in Modding, for your PS2 and PS1: your PS2's drive, your discs, a sharper picture, and reasons to play",
@@ -584,6 +584,29 @@
      "Settings → Sync & security marks a device that was added more than once as an older copy, and Disconnect older copies removes them (one authenticator code each)"
     ]
    }
+  ]
+ },
+ {
+  "n": 19,
+  "title": "Clean Save",
+  "major": "2.5",
+  "from": 98,
+  "to": null,
+  "date": "2026-12-15",
+  "highlights": [
+   "Playing slots at the top of Home: Main quest for the big game, Side quest for something short and chill, Daily quest for a live-service game. You pick each one (right-click a game → Playing slot, or its page), and an empty slot doesn't show",
+   "Home shows each event once: live and next ones in the strip at the top, the rest under Events",
+   "Modify is tidier: Modded means one thing (a Modpack entry, or a game with a Modded run), Upgrade is one choice (No upgrade, Free, Paid not bought, Paid and bought), DLC owned comes from the DLC tab, and the save bar no longer covers the Format choices",
+   "Library: one Walk the shelves (in the top bar, Ctrl+L), a Modpacks filter only once you have a modpack, and the run filters read Replayed and Planned runs",
+   "History → Years asks for your Game of the Year once, on the card",
+   "Settings → About counts what you open on this PC and lists what you never use, so the next cleanup knows what to drop. Copy diagnostics includes it",
+   "Card idling and Ask Claude join the top bar once they're set up. The free copy and paste to Claude.ai is in Settings → Assistant",
+   "Watch and trailers work again when YouTube refuses your key, an expired PlayStation sign-in says so once a day with a button to Accounts, and Fanatical bundles are gone (Fanatical blocks Masterlog)",
+   "Source status marks a site that failed once long ago as not tried since, and window errors in Copy diagnostics say which file and line they came from",
+   "Messages talk about your library instead of the sheet, and the Reddit and Twitch help open Keys & services",
+   "Fixed: Settings → Events shows the switches for The Game Awards, State of Play, Nintendo Direct and the other shows again, and checking a source for your own event works (both broke in 2.2.0)",
+   "Fixed: What to play next favours games installed on this PC again and gives them a Play button, and saving a YouTube key no longer stops halfway",
+   "Under the hood: every release runs all of Masterlog's tests and a code check first, builds wait for each other, a version can't be reused or go backwards, dependency updates no longer publish an update with nothing new, and the six waiting ones are in this release"
   ]
  }
 ]

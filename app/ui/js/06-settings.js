@@ -7,7 +7,7 @@ function setSync(kind, text) { const b = $("#syncBtn"); b.className = `sync ${ki
 function syncLabel() {
   if (!state.error && state.local) return cloudLabel();
   if (state.error && state.syncedAt) return setSync("err", `Offline · last synced ${ago(new Date(state.syncedAt * 1000))}`);
-  if (state.error) return setSync("err", "Can't reach the sheet");
+  if (state.error) return setSync("err", "Can't open your library");
   if (state.syncedAt) setSync("ok", `Synced ${ago(new Date(state.syncedAt * 1000))}`);
 }
 function applyData(res) {
@@ -21,13 +21,13 @@ function applyData(res) {
 /* the sheet's connection script: updates itself from version 6; older ones need one last paste */
 function scriptNotice(res) {
   const n = res.script_note;
-  if (n?.ok) toast(`Your sheet's connection script updated itself to version ${n.version}.`, "ok");
+  if (n?.ok) toast(`Your connection script updated itself to version ${n.version}.`, "ok");
   /* a refused update is never a pop-up: the app keeps working with the script it has, and Settings → Sheet says why */
   if ("script_status" in res && state.settings) state.settings.script = res.script_status;
   const cur = res.script_version || 1, want = res.script_bundled || 0;
   if (state.canEdit && cur < 6 && want > cur && !scriptNotice.shown) {
     scriptNotice.shown = true;
-    setTimeout(() => toast(`Your sheet's connection script is version ${cur}. Update it one last time (with the manifest) and it keeps itself up to date from then on.`, "", { label: "Show me", run: () => { openSettings(true); const d = document.querySelector("#settings details.howto"); if (d) d.open = true; } }), 4000);
+    setTimeout(() => toast(`Your connection script is version ${cur}. Update it one last time (with the manifest) and it keeps itself up to date from then on.`, "", { label: "Show me", run: () => { openSettings(true); const d = document.querySelector("#settings details.howto"); if (d) d.open = true; } }), 4000);
   }
 }
 async function sync(manual) {
@@ -127,7 +127,7 @@ function showSettingsTab(t) {
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();
-  if (t === "about") paintWaves();
+  if (t === "about") { paintWaves(); paintUsage(); }
 }
 /* which kind of controller, so hints show the letters printed on it */
 function padFamily(id = "") {
@@ -225,7 +225,7 @@ function scriptState(sc) {
   $("#scriptFix").hidden = false;
   const s = $("#scriptState");
   s.className = "";
-  s.textContent = `Your sheet's connection script is version ${sc.current || "?"}; Masterlog has version ${sc.bundled}. ${sc.problem} Everything still works with the one you have. `;
+  s.textContent = `Your connection script is version ${sc.current || "?"}; Masterlog has version ${sc.bundled}. ${sc.problem} Everything still works with the one you have. `;
   const b = document.createElement("button"); b.type = "button"; b.className = "linkish"; b.textContent = "Try again";
   b.addEventListener("click", retryScript);
   s.append(b);
@@ -236,7 +236,7 @@ async function retryScript() {
   const r = await api.retry_script_update().catch(e => ({ error: String(e) }));
   if (r?.ok) {
     state.settings.script = null;
-    s.textContent = `Your sheet's connection script is now version ${r.version}.`; s.className = "ok";
+    s.textContent = `Your connection script is now version ${r.version}.`; s.className = "ok";
     $("#scriptFix").hidden = true;
   } else {
     scriptState({ ...(state.settings.script || {}), problem: r?.error || "It didn't work." });
@@ -338,9 +338,7 @@ async function saveSettings() {
     const r = await api.set_youtube_key(yk);
     if (r.error) toast(r.error, "err");
     else { state.settings.has_youtube = !r.removed; toast(r.removed ? "YouTube key removed." : "YouTube API connected.", "ok"); }
-    f.youtube_key.value = ""; f.reddit_id.value = "";
-  $("#redditState").textContent = st.has_reddit ? "Reddit app connected. Type a single space and Save to remove it." : "Only needed if Leaks, Marvel & DC or the deal subreddits won't load.";
-  $("#redditState").className = st.has_reddit ? "ok" : "";
+    f.youtube_key.value = "";
   }
   scheduleRefresh();
   sync(true);
@@ -449,11 +447,22 @@ function pollAccounts(fast) {
       if (before !== JSON.stringify(state.facts)) bgRender(true);
       if (d.unreviewed?.length && state.candidates.length && !importOffered && state.canEdit) { importOffered = true; openImport(d.unreviewed); }
       if (d.new?.length && state.canEdit) offerNew(d.new);
+      if (d.expired?.length) remindExpired(d.expired);
       syncTrophies();
     }
     accountsPoll = setTimeout(run, d?.running || fast ? 4000 : 120000);
   };
   accountsPoll = setTimeout(run, fast ? 2500 : 0);
+}
+/* a linked account whose sign-in ran out (PlayStation, Xbox) stops updating: say so once a day, not only in Settings */
+function remindExpired(list) {
+  const day = new Date().toDateString(), told = uiGet("expired_told", {});
+  const fresh = list.filter(s => told[s] !== day);
+  if (!fresh.length) return;
+  uiSet("expired_told", { ...told, ...Object.fromEntries(fresh.map(s => [s, day])) });
+  const names = fresh.map(s => SRC_LABEL[s] || s).join(" and "), many = fresh.length > 1;
+  toast(`Your ${names} sign-in ran out, so ${many ? "they stopped" : "it stopped"} updating. Link ${many ? "them" : "it"} again with a fresh code.`,
+    "err", { label: "Accounts", run: () => openSettings(false, "accounts") });
 }
 let offeredNew = "";
 function offerNew(items) {
@@ -464,16 +473,6 @@ function offerNew(items) {
   const n = items.length, bought = items.filter(i => !i.wishlist).length;
   toast(n === 1 ? `${items[0].name} just showed up on your ${SRC_LABEL[items[0].source] || ""} ${items[0].wishlist ? "wishlist" : "account"}.` : `${n} new games on your accounts${bought ? ` (${bought} bought)` : ""}.`,
     "party", { label: "Review", run: () => openImport(null, { fresh: items }) });
-}
-async function autoAdd(items) {
-  const res = await Promise.resolve(api?.import_games(items.map(c => ({ name: c.name, platform: c.platform, store_link: c.url })))).catch(() => null);
-  if (!res?.added?.length) return;
-  const srcs = [...new Set(items.map(c => SRC_LABEL[c.source] || c.source))];
-  const n = res.added.length;
-  try { FX.play.notify(); } catch {}
-  toast(n === 1 ? `New arrival! ${res.added[0]} just landed in your library from ${srcs.join(" and ")}.`
-    : `New arrivals! ${n} games from ${srcs.join(" and ")} just landed in your library: ${res.added.slice(0, 3).join(", ")}${n > 3 ? ` and ${n - 3} more` : ""}.`, "party");
-  sync(true);
 }
 async function syncTrophies() {
   // tick the sheet's 100% / Plat box when Steam or PlayStation says you've done it all
@@ -708,6 +707,48 @@ async function paintWaves() {
     <ul>${(w.highlights || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul>
     ${(w.hotfixes || []).slice().reverse().map(h => `<div class="hotfix ${h.current ? "now" : ""}"><b>Hotfix ${h.n}</b><small>${esc(h.v)} · ${esc(fmtDate(h.date))}${h.current ? " · you're here" : ""}</small>
       <ul>${(h.notes || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</details>`).join("");
+}
+
+/* ---------- Settings → About: what you use on this PC (2.5) ----------
+   A count of the tabs, game page tabs and features you open, kept on this PC only and never sent anywhere. After a few
+   weeks it shows what you never open, so a cleanup can drop it. Copy diagnostics includes it (names and counts only). */
+const USE_NAMES = {
+  home: "Home", backlog: "Backlog", modding: "Modding", modpacks: "Modding → Modpacks", modemu: "Modding → Emulation", modretro: "Retro Bay",
+  played: "Completed", library: "Library", wishlist: "Wishlist", ranking: "Top 100", stats: "History", timeline: "History → Timeline",
+  hunt: "History → Achievements", friends: "Friends", shelf: "Books → Shelf", books: "Books → All books", bookyears: "Books → Read",
+  breaking: "News", leaks: "Leaks and rumors", yours: "News → Your games",
+  "page:overview": "Game page", "page:ratings": "Game page → Ratings", "page:dlc": "Game page → DLC", "page:milestones": "Game page → Milestones",
+  "page:watch": "Game page → Watch", "page:wiki": "Game page → Wiki", "page:news": "Game page → News", "page:edit": "Modify",
+  play: "Play button", walk: "Walk the shelves", idle: "Card idling", claude: "Ask Claude", whatnext: "What should I play?",
+  review: "Year in review", bigpic: "Big Picture",
+};
+function noteUse(k) {
+  if (!USE_NAMES[k] || !state.settings.ui_state) return;     // not before your settings have loaded, so nothing else in ui_state is lost
+  const u = uiGet("usage", null), n = { ...(u?.n || {}) };
+  n[k] = (n[k] || 0) + 1;
+  uiSet("usage", { since: u?.since || Date.now(), n });
+}
+function usageParts() {
+  const u = uiGet("usage", null);
+  if (!u?.since) return null;
+  const n = u.n || {};
+  return { since: new Date(u.since), days: Math.max(1, Math.round((Date.now() - u.since) / 864e5)),
+    used: Object.entries(n).filter(([k]) => USE_NAMES[k]).sort((a, b) => b[1] - a[1]), never: Object.keys(USE_NAMES).filter(k => !n[k]) };
+}
+/* for Copy diagnostics: one line, names and counts */
+function usageText() {
+  const u = usageParts();
+  if (!u) return "";
+  return `since ${isoDay(u.since)} (${u.days} d): ${u.used.map(([k, c]) => `${USE_NAMES[k]} ${c}`).join(", ")}${u.never.length ? `; never: ${u.never.map(k => USE_NAMES[k]).join(", ")}` : ""}`;
+}
+function paintUsage() {
+  const box = $("#usageBox");
+  if (!box) return;
+  const u = usageParts();
+  box.innerHTML = !u ? `<p class="fine">Nothing counted yet.</p>`
+    : `<p class="fine">Counted on this PC only, since ${esc(fmtDate(isoDay(u.since)))} (${u.days} ${u.days === 1 ? "day" : "days"}). Copy diagnostics includes it.</p>
+      <div class="usage">${u.used.slice(0, 12).map(([k, c]) => `<span class="use"><b>${c}</b>${esc(USE_NAMES[k])}</span>`).join("")}</div>
+      ${u.never.length ? `<p class="fine usage-never"><b>Never opened:</b> ${u.never.map(k => esc(USE_NAMES[k])).join(", ")}</p>` : ""}`;
 }
 
 /* ---------- weekly backups of the sheet, on this PC (backup.py) ---------- */

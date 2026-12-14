@@ -87,7 +87,7 @@ PREFS = ("native_titlebar", "pad_scroll", "smooth_scroll", "view_mode", "refresh
          "steam_cc", "ps_locale", "money", "auto_names", "scale", "ui_state", "eshop_country", "xbox_market", "classic", "my_goty", "fx_level", "close_to_tray", "reddit_subs", "leaks_blur",
          "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "backups", "assistant_model", "oled_care", "oled_dim",
          "simple_mode", "first_run_done", "hunting", "tray_now_playing", "events_off", "events_custom", "sale_stores", "news_outlets",
-         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "retro_drive")
+         "event_reminders", "holidays", "rom_sites", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "retro_drive", "play_slots")
 PRIVATE = ("sgdb_key", "sheet_key", "ambience_path")
 SECRET_SETTINGS = ("sgdb_key", "sheet_key")   # kept in the vault, not in settings.json
 SCRIPT_RETRY = 24 * 3600   # a connection script update Google refused is tried again, quietly, once a day
@@ -96,7 +96,7 @@ MACHINE_ONLY = ("emu_folder", "simple_mode", "first_run_done", "tray_now_playing
 # small things kept the same on all your PCs through your sheet's script (version 3)
 SHARED_PREFS = ("classic", "my_goty", "steam_cc", "ps_locale", "money", "auto_names", "eshop_country", "xbox_market", "ranking", "reddit_subs", "leaks_blur",
                 "goals", "reading", "price_alerts", "favorites", "backdrop", "drm_free", "side_groups", "hunting", "events_off", "events_custom",
-                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad")
+                "sale_stores", "news_outlets", "event_reminders", "holidays", "ps2_drive", "retro_night", "retro_plan", "retro_gsm_auto", "retro_gsm_bad", "play_slots")
 AUDIO_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".m4a": "audio/mp4", ".aac": "audio/aac",
                ".wav": "audio/wav", ".flac": "audio/flac", ".webm": "audio/webm"}
 COPY_LIMIT = 60 * 1024 * 1024  # smaller files are copied next to the settings, so moving the original doesn't break it
@@ -696,7 +696,7 @@ class Api:
     def edit(self, tab, row, name, changes, force=None):
         client = self._db()
         if not client:
-            return {"error": "Editing needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -723,14 +723,11 @@ class Api:
     def delete_item(self, tab, row, name):
         client = self._db()
         if not client:
-            return {"error": "Deleting needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             out = client.delete(tab, row, name)
         except Exception as e:
-            msg = str(e)
-            if "Unknown action" in msg:
-                msg = "Deleting needs the newest connection script. In Settings → Sheet & sources, copy the script into your sheet and deploy a new version."
-            return {"error": msg}
+            return {"error": str(e)}
         if not hasattr(self, "_deleted"):
             self._deleted = {}
         tok = secrets.token_hex(6)
@@ -760,7 +757,7 @@ class Api:
     def add_from_ranking(self, names):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -811,7 +808,7 @@ class Api:
     def add(self, tab, values, force=None):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -1026,9 +1023,11 @@ class Api:
 
     def account_data(self):
         try:
-            return self._accounts.match(self._sheet_games())
+            out = dict(self._accounts.match(self._sheet_games()))
         except Exception as e:
             return {"facts": {}, "candidates": [], "new": [], "error": str(e)}
+        out["expired"] = self._accounts.expired()   # the window says so once a day, not only in Settings → Accounts
+        return out
 
     def accounts_seen(self):
         self._accounts.mark_seen()
@@ -1058,7 +1057,7 @@ class Api:
         """Adds games found on your accounts to the sheet."""
         client = self._db()
         if not client:
-            return {"error": "Adding games needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         added, failed = [], []
         if not client.headers:
             client.read()
@@ -1413,7 +1412,7 @@ class Api:
     def add_modpack(self, p):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         if not client.headers:
             client.read()
         notes = f"{p.get('manager')} profile" + (f" · {p.get('mods')} mods" if p.get("mods") else "") + (f" · {p.get('detail')}" if p.get("detail") else "")
@@ -1539,14 +1538,15 @@ class Api:
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
     # ----- the optional Claude assistant (assistant.py): your own API key, off until you add one -----
-    def get_key(self):
+    # the assistant's own helpers start with _ so the page can't call them (pywebview exposes every public method)
+    def _assistant_key(self):
         return (self._vault.get("anthropic") or {}).get("key")
 
-    def model(self):
+    def _assistant_model(self):
         m = self._settings.get("assistant_model")
         return m if m in assistant.MODELS else assistant.DEFAULT_MODEL
 
-    def add_usage(self, model, u):
+    def _assistant_usage(self, model, u):
         all_ = dict(self._settings.get("assistant_usage") or {})
         month = time.strftime("%Y-%m")
         cur = dict(all_.get(month) or {})
@@ -1564,7 +1564,7 @@ class Api:
         use = self._settings.get("assistant_usage") or {}
         def total(mon):
             return round(sum(assistant.cost(m, u) for m, u in (use.get(mon) or {}).items()), 4)
-        return {"on": bool(self.get_key()), "model": self.model(), "models": {k: v["label"] for k, v in assistant.MODELS.items()},
+        return {"on": bool(self._assistant_key()), "model": self._assistant_model(), "models": {k: v["label"] for k, v in assistant.MODELS.items()},
                 "prices": {k: [v["in"], v["out"]] for k, v in assistant.MODELS.items()},
                 "month": {"cost": total(month), "asks": sum((u.get("asks") or 0) for u in (use.get(month) or {}).values()),
                           "tokens_in": sum((u.get("in") or 0) + (u.get("cache_read") or 0) + (u.get("cache_write") or 0) for u in (use.get(month) or {}).values()),
@@ -1583,7 +1583,7 @@ class Api:
         return self.assistant_status()
 
     def assistant_ask(self, convo, text):
-        if not self.get_key():
+        if not self._assistant_key():
             return {"error": "Add your Anthropic API key in Settings → Assistant first."}
         return self._assistant.ask(convo or assistant.new_id(), text or "")
 
@@ -1594,7 +1594,7 @@ class Api:
         self._assistant.forget(convo)
         return True
 
-    def tool(self, name, inp):
+    def _assistant_tool(self, name, inp):
         """The read-only tools the assistant can use (changes go through the page, after you confirm)."""
         games = self._sheet_games()
         facts = self._facts()
@@ -2176,9 +2176,6 @@ class Api:
         j = retro.JOBS.get(jid)
         return j.view() if j else None
 
-    def retro_jobs(self):
-        return [j.view() for j in retro.JOBS.values() if j.state == "running" or time.time() - j.t0 < 600]
-
     def retro_cancel(self, jid):
         j = retro.JOBS.get(jid)
         if j:
@@ -2418,14 +2415,6 @@ class Api:
             return {"items": out, "weights": retro_catalog.PLATFORM_WEIGHT, "deck_count": len(deck.map or {})}
         except Exception as e:
             return {"items": [dict(c, deck=None) for c in retro_catalog.CATALOG], "weights": retro_catalog.PLATFORM_WEIGHT, "error": str(e)}
-
-    def retro_deck(self, names):
-        """Runs on Deck labels for games in your library: [[platform, name], ...]."""
-        deck = self._retro()["deck"]
-        try:
-            return {f"{p}|{n}": deck.lookup(p, n) for p, n in (names or [])[:600]}
-        except Exception:
-            return {}
 
     def retro_session(self, game, action):
         """A play session on a real console: Masterlog can't see it, so you start and stop the clock (or the phone does)."""
@@ -2929,11 +2918,13 @@ class Api:
 
     def events_catalog(self):
         """Settings → Events: every event Masterlog follows by itself."""
+        import events
         return [{"key": k, "name": v["name"], "kind": v.get("kind", "Event"), "sale": bool(v.get("sale")), "store": v.get("store")}
                 for k, v in events.SERIES.items() if k != "steam_awards"]
 
     def event_source_check(self, url, words=""):
         """Before adding a source to one of your events: find its feed (or read the page) and show what it says."""
+        import events
         got = feeds.discover(url, "")
         if got.get("error"):
             return got
@@ -3205,12 +3196,6 @@ class Api:
             return "That folder isn't on this PC."
         os.startfile(p)
         return True
-
-    def open_sheet(self):
-        link = self._settings.get("sheet_url") or ""
-        if sheet.is_script_link(link):
-            return "Open the sheet from Google Drive."
-        return self.open(link) if link else "No sheet link yet."
 
     def toggle_big_picture(self):
         """Borderless fullscreen: no window frame, no taskbar."""
@@ -3679,7 +3664,7 @@ class Api:
         """Settings → Sheet → Try again."""
         client = self._script()
         if not client:
-            return {"error": "Connect your sheet first."}
+            return {"error": "Set up the connection script first (Settings → Sync & security)."}
         current = (self._script_info(client, force=True) or {}).get("v") or 10
         bundled = self._script_bundled()[0]
         if current >= bundled:

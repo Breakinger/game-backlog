@@ -67,12 +67,12 @@ HOSTS = {
     "itch.io": ("itch", "itch.io", "Your itch.io library"),
     "api.humble.com": ("bundles", "Humble Bundle", "Bundles in Deals"),
     "www.humblebundle.com": ("bundles", "Humble Bundle", "Bundles in Deals"),
-    "www.fanatical.com": ("fanatical", "Fanatical", "Bundles in Deals"),
 }
 # wiki farms whose game wikis are guessed from the game's name: a guess with no wiki behind it is a missing page,
 # not the site being down (Fextralife has no catch-all address, so a wrong guess doesn't resolve at all)
 WIKI_FARMS = {".wiki.fextralife.com": "wiki.fextralife.com"}
 DAY = 86400
+STALE = 2 * DAY   # a failure with no request since then for this long is old news
 
 
 def _source(host):
@@ -194,11 +194,14 @@ class Health:
             ok_t, fail_t = e.get("ok_t") or 0, e.get("fail_t") or 0
             failing = fail_t > ok_t
             since = e.get("fail_since") or fail_t
-            status = "failing" if failing and now - since > DAY else "trouble" if failing else "ok"
+            # failed once, then nothing asked it again for days (a Modding icon, one news link, a wiki you opened once):
+            # that says nothing about now, so it doesn't count as a source that stopped working
+            status = ("stale" if failing and now - fail_t > STALE else "failing" if failing and now - since > DAY
+                      else "trouble" if failing else "ok")
             out.append({"key": key, "name": e.get("name") or key, "what": e.get("what") or "", "status": status,
                         "ok_t": ok_t or None, "fail_t": fail_t or None, "since": since if failing else None,
                         "err": e.get("err") if failing else None, "last_err": e.get("err")})
-        order = {"failing": 0, "trouble": 1, "ok": 2}
+        order = {"failing": 0, "trouble": 1, "stale": 2, "ok": 3}
         out.sort(key=lambda s: (order[s["status"]], s["name"].lower()))
         return {"sources": out, "alert": any(s["status"] == "failing" for s in out)}
 

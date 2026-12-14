@@ -25,7 +25,7 @@
       link: k % 3 === 1 ? "https://example.com/article" : "", domain: k % 3 === 1 ? "example.com" : "", comments: 120 })) };
   }
   window.pywebview = { api: {
-    get_settings: async () => ({ intro: !window.SKIP_INTRO, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
+    get_settings: async () => ({ intro: !window.SKIP_INTRO, ui_state: {}, sound_on: true, ambient_volume: .35, fx_volume: .5, sheet_url: "https://script.google.com/macros/s/x/exec", refresh_minutes: 2, has_sgdb_key: false, connected: true, link_kind: "script", version: "1.0.4", view_mode: window.MOCK_MODE || "covers" }),
     save_settings: async s => s, set_pref: async () => true,
     book_recap: async (b, page, pages) => ({ source: "Wikipedia", url: "https://en.wikipedia.org/wiki/x", share: page / (pages || 1), parts: page ? [{ title: "Book one", text: "The hero arrives on a desert planet.\n\nA betrayal follows." }] : [], previously: [], none: page ? null : "Add the page you're on." }),
     installed: async () => wait({ found: 3, stores: ["steam", "gog"], games: { "Hollow Knight": [{ store: "steam", platform: "Steam", id: "367520", via: "steam", last: Math.floor(Date.now() / 1000 - 3 * 86400) }, { store: "gog", platform: "GOG", id: "1", via: "heroic" }], "Hades": [{ store: "steam", platform: "Steam", id: "1145360", via: "steam", last: Math.floor(Date.now() / 1000 - 4 * 86400) }],
@@ -258,11 +258,11 @@
         scan: (root || "E:\\") === "E:\\" ? { root: "E:\\", games, ps1: [{ file: "Spyro.VCD", title: "Spyro", size: 5e8, library: null, flags: window.__ps1Flags || [] }], vmc: ["generic_0.bin"], pops_ready: !!window.__popsReady, total: 128e9, free } : null,
         optical: [{ root: "D:\\", letter: "D", label: "", has_disc: true }], windows: true, presets: RETRO_PRESETS,
         backups: [{ name: "2026-12-10 21-04", files: 2, size: 16.8e6, t: Date.now() / 1000 - 86400 }], gsm_modes: { 8: "480p", 9: "576p", 10: "720p", 11: "1080i" }, emu_root: "D:\\Emulation" }; })(), 150),
-    retro_picks: async () => wait(RETRO_PICKS, 200), retro_deck: async () => ({}),
+    retro_picks: async () => wait(RETRO_PICKS, 200),
     retro_pick: async kind => window.__retroPick === null ? null : ({ path: kind === "ps1" ? "C:\\Games\\Spyro.cue" : kind === "elf" ? "C:\\POPSTARTER.ELF" : kind === "pak" ? "C:\\POPS_IOX.PAK" : "C:\\Games\\Sonic Heroes.iso", kind: kind === "ps1" ? "ps1" : "ps2", title: "Sonic Heroes", serial: "SLUS-20718", region: "NTSC-U", media: "DVD", size: 1.6e9, library: null, patched: false, udf: true }),
     retro_install: async () => { window.__retroAdded = (window.__retroAdded || 0) + 1; return { id: "install1", kind: "install", title: "Sonic Heroes", state: "running", pct: 0 }; },
     retro_job: async id => { const n = (window.__retroTicks = (window.__retroTicks || 0) + 1); return n < 3 ? { id, kind: "install", title: "Sonic Heroes", state: "running", pct: n * 40, left: 30, step: "Copying" } : { id, kind: "install", title: "Sonic Heroes", state: "ok", pct: 100, result: { title: "Sonic Heroes", cover: true } }; },
-    retro_jobs: async () => [], retro_cancel: async () => ({ ok: true }), retro_remove: async (r, f) => { window.__retroRemoved = f; return { ok: true }; }, retro_covers: async () => ({ id: "covers1", kind: "covers", title: "Covers", state: "running", pct: 0 }),
+    retro_cancel: async () => ({ ok: true }), retro_remove: async (r, f) => { window.__retroRemoved = f; return { ok: true }; }, retro_covers: async () => ({ id: "covers1", kind: "covers", title: "Covers", state: "running", pct: 0 }),
     retro_gsm: async (r, st, mode) => { window.__retroGsm = [st, mode]; return { ok: true, on: mode !== null && !window.__gsmOff, label: "576p" }; }, retro_widescreen: async (r, st, on) => ({ ok: true }),
     retro_disc: async () => ({ kind: "ps2", title: "Sonic Heroes", serial: "SLUS-20718", region: "NTSC-U", library: null }), retro_rip: async () => ({ id: "rip1", kind: "rip", title: "Sonic Heroes", state: "running", pct: 0 }),
     retro_check: async () => ({ id: "check1", kind: "check", title: "Check", state: "running", pct: 0 }), retro_burn: async (p, l, c, m) => { window.__retroBurn = [p, l, c, m]; return { id: "burn1", kind: "burn", title: "Sonic Heroes", state: "running", pct: 0 }; },
@@ -274,6 +274,6 @@
     add_modpack: async () => wait({ ok: true }), candidate_cover: async n => art(n, 3), hide_games: async () => ({ hidden: [] }), hidden_games: async () => [],
     dlc_marks: async () => ({}), mark_dlc: async (g, d, o) => ({ [g]: { [d]: o } }), refresh_game: async () => true,
     save_ranking: async l => wait({ ok: true, where: "sheet" }), open_inside: async () => ({ ok: true }), reddit_window: async () => { window.__ml_reddit_window = (window.__ml_reddit_window || 0) + 1; return { ok: true }; }, browse_itch: async () => ({ ok: true }), itch_added: async () => [],
-    connection_script: async () => "// script", retry_script_update: async () => wait(window.SCRIPT_RETRY || { error: "Google hasn't allowed the script to update itself yet." }, 300), clear_covers: async () => true, open: async () => true, open_sheet: async () => true,
+    connection_script: async () => "// script", retry_script_update: async () => wait(window.SCRIPT_RETRY || { error: "Google hasn't allowed the script to update itself yet." }, 300), clear_covers: async () => true, open: async () => true,
   } };
 })();

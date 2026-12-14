@@ -32,7 +32,7 @@ function render() {
   try { noteSlow("draw", performance.now() - t0); } catch {}
   if (selection.size) paintSelection();
   if (fk && (!document.activeElement || document.activeElement === document.body)) {
-    const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero"));
+    const el = [...document.querySelectorAll(`#view ${fk}, #tabs ${fk}`)].find(x => !x.closest(".hero, .quest-case"));
     el?.focus({ preventScroll: true });
   }
 }
@@ -59,7 +59,7 @@ function renderView() {
   else v.innerHTML = libraryHTML();
   activateArt(v);
   drainLazy(v);
-  if (state.view === "home") { updateHero(heroGame(), true); fillWhatsNew(); fillGotyHome(); loadEvents(); }
+  if (state.view === "home") { fillSlots(); fillWhatsNew(); fillGotyHome(); loadEvents(); }
   if (state.view === "stats") { fillGotyHistory(); loadVirtualArt(v); }
   if (state.view === "friends" || state.view === "home") loadFriends();
   if (state.view === "friends" && !familyState.data) loadFamily().then(() => { if (state.view === "friends" && familyState.data?.linked) bgRender(); });
@@ -68,9 +68,9 @@ function renderView() {
 
 function welcomeHTML() {
   if (state.error) {
-    return `<div class="welcome"><h1>Connect your sheet</h1>
-      <p>The app couldn't read your sheet: ${esc(state.error)}</p>
-      <p class="intro">Open Settings and follow "How to connect your sheet". It takes about two minutes, and your sheet stays private.</p>
+    return `<div class="welcome"><h1>Couldn't open your library</h1>
+      <p>${esc(state.error)}</p>
+      <p class="intro">Open Settings → Sync &amp; security to check the connection, or restart Masterlog.</p>
       <div class="actions"><button class="primary" id="wSettings">Open settings</button></div></div>`;
   }
   if (!state.settings.sheet_url && api) {
@@ -79,7 +79,7 @@ function welcomeHTML() {
       <form class="welcome-link" id="wLinkForm"><input id="wLink" type="url" required placeholder="https://script.google.com/macros/s/…/exec" aria-label="Your sheet's Masterlog link"><button class="primary" type="submit">Connect</button></form>
       <div class="actions"><button class="ghost" id="wPair">Copy over Wi-Fi from my other PC instead</button><button class="ghost" id="wSettings">First time: set up the sheet</button></div></div>`;
   }
-  return `<div class="welcome"><h1>Loading your backlog</h1><p class="intro">Reading the sheet…</p></div>`;
+  return `<div class="welcome"><h1>Loading your library</h1><p class="intro">One moment…</p></div>`;
 }
 function bindWelcome() {
   $("#wSettings")?.addEventListener("click", () => openSettings(true));
@@ -187,7 +187,7 @@ function paintPair(st) {
 function pairSummary(s) {
   if (!s) return "";
   const keys = (s.keys || []).map(k => ({ steam: "Steam", psn: "PlayStation", igdb: "IGDB", youtube: "YouTube", ebay: "eBay", reddit: "Reddit", nexus: "Nexus Mods" }[k] || k));
-  return [s.sheet ? "Your sheet connection" : "", keys.length ? `${keys.join(", ")} keys` : "", s.covers ? `${s.covers} cover${s.covers > 1 ? "s" : ""} you picked` : "", s.audio ? "your ambience track" : ""].filter(Boolean).join(", ") + " came over. Restart to load it all.";
+  return [s.sheet ? "Your sync connection" : "", keys.length ? `${keys.join(", ")} keys` : "", s.covers ? `${s.covers} cover${s.covers > 1 ? "s" : ""} you picked` : "", s.audio ? "your ambience track" : ""].filter(Boolean).join(", ") + " came over. Restart to load it all.";
 }
 
 function homeHTML() {
@@ -197,43 +197,12 @@ function homeHTML() {
         <button class="more" data-go="${s.view}" data-shelf="${i}">See all</button>${s.title === "Modpacks" ? `<button class="more" data-modgo="modpacks">Open in Modding</button>` : ""}</div>
       ${lazyCases(s.items, "shelf-row", 10)}
     </section>`).join("");
-  // the slim hero and Recent games sit at the top, then events and what's new; Game of the Year comes after them
+  // your Playing slots and Recent games sit at the top, then events and what's new; Game of the Year comes after them
   const cut = rows.indexOf("</section>") + "</section>".length;
   const goty = `<section class="gotyhome ${uiGet("goty_folded") ? "folded" : ""}" id="gotyHome" hidden></section>`;
   const bar = `<section class="homebar"><button class="ghost small" data-nextpick>What should I play?</button>${goalChip()}${friendChip()}${reviewBanner()}</section>`;
   const top = rows.startsWith("<section class=\"shelf recentshelf") ? rows.slice(0, cut) : "", rest = top ? rows.slice(cut) : rows;
-  return `${bar}<section class="evremind" id="evRemind" hidden></section><section class="hero slim"><div class="hero-bg" id="heroBg"></div><div id="heroCase"></div><div id="heroText"></div></section>${top}<section class="season" id="seasonHome" hidden></section><section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
-}
-
-function updateHero(g, force) {
-  if (!g || state.view !== "home") return;
-  if (!force && $("#heroText")?.dataset.id === String(g.id)) return;
-  const st = statusOf(g);
-  const kicker = g.status === "Playing" ? "Now playing" : st === "Paused" ? "Paused" : g.status === "Wishlist" ? "On your wishlist" : g.status === "Completed" ? "Finished" : st === "Second chance" ? "Waiting for a second chance" : "In your library";
-  const facts = [];
-  if (g.completed) facts.push(`Finished <b>${fmtDate(g.completed)}</b> (${daysAgoLabel(g.completed)})`);
-  if (g.hours_text) facts.push(`<b>${esc(g.hours_text)}</b> hours`);
-  if (g.score != null) facts.push(`Your score <b>${scoreText(g.score)}</b>`);
-  if (g.runs > 1) facts.push(`<b>${g.runs}</b> runs`);
-  if (g.genre) facts.push(esc(g.genre));
-  $("#heroCase").innerHTML = caseHTML(g, { noLabel: true });
-  activateArt($("#heroCase"));
-  const t = $("#heroText");
-  t.dataset.id = g.id;
-  t.innerHTML = `<div class="hero-kicker">${kicker}</div><h1>${esc(g.name)}</h1>
-    <div class="pills">${pillsHTML(g)}</div>
-    <div class="facts">${facts.map(f => `<span>${f}</span>`).join("")}</div>
-    <div class="scores" id="heroScores"></div>
-    <div class="actions" id="heroActions"><button class="primary" data-open="${g.id}" data-kind="game">Details</button></div>`;
-  loadCover(g).then(uri => { const bg = $("#heroBg"); if (bg && $("#heroText")?.dataset.id === String(g.id)) bg.style.backgroundImage = uri ? `url("${uri}")` : `linear-gradient(120deg, ${plat(g.platform).chip}, transparent)`; });
-  Promise.resolve(api?.links(g)).then(links => {
-    const box = $("#heroActions");
-    if (!links || !box || $("#heroText")?.dataset.id !== String(g.id)) return;
-    links.filter(l => l.primary).slice(0, 1).forEach(l => box.insertAdjacentHTML("afterbegin", `<button class="primary" data-url="${esc(l.url)}">${esc(l.label)}</button>`));
-    box.querySelector("[data-open]").className = "ghost";
-  }).catch(() => {});
-  clearTimeout(updateHero.t);
-  updateHero.t = setTimeout(() => getRatings(g).then(r => { const box = $("#heroScores"); if (box && $("#heroText")?.dataset.id === String(g.id)) box.innerHTML = miniScoresHTML(r); }), 350);
+  return `${bar}<section class="evremind" id="evRemind" hidden></section>${slotsHTML()}${top}<section class="season" id="seasonHome" hidden></section><section class="events" id="eventsHome" hidden></section><section class="whatsnew" id="whatsNew" hidden></section>${goty}${rest}`;
 }
 
 function pillsHTML(g) {
@@ -247,7 +216,7 @@ function pillsHTML(g) {
   if (up) out.push(`<span class="pill ${up.startsWith("Free") ? "pill-free" : "pill-paid"}">${esc(up)}</span>`);
   if (state.updated[g.name]) out.push(state.updated[g.name].major ? `<span class="pill pill-major">${esc(state.updated[g.name].major)}</span>` : `<span class="pill pill-fresh">Newly updated!</span>`);
   if (g.type === "Live service") out.push(`<span class="pill pill-live">● Live service</span>`);
-  if (g.type === "Modded") out.push(`<span class="pill pill-mod">Modded</span>`);
+  if (g.type === "Modded") out.push(`<span class="pill pill-mod">Modpack</span>`);
   const f = factsOf(g);
   if (f.complete === "Platinum" || (g.platinum && CONSOLES.has(g.platform))) out.push(`<span class="pill pill-plat">◆ Platinum</span>`);
   else if (f.complete || g.platinum) out.push(`<span class="pill pill-ach">★ 100%</span>`);
@@ -307,7 +276,7 @@ function gameListHTML(list) {
         <td><span class="platpill" style="background:${p.chip};color:${p.chipText}">${esc(g.platform)}</span></td>
         ${td("Play on", `<td class="muted">${CONSOLES.has(g.platform) ? "" : esc(g.play_on)}</td>`)}<td class="muted">${esc(g.format)}</td>
         ${td("Upgrade", `<td>${g.upgrade && g.upgrade !== "No upgrade" ? `<span class="upgcell ${g.upgrade.startsWith("Free") ? "free" : "paid"}">${esc(g.upgrade)}</span>` : ""}</td>`)}
-        <td>${cellBool(g.dlc_owned)}${g.dlc_done ? `<span class="tick on small">done</span>` : ""}</td>${td("100%", `<td>${played(g) ? cellBool(g.platinum) : ""}</td>`)}<td>${cellBool(g.modded)}</td>
+        <td>${cellBool(g.dlc_owned)}${g.dlc_done ? `<span class="tick on small">done</span>` : ""}</td>${td("100%", `<td>${played(g) ? cellBool(g.platinum) : ""}</td>`)}<td>${cellBool(playedModded(g))}</td>
         ${td("Runs", `<td class="num">${g.runs || ""}</td>`)}${td("Hours", `<td class="num">${esc(g.hours_text)}</td>`)}
         ${td("Score", `<td class="num">${g.score != null ? `<span class="scorecell" style="--s:${g.score / 10}">${scoreText(g.score)}</span>` : ""}</td>`)}
         <td class="muted clip">${esc(g.genre)}</td></tr>`;
@@ -393,6 +362,8 @@ function filtered() {
   list.sort(sorts[f.sort] || byPrio);
   return f.plats.size ? list : collapse(list);   // filtering by platform shows every copy on that platform
 }
+/* finished replays and planned reruns sat side by side as "Replays" and "Reruns" and read as one thing (2.5) */
+const RUN_LABELS = { Replays: "Replayed", Reruns: "Planned runs" };
 const multi = (set, name, options, labels = {}) => `<div class="seg multi" data-multi="${name}"><button aria-pressed="${!set.size}" data-v="All">All</button>${options.map(o => `<button aria-pressed="${set.has(o)}" data-v="${esc(o)}">${esc(labels[o] || o)}</button>`).join("")}</div>`;
 const seg = (obj, name, options) => `<div class="seg" data-seg="${name}">${options.map(o => `<button aria-pressed="${obj[name] === o}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`;
 /* one cover size for every tab (2.2.3): the button in the top bar opens it */
@@ -505,7 +476,7 @@ function backlogHTML() {
 }
 function libraryHTML() {
   const f = state.filter;
-  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : [...(Object.keys(installState.games).length ? ["Installed"] : []), "Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
+  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : [...(Object.keys(installState.games).length ? ["Installed"] : []), "Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", ...(f.status.has("Modpacks") || state.games.some(g => g.type === "Modded") ? ["Modpacks"] : []), "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
   const list = filtered();
   const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio + !!f.related;
   const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : "",
@@ -515,12 +486,11 @@ function libraryHTML() {
         <input class="search" id="search" type="search" placeholder="Search games, genres, studios" value="${esc(f.q)}">
         <select class="pick" id="sort">${[["priority", "Sort by priority"], ["name", "Sort by name"], ["score", "Sort by score"], ["played", "Recently played"], ["recent", "Recently finished"], ["hours", "Most hours"], ["newest", "Newest release"], ["oldest", "Oldest release"], ["platform", "Sort by platform"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${modeSwitch()}
-        <button class="ghost small walkbtn" data-walk title="Walk through your library (Ctrl+L)">Walk the shelves</button>
         <span class="total">${list.length} ${list.length === 1 ? "game" : "games"}</span>
         ${active ? `<button class="ghost small" id="clearFilters">Clear filters (${active})</button>` : ""}
-        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : `<button class="ghost small" data-modgo="modpacks">Modpacks</button>`}` : ""}
+        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : ""}` : ""}
       </div>
-      ${statuses.length ? `<div class="line frow frow-status">${multi(f.status, "status", statuses)}</div>` : ""}
+      ${statuses.length ? `<div class="line frow frow-status">${multi(f.status, "status", statuses, RUN_LABELS)}</div>` : ""}
       <div class="line frow frow-heat">${multi(f.prio, "prio", [...Object.keys(PRIO_ORDER), "None"], { None: "No priority" })}${multi(f.formats, "formats", ["Physical", "Digital"])}</div>
       <div class="line frow frow-plats">${platPicker(f)}</div>
       ${pinned ? `<div class="line">${pinned}</div>` : ""}
@@ -647,7 +617,7 @@ function wishFindResults() {
       <div class="wfart ${it.source === "IGDB" && !it.sources.includes("Steam") ? "tall" : ""}">${it.image ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(it.image)}" onerror="this.remove()">` : ""}</div>
       <div class="wfinfo"><b>${esc(it.name)}</b><small>${esc([when, it.platforms.map(p => plat(p).label).join(", ")].filter(Boolean).join(" · "))}</small><small class="wfsrc">${esc(it.sources.join(" + "))}</small></div>
       ${have ? `<span class="wfhave">In Masterlog</span>` : `<div class="wfadd"><select data-wfplat="${i}" aria-label="Platform">${plats.map(p => `<option value="${esc(p)}" ${p === pick ? "selected" : ""}>${esc(plat(p).label)}</option>`).join("")}</select>
-        <button type="button" class="primary small" data-wfadd="${i}" ${state.canEdit ? "" : "disabled title=\"Needs the sheet connection\""}>Add to wishlist</button></div>`}
+        <button type="button" class="primary small" data-wfadd="${i}" ${state.canEdit ? "" : "disabled title=\"Your library hasn't opened yet\""}>Add to wishlist</button></div>`}
     </div>`;
   }).join("")}</div>${note}`;
 }

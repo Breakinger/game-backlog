@@ -94,15 +94,15 @@ def cost(model, usage):
 
 class Assistant:
     def __init__(self, host):
-        """host: the Masterlog API object. It gives get_key(), model(), tool(name, input) for read tools,
-        and add_usage(model, usage)."""
+        """host: the Masterlog API object. It gives _assistant_key(), _assistant_model(), _assistant_tool(name, input) for read tools,
+        and _assistant_usage(model, usage)."""
         self.host = host
         self.convos = {}         # id -> {"messages": [...], "pending": {tool_use_id: {...}}, "t": time}
         self.lock = threading.Lock()
 
     def _client(self):
         import anthropic
-        key = self.host.get_key()
+        key = self.host._assistant_key()
         if not key:
             raise PermissionError("Add your Anthropic API key in Settings → Assistant first.")
         return anthropic.Anthropic(api_key=key, max_retries=2, timeout=90)
@@ -130,7 +130,7 @@ class Assistant:
 
     def _run(self, convo_id):
         c = self.convos[convo_id]
-        model = self.host.model()
+        model = self.host._assistant_model()
         actions, texts = [], []
         try:
             client = self._client()
@@ -138,7 +138,7 @@ class Assistant:
                 resp = client.messages.create(model=model, max_tokens=4000, system=SYSTEM, tools=TOOLS, messages=c["messages"],
                                               cache_control={"type": "ephemeral"})
                 u = resp.usage
-                self.host.add_usage(model, {"in": u.input_tokens or 0, "out": u.output_tokens or 0,
+                self.host._assistant_usage(model, {"in": u.input_tokens or 0, "out": u.output_tokens or 0,
                                             "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
                                             "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0})
                 if resp.stop_reason == "refusal":
@@ -160,7 +160,7 @@ class Assistant:
                         pending[b.id] = {"id": b.id, "tool": b.name, "input": inp}
                         continue
                     try:
-                        out = self.host.tool(b.name, inp)
+                        out = self.host._assistant_tool(b.name, inp)
                         if isinstance(out, dict) and out.get("_action"):
                             actions.append(out.pop("_action"))
                         results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, ensure_ascii=False, default=str)[:12000]})

@@ -39,9 +39,8 @@ def test_a_sale_shows_the_wishlist_games_it_covers(page):
     home(page)
     # favourites and the top 10 are sent along, so Masterlog watches for their own events
     assert isinstance(page.evaluate("window.__follow"), list)
-    i = page.evaluate("eventState.data.events.findIndex(e => e.id === 'konami')")
-    assert i >= 0
-    card = page.locator(f".ev[data-ev='{i}']")
+    assert page.evaluate("homeEvents().some(e => e.id === 'konami')")
+    card = page.locator(".ev[data-ev='konami']")
     names = card.locator(".ev-sale .ev-nom b").all_inner_texts()
     # only wishlist games in the sale (appids 100, 103, 106, 109 in the stand-in) that Steam has discounted
     want = page.evaluate("""state.games.filter(g => g.status === 'Wishlist' && [100, 103, 106, 109].includes(dealState.data.games[g.name]?.appid) && dealState.data.games[g.name]?.steam?.discount > 0).map(g => g.name)""")
@@ -76,6 +75,28 @@ def test_reminders_on_home(page):
     assert "tga" in page.evaluate("window.__remindIds")
     tga.locator("[data-evhide]").click()
     assert box.locator(".evr", has_text="The Game Awards 2026").count() == 0
+    ok(page)
+
+
+
+def test_each_event_once_on_home(page):
+    """2.5: the strip at the top shows live and next events, the Events section the rest; Details moves an event
+    from the strip into the section as a full card."""
+    page.evaluate("state.settings.event_reminders = {}; uiSet('remind_hidden', {}); eventState.opened.clear(); 1")
+    home(page)
+    strip = page.evaluate("[...document.querySelectorAll('#evRemind .evr')].map(x => x.dataset.evr)")
+    section = page.evaluate("[...document.querySelectorAll('#eventsHome .ev')].map(x => x.dataset.ev)")
+    assert "sop" in strip and "konami" in section
+    assert not set(strip) & set(section)
+    page.locator("#evRemind .evr[data-evr='sop'] [data-evshow]").click()
+    page.wait_for_timeout(400)
+    assert page.locator("#evRemind .evr[data-evr='sop']").count() == 0
+    assert page.locator("#eventsHome .ev[data-ev='sop']").count() == 1
+    assert page.evaluate("homeEvents()[eventState.i].id") == "sop"
+    # with reminders off there's no strip, so the section has every event
+    page.evaluate("state.settings.event_reminders = { off: true }; fillEvents(); 1")
+    assert page.evaluate("homeEvents().length === eventState.data.events.length && document.querySelector('#evRemind').hidden")
+    page.evaluate("state.settings.event_reminders = {}; eventState.opened.clear(); fillEvents(); 1")
     ok(page)
 
 
