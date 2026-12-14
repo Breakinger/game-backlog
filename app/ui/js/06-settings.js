@@ -338,9 +338,7 @@ async function saveSettings() {
     const r = await api.set_youtube_key(yk);
     if (r.error) toast(r.error, "err");
     else { state.settings.has_youtube = !r.removed; toast(r.removed ? "YouTube key removed." : "YouTube API connected.", "ok"); }
-    f.youtube_key.value = ""; f.reddit_id.value = "";
-  $("#redditState").textContent = st.has_reddit ? "Reddit app connected. Type a single space and Save to remove it." : "Only needed if Leaks, Marvel & DC or the deal subreddits won't load.";
-  $("#redditState").className = st.has_reddit ? "ok" : "";
+    f.youtube_key.value = "";
   }
   scheduleRefresh();
   sync(true);

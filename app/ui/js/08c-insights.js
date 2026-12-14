@@ -164,7 +164,7 @@ function nextPicks(mood = "any", time = "any", seed = 0) {
     const M = MOODS[mood];
     if (M?.re) { if (M.re.test(gen.join(" ")) || M.re.test(g.type || "")) s += 2; else s -= 1.5; }
     if (mood === "new") { if (gen.some(x => recentGenres.has(x))) s -= 1.5; else { s += 1; why.push("a change from what you played lately"); } }
-    if (typeof installedInfo === "function" && installedInfo(g)) { s += 0.6; why.push("installed on this PC"); }
+    if (installedOf(g).length) { s += 0.6; why.push("installed on this PC"); }
     // a little shuffle, so asking again gives new ideas
     s += (Math.sin((g.id + 1) * 9301 + seed * 49297) + 1) * (seed ? 1.1 : 0.15);
     return { g, s, why, left };
@@ -180,7 +180,7 @@ function nextHTML() {
     <div class="npchips"><small>Time</small>${Object.entries(TIMES).map(([k, t]) => chip("time", k, t.label)).join("")}</div>
     ${picks.length ? `<div class="nppicks">${picks.map(({ g, why, left }) => `<div class="nppick">${caseHTML(g, { sub: left == null ? `${Math.round(g.hours)} h in` : `about ${left} h ${g.hours ? "left" : "to finish"}` })}
       <div><b>${esc(g.name)}</b><ul>${(why.length ? why : ["fits what you asked for"]).slice(0, 3).map(w => `<li>${w}</li>`).join("")}</ul>
-      <div class="row">${typeof playButton === "function" ? playButton(g) : ""}<button type="button" class="ghost small" data-open="${g.id}" data-kind="game">Details</button></div></div></div>`).join("")}</div>`
+      <div class="row">${installedOf(g).length ? `<button type="button" class="playbtn mini" data-play="${g.id}">${PLAY_SVG}<span>Play</span></button>` : ""}<button type="button" class="ghost small" data-open="${g.id}" data-kind="game">Details</button></div></div></div>`).join("")}</div>`
     : `<p class="muted">Nothing in your backlog fits that. Try another mood or length.</p>`}
     <p class="fine">Picked from your Library, Paused and Second chance games: priority, how you've scored similar games, series and studios you like, and how long each one runs (from IGDB when it knows, otherwise a guess by genre).</p>
     <div class="row"><button type="button" class="ghost" data-npshuffle>Other ideas</button><span class="spacer"></span><button type="button" class="primary" data-npclose>Close</button></div>`;

@@ -2929,11 +2929,13 @@ class Api:
 
     def events_catalog(self):
         """Settings → Events: every event Masterlog follows by itself."""
+        import events
         return [{"key": k, "name": v["name"], "kind": v.get("kind", "Event"), "sale": bool(v.get("sale")), "store": v.get("store")}
                 for k, v in events.SERIES.items() if k != "steam_awards"]
 
     def event_source_check(self, url, words=""):
         """Before adding a source to one of your events: find its feed (or read the page) and show what it says."""
+        import events
         got = feeds.discover(url, "")
         if got.get("error"):
             return got

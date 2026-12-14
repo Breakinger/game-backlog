@@ -575,6 +575,20 @@ def test_play_button_starts_an_installed_game(page):
     ok(page)
 
 
+def test_what_to_play_next_favours_installed_games_and_plays_them(page):
+    """2.4.3: the picks called helpers that had been renamed, so installed games got no boost and no Play button."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid, name = page.evaluate("""(() => { const g = nextPicks()[0].g;
+        installState.games[g.name] = [{ store: 'steam', platform: 'Steam', id: '1', via: 'steam' }]; return [g.id, g.name]; })()""")
+    assert page.evaluate(f"nextPicks().find(p => p.g.id === {gid}).why.includes('installed on this PC')")
+    page.evaluate("window.__played = null; openNext(); 1")
+    page.locator(f"#nextDialog .nppick:has([data-open='{gid}']) .playbtn.mini").click()
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.__played && window.__played[0]") == name
+    page.evaluate(f"delete installState.games[{name!r}]; $('#nextDialog').close(); 1")
+    ok(page)
+
+
 def test_drm_free_badge_and_modify_switch(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
     page.wait_for_timeout(300)

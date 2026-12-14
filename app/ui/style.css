@@ -2675,6 +2675,8 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 .playbtn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 26px 10px 20px; border: 0; border-radius: 6px; font: inherit; font-size: 18px; font-weight: 800; letter-spacing: .04em;
   color: #06210F; background: linear-gradient(180deg, #8CF5A4, #2FBF5A); box-shadow: 0 6px 20px rgba(47, 191, 90, .35); cursor: pointer; }
 .playbtn svg { width: 22px; height: 22px; }
+.playbtn.mini { padding: 6px 14px 6px 10px; gap: 6px; font-size: 14px; }
+.playbtn.mini svg { width: 16px; height: 16px; }
 .playbtn:hover { filter: brightness(1.08); box-shadow: 0 6px 26px rgba(47, 191, 90, .55); }
 .playbar small { color: var(--muted); }
 .playbar small .linkish.on { color: var(--ok); }
