@@ -315,6 +315,7 @@ let currentPanelTab = "overview";
 function showPanelTab(tab) {
   if (!panelItem) return;
   currentPanelTab = tab;
+  noteUse(`page:${tab}`);
   const item = findItem(panelItem.kind, panelItem.id);
   if (!item) return closePanel();
   document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.ptab === tab)));
@@ -854,6 +855,7 @@ function walkShrine() {
     }).catch(() => []) };
 }
 async function openWalk() {
+  noteUse("walk");
   const books = isBooks();
   const logos = books ? {} : await walkLogos().catch(() => ({}));
   if (state.catalog === "news") switchCatalog("games");

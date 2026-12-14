@@ -116,3 +116,14 @@ def test_a_network_hiccup_keeps_the_playstation_sign_in(monkeypatch):
     except PermissionError:
         pass
     assert a.vault["psn"]["refresh"] == "good-token"
+
+
+def test_diagnostics_lists_what_you_use():
+    """2.5: the window sends one line of tab and feature names with counts (Settings → About), and it's printed once."""
+    import diag
+    use = "since 2026-12-15 (3 d): Library 12, Home 9; never: Friends, Walk the shelves"
+    out = diag.report("2.5.0", {}, {}, {}, {"view": "home", "use": use})
+    assert f"Use on this PC: {use}" in out
+    window = next(line for line in out.splitlines() if line.startswith("Window:"))
+    assert "Library 12" not in window
+    assert "Use on this PC" not in diag.report("2.5.0", {}, {}, {}, {"view": "home", "use": ""})

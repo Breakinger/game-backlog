@@ -92,6 +92,7 @@ function reviewText(year) {
     ...(r.books.length ? [`${r.books.length} books read${r.pages ? `, ${r.pages} pages` : ""}`] : [])].join("\n");
 }
 function openReview(year = new Date().getFullYear()) {
+  noteUse("review");
   const d = sheetDialog("reviewDialog", "reviewdlg");
   d.innerHTML = `<div class="xbody">${reviewHTML(year)}</div>`;
   d.dataset.year = year;
@@ -263,7 +264,7 @@ function goalChip() {
 $("#view").addEventListener("click", e => {
   const r = e.target.closest("[data-review]"); if (r) { e.stopPropagation(); return openReview(+r.dataset.review); }
   const rh = e.target.closest("[data-reviewhide]"); if (rh) { uiSet("review_hidden", rh.dataset.reviewhide); rh.closest(".rbanner")?.remove(); return; }
-  if (e.target.closest("[data-nextpick]")) return openNext();
+  if (e.target.closest("[data-nextpick]")) { noteUse("whatnext"); return openNext(); }
   const ge = e.target.closest("[data-goaledit]"); if (ge) return editGoal(+ge.dataset.goaledit);
   if (e.target.closest("[data-go-stats]")) return go("stats");
 });

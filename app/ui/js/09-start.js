@@ -45,7 +45,7 @@ function uiDiag() {
   const ua = navigator.userAgent.match(/(Edg|Chrome|QtWebEngine)\/[\d.]+/g) || [];
   return { view: state.view, window: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`, dpr: devicePixelRatio, scale: state.settings?.scale || 1,
     engine: ua.join(" "), pads, games: state.games?.length || 0, books: state.books?.length || 0, big_picture: document.body.classList.contains("bigpic"), online: navigator.onLine,
-    layers_hint: document.querySelectorAll("#view .case").length, slow: slowLog.slice(-15) };
+    layers_hint: document.querySelectorAll("#view .case").length, slow: slowLog.slice(-15), use: usageText() };
 }
 async function copyDiagnostics(show) {
   const out = $("#diagText"), b = $("#diagCopy");

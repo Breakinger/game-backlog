@@ -14,7 +14,7 @@ function bindGlobal() {
   $("#updateBtn").addEventListener("click", installUpdate);
   $("#checkUpdates").addEventListener("click", () => checkForUpdate(true));
   $("#ambChoose").addEventListener("click", () => chooseAmbience(false));
-  $("#claudeBtn").addEventListener("click", () => { if (!state.canEdit) toast("Claude can suggest changes, but applying them needs the sheet connection (Settings)."); $("#claudeDialog").showModal(); });
+  $("#claudeBtn").addEventListener("click", () => { noteUse("claude"); if (!state.canEdit) toast("Claude can suggest changes, but applying them needs the sheet connection (Settings)."); $("#claudeDialog").showModal(); });
   $("#claudeCopy").addEventListener("click", async () => {
     const ask = $("#claudeAsk").value.trim();
     if (!ask) return toast("Write what you want first.", "err");
@@ -850,6 +850,7 @@ function coverChanged(g, uri, msg) {
   toast(msg, "ok");
 }
 async function toggleBigPicture() {
+  if (!document.body.classList.contains("bigpic")) noteUse("bigpic");
   const on = await Promise.resolve(api?.toggle_big_picture()).catch(() => null);
   document.body.classList.toggle("bigpic", !!on);
   try { FX.play.tab(); } catch {}
@@ -860,10 +861,11 @@ function switchCatalog(cat) {
   if (cat === "news") $("#newsDot").hidden = true;
   state.catalog = cat;
   state.view = cat === "books" ? "shelf" : cat === "news" ? "breaking" : "home";
+  noteUse(state.view);
   state.focusId = null;
   closePanel(); render(); $("#view").scrollTop = 0;
 }
-function go(v) { state.view = v; closePanel(); state.focusId = null; render(); $("#view").scrollTop = 0; }
+function go(v) { state.view = v; noteUse(v); closePanel(); state.focusId = null; render(); $("#view").scrollTop = 0; }
 function cycleTab(d) {
   const tabs = TABS[state.catalog].filter(t => t !== "|").map(t => t[0]);
   go(tabs[(tabs.indexOf(state.view) + d + tabs.length) % tabs.length]);

@@ -35,6 +35,7 @@ function playButtonHTML(g) {
 /* "Steam via Heroic", or for an emulated game "PCSX2 (PlayStation 2 ROM)" */
 const copyLabel = x => x.store === "emu" ? `${x.emulator || "an emulator"} (${x.system || "emulated"})` : `${STORE_NAME[x.store] || x.store}${VIA_NAME[x.via] && x.via !== x.store ? ` via ${VIA_NAME[x.via]}` : ""}`;
 async function playGame(g, store) {
+  noteUse("play");
   const c = installedOf(g);
   if (!c.length) return toast(`${g.name} isn't installed on this PC.`, "err");
   const pick = c.find(x => x.store === store) || c[0];

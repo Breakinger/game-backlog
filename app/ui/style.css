@@ -2475,6 +2475,12 @@ body.fx-off *, body.fx-off *::before, body.fx-off *::after { animation: none !im
 
 /* Settings → About: updates by wave */
 .wavehead { margin: 8px 0 0; font-weight: 600; }
+/* Settings → About: what you use on this PC (2.5) */
+#usageBox { margin: 6px 0 14px; }
+#usageBox .usage { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#usageBox .use { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; color: var(--silver); }
+#usageBox .use b { color: var(--text, #fff); font-variant-numeric: tabular-nums; }
+#usageBox .usage-never b { color: var(--silver); }
 .wavelist { display: grid; gap: 6px; }
 .wave { border: 1px solid var(--line); border-radius: 10px; background: rgba(6, 12, 31, .4); padding: 0 12px; }
 .wave.now { border-color: rgba(201, 182, 255, .55); }

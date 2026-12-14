@@ -127,7 +127,7 @@ function showSettingsTab(t) {
   if (t === "pad") padTester();
   if (t === "health") paintHealth();
   if (t === "logos") paintLogos();
-  if (t === "about") paintWaves();
+  if (t === "about") { paintWaves(); paintUsage(); }
 }
 /* which kind of controller, so hints show the letters printed on it */
 function padFamily(id = "") {
@@ -717,6 +717,48 @@ async function paintWaves() {
     <ul>${(w.highlights || []).map(h => `<li>${esc(h)}</li>`).join("")}</ul>
     ${(w.hotfixes || []).slice().reverse().map(h => `<div class="hotfix ${h.current ? "now" : ""}"><b>Hotfix ${h.n}</b><small>${esc(h.v)} · ${esc(fmtDate(h.date))}${h.current ? " · you're here" : ""}</small>
       <ul>${(h.notes || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</details>`).join("");
+}
+
+/* ---------- Settings → About: what you use on this PC (2.5) ----------
+   A count of the tabs, game page tabs and features you open, kept on this PC only and never sent anywhere. After a few
+   weeks it shows what you never open, so a cleanup can drop it. Copy diagnostics includes it (names and counts only). */
+const USE_NAMES = {
+  home: "Home", backlog: "Backlog", modding: "Modding", modpacks: "Modding → Modpacks", modemu: "Modding → Emulation", modretro: "Retro Bay",
+  played: "Completed", library: "Library", wishlist: "Wishlist", ranking: "Top 100", stats: "History", timeline: "History → Timeline",
+  hunt: "History → Achievements", friends: "Friends", shelf: "Books → Shelf", books: "Books → All books", bookyears: "Books → Read",
+  breaking: "News", leaks: "Leaks and rumors", yours: "News → Your games",
+  "page:overview": "Game page", "page:ratings": "Game page → Ratings", "page:dlc": "Game page → DLC", "page:milestones": "Game page → Milestones",
+  "page:watch": "Game page → Watch", "page:wiki": "Game page → Wiki", "page:news": "Game page → News", "page:edit": "Modify",
+  play: "Play button", walk: "Walk the shelves", idle: "Card idling", claude: "Ask Claude", whatnext: "What should I play?",
+  review: "Year in review", bigpic: "Big Picture",
+};
+function noteUse(k) {
+  if (!USE_NAMES[k]) return;
+  const u = uiGet("usage", null), n = { ...(u?.n || {}) };
+  n[k] = (n[k] || 0) + 1;
+  uiSet("usage", { since: u?.since || Date.now(), n });
+}
+function usageParts() {
+  const u = uiGet("usage", null);
+  if (!u?.since) return null;
+  const n = u.n || {};
+  return { since: new Date(u.since), days: Math.max(1, Math.round((Date.now() - u.since) / 864e5)),
+    used: Object.entries(n).filter(([k]) => USE_NAMES[k]).sort((a, b) => b[1] - a[1]), never: Object.keys(USE_NAMES).filter(k => !n[k]) };
+}
+/* for Copy diagnostics: one line, names and counts */
+function usageText() {
+  const u = usageParts();
+  if (!u) return "";
+  return `since ${isoDay(u.since)} (${u.days} d): ${u.used.map(([k, c]) => `${USE_NAMES[k]} ${c}`).join(", ")}${u.never.length ? `; never: ${u.never.map(k => USE_NAMES[k]).join(", ")}` : ""}`;
+}
+function paintUsage() {
+  const box = $("#usageBox");
+  if (!box) return;
+  const u = usageParts();
+  box.innerHTML = !u ? `<p class="fine">Nothing counted yet.</p>`
+    : `<p class="fine">Counted on this PC only, since ${esc(fmtDate(isoDay(u.since)))} (${u.days} ${u.days === 1 ? "day" : "days"}). Copy diagnostics includes it.</p>
+      <div class="usage">${u.used.slice(0, 12).map(([k, c]) => `<span class="use"><b>${c}</b>${esc(USE_NAMES[k])}</span>`).join("")}</div>
+      ${u.never.length ? `<p class="fine usage-never"><b>Never opened:</b> ${u.never.map(k => esc(USE_NAMES[k])).join(", ")}</p>` : ""}`;
 }
 
 /* ---------- weekly backups of the sheet, on this PC (backup.py) ---------- */

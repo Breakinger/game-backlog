@@ -7,6 +7,7 @@ const steamCap = a => `https://cdn.cloudflare.steamstatic.com/steam/apps/${a}/ca
 function hm(min) { const h = Math.floor((min || 0) / 60), m = (min || 0) % 60; return h ? `${h} h${m ? ` ${m} m` : ""}` : `${m} m`; }
 
 async function openCards() {
+  noteUse("idle");
   const d = $("#cardsDialog");
   if (!d.open) d.showModal();
   await paintCards();

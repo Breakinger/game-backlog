@@ -914,3 +914,18 @@ def test_goty_pick_asked_once_in_history(page):
     assert page.inner_text("#view").count(f"Choose your Game of {year}") == 1
     assert page.locator(f"#view .year[data-year='{year}'] .ygoty").count() == 1        # the year still shows the winner
     page.evaluate("state.settings.my_goty = window.__mine; render(); 1")
+
+
+def test_usage_count_in_about(page):
+    """2.5: Settings → About counts the tabs and features you open on this PC, lists what you never open,
+    and Copy diagnostics carries the same line."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); uiSet('usage', null); go('library'); go('library'); go('home'); 1")
+    page.wait_for_timeout(300)
+    page.evaluate("openSettings(false, 'about'); 1")
+    page.wait_for_timeout(500)
+    chips = page.eval_on_selector_all("#usageBox .use", "els => els.map(e => e.textContent.trim())")
+    assert chips[:2] == ["2Library", "1Home"], chips
+    never = page.inner_text("#usageBox .usage-never")
+    assert "Friends" in never and "Walk the shelves" in never and "Library" not in never
+    assert "Library 2, Home 1; never:" in page.evaluate("uiDiag().use")
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); 1")
