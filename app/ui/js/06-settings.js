@@ -723,7 +723,7 @@ const USE_NAMES = {
   review: "Year in review", bigpic: "Big Picture",
 };
 function noteUse(k) {
-  if (!USE_NAMES[k]) return;
+  if (!USE_NAMES[k] || !state.settings.ui_state) return;     // not before your settings have loaded, so nothing else in ui_state is lost
   const u = uiGet("usage", null), n = { ...(u?.n || {}) };
   n[k] = (n[k] || 0) + 1;
   uiSet("usage", { since: u?.since || Date.now(), n });
