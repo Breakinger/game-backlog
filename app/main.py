@@ -1539,14 +1539,15 @@ class Api:
 
     # ----- pages opened inside Masterlog (wikis, maps, itch.io) -----
     # ----- the optional Claude assistant (assistant.py): your own API key, off until you add one -----
-    def get_key(self):
+    # the assistant's own helpers start with _ so the page can't call them (pywebview exposes every public method)
+    def _assistant_key(self):
         return (self._vault.get("anthropic") or {}).get("key")
 
-    def model(self):
+    def _assistant_model(self):
         m = self._settings.get("assistant_model")
         return m if m in assistant.MODELS else assistant.DEFAULT_MODEL
 
-    def add_usage(self, model, u):
+    def _assistant_usage(self, model, u):
         all_ = dict(self._settings.get("assistant_usage") or {})
         month = time.strftime("%Y-%m")
         cur = dict(all_.get(month) or {})
@@ -1564,7 +1565,7 @@ class Api:
         use = self._settings.get("assistant_usage") or {}
         def total(mon):
             return round(sum(assistant.cost(m, u) for m, u in (use.get(mon) or {}).items()), 4)
-        return {"on": bool(self.get_key()), "model": self.model(), "models": {k: v["label"] for k, v in assistant.MODELS.items()},
+        return {"on": bool(self._assistant_key()), "model": self._assistant_model(), "models": {k: v["label"] for k, v in assistant.MODELS.items()},
                 "prices": {k: [v["in"], v["out"]] for k, v in assistant.MODELS.items()},
                 "month": {"cost": total(month), "asks": sum((u.get("asks") or 0) for u in (use.get(month) or {}).values()),
                           "tokens_in": sum((u.get("in") or 0) + (u.get("cache_read") or 0) + (u.get("cache_write") or 0) for u in (use.get(month) or {}).values()),
@@ -1583,7 +1584,7 @@ class Api:
         return self.assistant_status()
 
     def assistant_ask(self, convo, text):
-        if not self.get_key():
+        if not self._assistant_key():
             return {"error": "Add your Anthropic API key in Settings → Assistant first."}
         return self._assistant.ask(convo or assistant.new_id(), text or "")
 
@@ -1594,7 +1595,7 @@ class Api:
         self._assistant.forget(convo)
         return True
 
-    def tool(self, name, inp):
+    def _assistant_tool(self, name, inp):
         """The read-only tools the assistant can use (changes go through the page, after you confirm)."""
         games = self._sheet_games()
         facts = self._facts()

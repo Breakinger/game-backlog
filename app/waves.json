@@ -583,6 +583,16 @@
      "Phone stays connected: it no longer asks for an authenticator code every time you open it. Safari couldn't read back one of the keys Masterlog saved, so the phone forgot it was connected and was added again each time. Connect it one last time after this update",
      "Settings → Sync & security marks a device that was added more than once as an older copy, and Disconnect older copies removes them (one authenticator code each)"
     ]
+   },
+   {
+    "v": "2.4.3",
+    "date": "2026-12-14",
+    "notes": [
+     "Settings → Events shows the switches for The Game Awards, State of Play, Nintendo Direct and the other shows again, and checking a source for your own event works (both broke in 2.2.0)",
+     "What to play next favours games installed on this PC again, and gives them a Play button",
+     "Saving a YouTube key no longer stops halfway",
+     "Every release now runs all of Masterlog's tests and a code check first, builds wait for each other, and a version can't be reused or go backwards"
+    ]
    }
   ]
  }
