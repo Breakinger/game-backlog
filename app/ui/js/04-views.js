@@ -68,9 +68,9 @@ function renderView() {
 
 function welcomeHTML() {
   if (state.error) {
-    return `<div class="welcome"><h1>Connect your sheet</h1>
-      <p>The app couldn't read your sheet: ${esc(state.error)}</p>
-      <p class="intro">Open Settings and follow "How to connect your sheet". It takes about two minutes, and your sheet stays private.</p>
+    return `<div class="welcome"><h1>Couldn't open your library</h1>
+      <p>${esc(state.error)}</p>
+      <p class="intro">Open Settings → Sync &amp; security to check the connection, or restart Masterlog.</p>
       <div class="actions"><button class="primary" id="wSettings">Open settings</button></div></div>`;
   }
   if (!state.settings.sheet_url && api) {
@@ -79,7 +79,7 @@ function welcomeHTML() {
       <form class="welcome-link" id="wLinkForm"><input id="wLink" type="url" required placeholder="https://script.google.com/macros/s/…/exec" aria-label="Your sheet's Masterlog link"><button class="primary" type="submit">Connect</button></form>
       <div class="actions"><button class="ghost" id="wPair">Copy over Wi-Fi from my other PC instead</button><button class="ghost" id="wSettings">First time: set up the sheet</button></div></div>`;
   }
-  return `<div class="welcome"><h1>Loading your backlog</h1><p class="intro">Reading the sheet…</p></div>`;
+  return `<div class="welcome"><h1>Loading your library</h1><p class="intro">One moment…</p></div>`;
 }
 function bindWelcome() {
   $("#wSettings")?.addEventListener("click", () => openSettings(true));
@@ -187,7 +187,7 @@ function paintPair(st) {
 function pairSummary(s) {
   if (!s) return "";
   const keys = (s.keys || []).map(k => ({ steam: "Steam", psn: "PlayStation", igdb: "IGDB", youtube: "YouTube", ebay: "eBay", reddit: "Reddit", nexus: "Nexus Mods" }[k] || k));
-  return [s.sheet ? "Your sheet connection" : "", keys.length ? `${keys.join(", ")} keys` : "", s.covers ? `${s.covers} cover${s.covers > 1 ? "s" : ""} you picked` : "", s.audio ? "your ambience track" : ""].filter(Boolean).join(", ") + " came over. Restart to load it all.";
+  return [s.sheet ? "Your sync connection" : "", keys.length ? `${keys.join(", ")} keys` : "", s.covers ? `${s.covers} cover${s.covers > 1 ? "s" : ""} you picked` : "", s.audio ? "your ambience track" : ""].filter(Boolean).join(", ") + " came over. Restart to load it all.";
 }
 
 function homeHTML() {
@@ -617,7 +617,7 @@ function wishFindResults() {
       <div class="wfart ${it.source === "IGDB" && !it.sources.includes("Steam") ? "tall" : ""}">${it.image ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(it.image)}" onerror="this.remove()">` : ""}</div>
       <div class="wfinfo"><b>${esc(it.name)}</b><small>${esc([when, it.platforms.map(p => plat(p).label).join(", ")].filter(Boolean).join(" · "))}</small><small class="wfsrc">${esc(it.sources.join(" + "))}</small></div>
       ${have ? `<span class="wfhave">In Masterlog</span>` : `<div class="wfadd"><select data-wfplat="${i}" aria-label="Platform">${plats.map(p => `<option value="${esc(p)}" ${p === pick ? "selected" : ""}>${esc(plat(p).label)}</option>`).join("")}</select>
-        <button type="button" class="primary small" data-wfadd="${i}" ${state.canEdit ? "" : "disabled title=\"Needs the sheet connection\""}>Add to wishlist</button></div>`}
+        <button type="button" class="primary small" data-wfadd="${i}" ${state.canEdit ? "" : "disabled title=\"Your library hasn't opened yet\""}>Add to wishlist</button></div>`}
     </div>`;
   }).join("")}</div>${note}`;
 }

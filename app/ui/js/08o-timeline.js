@@ -158,7 +158,7 @@ function timelineHTML() {
     </header>
     ${calendarHTML(tl.year, days, moms)}
     ${dayDetailHTML(days, moms)}
-    ${!playLog.list.length ? `<p class="fine tlempty">${moms.size ? "Marked days come from your sheet's dates and the last time your accounts saw each game played. " : ""}Hours fill in from now on: games you start in an emulator from Masterlog are timed, hours your linked accounts add show up on the day they appear, and so do hours you type in Modify.</p>` : ""}
+    ${!playLog.list.length ? `<p class="fine tlempty">${moms.size ? "Marked days come from your library's dates and the last time your accounts saw each game played. " : ""}Hours fill in from now on: games you start in an emulator from Masterlog are timed, hours your linked accounts add show up on the day they appear, and so do hours you type in Modify.</p>` : ""}
     ${gantt || `<p class="fine tlempty">Each game gets a bar here from the day you start it. Set a game to Playing, or set Started on in Modify.</p>`}
   </div>`;
 }

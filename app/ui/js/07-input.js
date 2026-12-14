@@ -14,7 +14,7 @@ function bindGlobal() {
   $("#updateBtn").addEventListener("click", installUpdate);
   $("#checkUpdates").addEventListener("click", () => checkForUpdate(true));
   $("#ambChoose").addEventListener("click", () => chooseAmbience(false));
-  $("#claudeBtn").addEventListener("click", () => { noteUse("claude"); if (!state.canEdit) toast("Claude can suggest changes, but applying them needs the sheet connection (Settings)."); $("#claudeDialog").showModal(); });
+  $("#claudeBtn").addEventListener("click", () => { noteUse("claude"); if (!state.canEdit) toast("Claude can suggest changes; they apply once your library has opened on this PC."); $("#claudeDialog").showModal(); });
   $("#claudeCopy").addEventListener("click", async () => {
     const ask = $("#claudeAsk").value.trim();
     if (!ask) return toast("Write what you want first.", "err");
@@ -331,7 +331,7 @@ function bindGlobal() {
     if (e.target.closest("#subsOpen, #subsOpen2")) return openSubs();
     if (e.target.closest("#redditOpen, #redditOpen2")) { api?.reddit_window(); return toast("Reddit opens in its own window. Its posts show up here as they load.", "ok"); }
     if (e.target.closest("#newsRefresh")) return loadNews(state.view, true);
-    if (e.target.closest("#redditHelp")) { openSettings(false, "sheet"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
+    if (e.target.closest("#redditHelp")) { openSettings(false, "keys"); setTimeout(() => { const d = [...document.querySelectorAll("#settingsForm details.howto")].find(x => /Reddit/.test(x.textContent)); if (d) { d.open = true; d.scrollIntoView({ block: "center" }); } }, 60); return; }
     if (e.target.closest("#dealsRefresh")) return loadDeals(true);
     if (e.target.closest("#replaySale")) return maybeSaleEvent(true);
     const mon = e.target.closest("[data-money]");

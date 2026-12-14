@@ -7,7 +7,7 @@ function setSync(kind, text) { const b = $("#syncBtn"); b.className = `sync ${ki
 function syncLabel() {
   if (!state.error && state.local) return cloudLabel();
   if (state.error && state.syncedAt) return setSync("err", `Offline · last synced ${ago(new Date(state.syncedAt * 1000))}`);
-  if (state.error) return setSync("err", "Can't reach the sheet");
+  if (state.error) return setSync("err", "Can't open your library");
   if (state.syncedAt) setSync("ok", `Synced ${ago(new Date(state.syncedAt * 1000))}`);
 }
 function applyData(res) {
@@ -21,13 +21,13 @@ function applyData(res) {
 /* the sheet's connection script: updates itself from version 6; older ones need one last paste */
 function scriptNotice(res) {
   const n = res.script_note;
-  if (n?.ok) toast(`Your sheet's connection script updated itself to version ${n.version}.`, "ok");
+  if (n?.ok) toast(`Your connection script updated itself to version ${n.version}.`, "ok");
   /* a refused update is never a pop-up: the app keeps working with the script it has, and Settings → Sheet says why */
   if ("script_status" in res && state.settings) state.settings.script = res.script_status;
   const cur = res.script_version || 1, want = res.script_bundled || 0;
   if (state.canEdit && cur < 6 && want > cur && !scriptNotice.shown) {
     scriptNotice.shown = true;
-    setTimeout(() => toast(`Your sheet's connection script is version ${cur}. Update it one last time (with the manifest) and it keeps itself up to date from then on.`, "", { label: "Show me", run: () => { openSettings(true); const d = document.querySelector("#settings details.howto"); if (d) d.open = true; } }), 4000);
+    setTimeout(() => toast(`Your connection script is version ${cur}. Update it one last time (with the manifest) and it keeps itself up to date from then on.`, "", { label: "Show me", run: () => { openSettings(true); const d = document.querySelector("#settings details.howto"); if (d) d.open = true; } }), 4000);
   }
 }
 async function sync(manual) {
@@ -225,7 +225,7 @@ function scriptState(sc) {
   $("#scriptFix").hidden = false;
   const s = $("#scriptState");
   s.className = "";
-  s.textContent = `Your sheet's connection script is version ${sc.current || "?"}; Masterlog has version ${sc.bundled}. ${sc.problem} Everything still works with the one you have. `;
+  s.textContent = `Your connection script is version ${sc.current || "?"}; Masterlog has version ${sc.bundled}. ${sc.problem} Everything still works with the one you have. `;
   const b = document.createElement("button"); b.type = "button"; b.className = "linkish"; b.textContent = "Try again";
   b.addEventListener("click", retryScript);
   s.append(b);
@@ -236,7 +236,7 @@ async function retryScript() {
   const r = await api.retry_script_update().catch(e => ({ error: String(e) }));
   if (r?.ok) {
     state.settings.script = null;
-    s.textContent = `Your sheet's connection script is now version ${r.version}.`; s.className = "ok";
+    s.textContent = `Your connection script is now version ${r.version}.`; s.className = "ok";
     $("#scriptFix").hidden = true;
   } else {
     scriptState({ ...(state.settings.script || {}), problem: r?.error || "It didn't work." });

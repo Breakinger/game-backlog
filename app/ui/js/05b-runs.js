@@ -144,10 +144,6 @@ function runDate(form) {
   if (form.date_unknown?.checked) return "unknown date";
   return form.finished_on.value || null;
 }
-function runSaved(res, dated) {
-  if (dated && (res?.skipped || []).some(h => /finished on/i.test(h)))
-    toast("Saved, but the sheet kept its own date: the date you pick needs the newer sheet connection. Fix the connection script (Settings → Sheet & sources) and edit the run again.", "err");
-}
 async function submitRunForm(form) {
   const g = panelGame();
   if (!g) return;
@@ -160,7 +156,6 @@ async function submitRunForm(form) {
     if (form.hours.value !== "") changes.hours = +form.hours.value;
     const r = await Promise.resolve(api?.edit("plays", p.row, p.game, changes, d ? ["finished_on"] : null)).catch(e => ({ error: String(e) }));
     if (!r || r.error) return toast(runError(r?.error), "err");
-    runSaved(r, !!d);
     Object.assign(p, changes, { finished_on: d && d !== "unknown date" ? d : null });
     try { FX.play.notify(); } catch {}
     toast(`${p.game}: run ${runNumber(p)} finished.`, "party");
@@ -188,7 +183,6 @@ async function submitRunForm(form) {
     res = await Promise.resolve(api?.add("plays", v, force)).catch(e => ({ error: String(e) }));
   }
   if (!res || res.error) return toast(runError(res?.error), "err");
-  runSaved(res, !!d);
   try { FX.play.save(); } catch {}
   toast(mode === "plan" ? `${g.name}: ${kind} rerun lined up. It's in your backlog now.` : mode === "log" ? "Run added." : "Run saved.", "ok");
   $("#runForm").innerHTML = "";
@@ -223,7 +217,7 @@ async function runAction(row, act) {
   Object.assign(p, changes);
   rerunCache.k = "";
   try { act === "Finished" ? FX.play.notify() : FX.play.save(); } catch {}
-  if (act === "Finished") toast(`${p.game}: run ${runNumber(p)} finished. The sheet stamps the date.`, "party");
+  if (act === "Finished") toast(`${p.game}: run ${runNumber(p)} finished. Masterlog stamps today's date.`, "party");
   const box = $("#runSec");
   const g = panelGame();
   if (box && g) box.outerHTML = runsSectionHTML(g);

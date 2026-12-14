@@ -696,7 +696,7 @@ class Api:
     def edit(self, tab, row, name, changes, force=None):
         client = self._db()
         if not client:
-            return {"error": "Editing needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -723,14 +723,11 @@ class Api:
     def delete_item(self, tab, row, name):
         client = self._db()
         if not client:
-            return {"error": "Deleting needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             out = client.delete(tab, row, name)
         except Exception as e:
-            msg = str(e)
-            if "Unknown action" in msg:
-                msg = "Deleting needs the newest connection script. In Settings → Sheet & sources, copy the script into your sheet and deploy a new version."
-            return {"error": msg}
+            return {"error": str(e)}
         if not hasattr(self, "_deleted"):
             self._deleted = {}
         tok = secrets.token_hex(6)
@@ -760,7 +757,7 @@ class Api:
     def add_from_ranking(self, names):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -811,7 +808,7 @@ class Api:
     def add(self, tab, values, force=None):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         try:
             if not client.headers:
                 client.read()
@@ -1060,7 +1057,7 @@ class Api:
         """Adds games found on your accounts to the sheet."""
         client = self._db()
         if not client:
-            return {"error": "Adding games needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         added, failed = [], []
         if not client.headers:
             client.read()
@@ -1415,7 +1412,7 @@ class Api:
     def add_modpack(self, p):
         client = self._db()
         if not client:
-            return {"error": "Adding needs the sheet connection. Open Settings to set it up."}
+            return {"error": "Your library isn't open on this PC yet. Try again in a moment."}
         if not client.headers:
             client.read()
         notes = f"{p.get('manager')} profile" + (f" · {p.get('mods')} mods" if p.get("mods") else "") + (f" · {p.get('detail')}" if p.get("detail") else "")
@@ -3684,7 +3681,7 @@ class Api:
         """Settings → Sheet → Try again."""
         client = self._script()
         if not client:
-            return {"error": "Connect your sheet first."}
+            return {"error": "Set up the connection script first (Settings → Sync & security)."}
         current = (self._script_info(client, force=True) or {}).get("v") or 10
         bundled = self._script_bundled()[0]
         if current >= bundled:

@@ -6,7 +6,7 @@
 const bySeries = (a, b) => (a.series || "~").localeCompare(b.series || "~") || (a.number || 0) - (b.number || 0) || a.name.localeCompare(b.name);
 function bookHero() { const B = state.books; return B.find(b => b.id === state.focusId) || B.find(b => b.status === "Reading") || B.filter(b => b.status === "To read").sort(byPrio)[0] || B[0]; }
 function bookShelfHTML() {
-  if (!state.books.length) return `<div class="welcome"><h1>No books yet</h1><p class="intro">Add a Books tab to the sheet, or add your first book here.</p>${state.canEdit ? `<div class="actions"><button class="primary" data-add="books">Add a book</button></div>` : ""}</div>`;
+  if (!state.books.length) return `<div class="welcome"><h1>No books yet</h1><p class="intro">Add your first book here.</p>${state.canEdit ? `<div class="actions"><button class="primary" data-add="books">Add a book</button></div>` : ""}</div>`;
   const B = state.books, year = new Date().getFullYear();
   const series = [...new Set(B.map(b => b.series).filter(Boolean))].map(s => ({ title: s, items: B.filter(b => b.series === s).sort(bySeries) }));
   const rows = [
@@ -363,7 +363,7 @@ function showPanelTab(tab) {
 let watchData = null;
 function watchHTML(g, w) {
   const tw = w.twitch || {}, yt = w.youtube || [];
-  const live = tw.needs_setup ? `<p class="muted">Live streams use the same free Twitch app as IGDB. Add it in Settings → Sheet &amp; sources to see who's streaming.</p>`
+  const live = tw.needs_setup ? `<p class="muted">Live streams use the same free Twitch app as IGDB. Add it in Settings → Keys &amp; services to see who's streaming.</p>`
     : (tw.items || []).length ? `<div class="wgrid">${tw.items.map((s, i) => `<button class="wcard" data-twitch="${i}"><div class="wthumb"><img alt="" loading="lazy" src="${esc(s.thumb)}"><span class="live">LIVE</span><span class="viewers">${(s.viewers || 0).toLocaleString()} watching</span></div><b>${esc(s.name)}</b><small>${esc(s.title)}</small></button>`).join("")}</div>`
     : `<p class="muted">Nobody is streaming ${esc(g.name)} on Twitch right now.</p>`;
   const vids = yt.length ? `<div class="wgrid">${yt.map((v, i) => `<button class="wcard" data-ytw="${i}"><div class="wthumb"><img alt="" loading="lazy" src="${esc(v.thumb)}">${v.seconds ? `<span class="viewers">${Math.floor(v.seconds / 60)}:${String(v.seconds % 60).padStart(2, "0")}</span>` : ""}</div><b>${esc(v.name)}</b><small>${esc(v.channel || "")}${v.published ? ` · ${esc(v.published)}` : ""}</small></button>`).join("")}</div>` : `<p class="muted">No videos found.</p>`;
@@ -407,7 +407,7 @@ function gameOverviewHTML(g) {
   const fresh = state.updated[g.name];
   collapse(withCopies(state.games));
   const others = dupsOf.get(g) || withCopies(state.games).filter(x => x !== g && (dupsOf.get(x) || []).includes(g));
-  const copies = (g.virtual ? `<div class="copiesbar"><span>Owned on ${esc(plat(g.platform).label)} (from your ${esc(g.from)} account); your sheet lists it on ${esc(plat(state.games.find(x => x.row === g.row)?.platform).label)}.</span></div>` : "")
+  const copies = (g.virtual ? `<div class="copiesbar"><span>Owned on ${esc(plat(g.platform).label)} (from your ${esc(g.from)} account); your library lists it on ${esc(plat(state.games.find(x => x.row === g.row)?.platform).label)}.</span></div>` : "")
     + (others.length ? `<div class="copiesbar"><span>Also in your library:</span>${others.map(o => `<button class="chip" data-open="${o.id}" data-kind="game">${esc(o.name)} · ${esc(plat(o.platform).label)}${o.format === "Physical" ? " (disc)" : ""} · ${esc(statusOf(o))}</button>`).join("")}</div>` : "");
   return `${fresh ? `<div class="freshbar${fresh.major ? " major" : ""}" data-url="${esc(fresh.url || "")}"><b>${fresh.major ? esc(fresh.major) : "Newly updated!"}</b> ${esc(fresh.title)} · ${ago(fresh.date)}</div>` : ""}${copies}${playButtonHTML(g)}
     <div class="gallery" id="gallery"><div class="g-main" id="gMain"><div class="g-empty"><span class="spinner"></span></div></div><div class="g-strip" id="gStrip"></div></div>
@@ -685,9 +685,9 @@ function fieldHTML(cat, [k, label, type], item) {
   return `<label class="mf ${k === "store_link" ? "wide" : ""}" data-field="${k}">${label}<input name="${k}" type="text" value="${esc(v ?? "")}" ${k === "store_link" ? 'placeholder="https://"' : ""}></label>`;
 }
 function editHTML(cat, item) {
-  if (item?.family) return `<div class="mgroup famnote"><h4>Shared with you</h4><p>${esc(item.name)} is in your Steam Family's library, shared by ${esc((item.owners || []).join(", ") || "a family member")}. It isn't in your sheet, so there's nothing to change yet.</p>
+  if (item?.family) return `<div class="mgroup famnote"><h4>Shared with you</h4><p>${esc(item.name)} is in your Steam Family's library, shared by ${esc((item.owners || []).join(", ") || "a family member")}. It isn't in your library, so there's nothing to change yet.</p>
     ${state.canEdit ? `<button class="primary" data-famadd="${item.id}">Add it to Masterlog</button>` : ""}</div>`;
-  if (!state.canEdit) return `<p class="muted">To change things here, connect the app to your sheet: open Settings and follow "How to connect your sheet". Until then, edit the sheet itself and the app picks up the changes on the next sync.</p>`;
+  if (!state.canEdit) return `<p class="muted">Your library hasn't opened on this PC yet, so nothing can change here. If this stays, look at Settings → Sync &amp; security.</p>`;
   const form = cat === "games" ? GAME_FORM : BOOK_FORM, byKey = Object.fromEntries(form.map(f => [f[0], f]));
   return `<form class="modify" id="editForm" data-cat="${cat}" autocomplete="off">
     <label class="mname" data-field="name"><span>${byKey.name[1]}</span><input name="name" type="text" value="${esc(item?.name ?? "")}" required></label>
@@ -697,7 +697,7 @@ function editHTML(cat, item) {
         <p class="fine">Type 55 and it goes to #55; everything from #55 down moves one place. Clear it to take the game out.</p>
         <button type="button" class="mcrown" data-classic="${item.id}">${isClassic(item) ? "Remove All Time Classic" : "Crown as All Time Classic"}</button></div></section>` : ""}
     <section class="mgroup mtools"><div class="mrow"><button type="button" class="ghost small" data-coverpick>Change cover…</button><button type="button" class="ghost small" data-refresh>Refresh info</button></div>
-      <p class="fine">Runs and "Beaten on" are filled in by the sheet itself. Finish and drop dates are too, until you pick a day under Progress. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
+      <p class="fine">Runs and "Beaten on" fill in by themselves. Finish and drop dates do too, until you pick a day under Progress. Renaming also renames the game's replays and fetches the cover for the new name.</p></section>
     <div class="msave" id="msave"><span id="mcount">No changes yet</span><button type="button" class="ghost small" data-discard>Discard</button><button type="submit" class="primary">Save changes</button></div>
   </form>`;
 }
@@ -760,9 +760,7 @@ async function saveEdit(cat, item, changes, quiet) {
   }
   try { FX.play.save(); } catch {}
   if (changes.name) { covers.delete(coverKey(before)); }
-  if (force.length && (res.skipped || []).some(h => /completed|dropped/i.test(h)))
-    toast("Saved, but the sheet kept its own date: the date you pick needs the newer sheet connection. Fix the connection script (Settings → Sheet & sources) and save again.", "err");
-  else toast(`Saved to the sheet${res.skipped?.length ? ` (the sheet fills in ${res.skipped.join(", ")} itself)` : ""}.`, "ok");
+  toast("Saved.", "ok");
   setTimeout(() => sync(false), 1500);
 }
 let panelSig = "";
@@ -904,7 +902,7 @@ function openAdd(cat) {
     ? `<button type="button" class="ghost small addfromacc" data-addacc>Add from your accounts (${(state.candidates?.length || 0) + (state.steamWish?.length || 0)} not in Masterlog yet)…</button>` : "";
   f.innerHTML = `<h2>${cat === "games" ? "Add a game" : "Add a book"}</h2>${fromAccounts}
     <div class="fields">${fields.map(x => fieldHTML(cat, x, defaults)).join("")}</div>
-    <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="add" class="primary">Add to the sheet</button></div>`;
+    <div class="row"><span class="spacer"></span><button value="cancel" class="ghost">Cancel</button><button value="add" class="primary">Add to your library</button></div>`;
   $("#addDialog").showModal();
   f.elements.name.focus();
 }

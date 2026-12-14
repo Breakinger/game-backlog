@@ -21,7 +21,7 @@ async function renderAssistantSettings() {
     <div class="row"><button type="button" class="primary small" id="asstSave">${s.on ? "Save" : "Turn on"}</button>${s.on ? `<button type="button" class="ghost small" id="asstOff">Turn off and delete the key</button>` : ""}</div>
     <div class="asstuse"><b>This month</b><span>${fmtUSD(s.month?.cost || 0)}</span><small>${s.month?.asks || 0} replies · ${(s.month?.tokens_in || 0).toLocaleString()} tokens in, ${(s.month?.tokens_out || 0).toLocaleString()} out · ${fmtUSD(s.all_time || 0)} in all</small></div>
     <p class="fine">Worked out from what Anthropic reports for each reply, at its list prices. Your Anthropic console has the exact bill.</p>
-    <p class="fine">What it can do: look things up in your library, backlog, books, history, deals and friends; start installed games. What needs your yes first: changing a game, adding one, deleting one. Text from your sheet, stores or Reddit is treated as data, never as instructions.</p>`;
+    <p class="fine">What it can do: look things up in your library, backlog, books, history, deals and friends; start installed games. What needs your yes first: changing a game, adding one, deleting one. Text from your library, stores or Reddit is treated as data, never as instructions.</p>`;
 }
 document.addEventListener("click", async e => {
   if (e.target.id === "asstSave") {
@@ -73,15 +73,15 @@ function findGame(name, platform) {
 }
 function describe(c) {
   const i = c.input || {};
-  if (c.tool === "update_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Change ${g.name} (${g.platform}): ${Object.entries(i.changes || {}).map(([k, v]) => `${k} → ${v === "" ? "none" : v}`).join(", ")}` : `Change ${i.name}: no game by that name in your sheet` }; }
+  if (c.tool === "update_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Change ${g.name} (${g.platform}): ${Object.entries(i.changes || {}).map(([k, v]) => `${k} → ${v === "" ? "none" : v}`).join(", ")}` : `Change ${i.name}: no game by that name in your library` }; }
   if (c.tool === "add_game") return { ok: true, text: `Add ${i.name} on ${i.platform} as ${i.status}${i.priority ? `, ${i.priority} priority` : ""}` };
-  if (c.tool === "delete_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Delete ${g.name} (${g.platform}) from your sheet` : `Delete ${i.name}: no game by that name` }; }
+  if (c.tool === "delete_game") { const g = findGame(i.name, i.platform); return { ok: !!g, text: g ? `Delete ${g.name} (${g.platform}) from your library` : `Delete ${i.name}: no game by that name` }; }
   return { ok: false, text: c.tool };
 }
 function confirmCard(m) {
   const d = describe(m.c);
-  return `<div class="amsg confirm ${m.done ? "done" : ""}"><b>${m.c.tool === "delete_game" ? "Delete?" : "Change your sheet?"}</b><span>${esc(d.text)}</span>
-    ${m.done ? `<small>${esc(m.done)}</small>` : `<div class="row">${d.ok && state.canEdit ? `<button type="button" class="primary small" data-aconfirm="${esc(m.c.id)}">${m.c.tool === "delete_game" ? "Delete" : "Confirm"}</button>` : ""}<button type="button" class="ghost small" data-acancel="${esc(m.c.id)}">Cancel</button>${!state.canEdit ? `<small>Connect your sheet in Settings to make changes.</small>` : ""}</div>`}</div>`;
+  return `<div class="amsg confirm ${m.done ? "done" : ""}"><b>${m.c.tool === "delete_game" ? "Delete?" : "Change your library?"}</b><span>${esc(d.text)}</span>
+    ${m.done ? `<small>${esc(m.done)}</small>` : `<div class="row">${d.ok && state.canEdit ? `<button type="button" class="primary small" data-aconfirm="${esc(m.c.id)}">${m.c.tool === "delete_game" ? "Delete" : "Confirm"}</button>` : ""}<button type="button" class="ghost small" data-acancel="${esc(m.c.id)}">Cancel</button>${!state.canEdit ? `<small>Your library hasn't opened on this PC yet, so nothing can change.</small>` : ""}</div>`}</div>`;
 }
 async function doChange(c) {
   const i = c.input || {};
