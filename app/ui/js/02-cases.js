@@ -176,7 +176,7 @@ function shelves() {
     { title: "Reruns lined up", items: RUNS.filter(r => r.rerun.state === "Planned").sort(byPrio), view: "backlog" },
     { title: "Your live games", items: G.filter(g => g.type === "Live service" && g.status !== "Dropped"), view: "library", preset: { status: "Live service" } },
     { title: "Modpacks", items: G.filter(g => g.type === "Modded"), view: "library", preset: { status: "Modpacks" } },
-    { title: "Replays", items: G.filter(g => (g.runs || 0) > 1 && g.status !== "Wishlist").sort(byDone), view: "library", preset: { status: "Replays" } },
+    { title: "Replayed", items: G.filter(g => (g.runs || 0) > 1 && g.status !== "Wishlist").sort(byDone), view: "library", preset: { status: "Replays" } },
     { title: "Newly updated", items: fresh, view: "library" },
     { title: "Up next", items: G.filter(g => g.status === "Library").sort(byPrio).slice(0, 24), view: "library", preset: { status: "Library" } },
     { title: "On the Steam Deck", items: G.filter(g => g.play_on === "Steam Deck" && ["Library", "Playing", "Paused"].includes(g.status)).sort(byPrio), view: "library", preset: { plats: ["deck"] } },

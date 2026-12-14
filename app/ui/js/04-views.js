@@ -362,6 +362,8 @@ function filtered() {
   list.sort(sorts[f.sort] || byPrio);
   return f.plats.size ? list : collapse(list);   // filtering by platform shows every copy on that platform
 }
+/* finished replays and planned reruns sat side by side as "Replays" and "Reruns" and read as one thing (2.5) */
+const RUN_LABELS = { Replays: "Replayed", Reruns: "Planned runs" };
 const multi = (set, name, options, labels = {}) => `<div class="seg multi" data-multi="${name}"><button aria-pressed="${!set.size}" data-v="All">All</button>${options.map(o => `<button aria-pressed="${set.has(o)}" data-v="${esc(o)}">${esc(labels[o] || o)}</button>`).join("")}</div>`;
 const seg = (obj, name, options) => `<div class="seg" data-seg="${name}">${options.map(o => `<button aria-pressed="${obj[name] === o}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>`;
 /* one cover size for every tab (2.2.3): the button in the top bar opens it */
@@ -474,7 +476,7 @@ function backlogHTML() {
 }
 function libraryHTML() {
   const f = state.filter;
-  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : [...(Object.keys(installState.games).length ? ["Installed"] : []), "Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", "Modpacks", "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
+  const statuses = state.view === "wishlist" ? [] : state.view === "played" ? ["Completed", "Dropped", "Second chance", "Replays"] : [...(Object.keys(installState.games).length ? ["Installed"] : []), "Library", "Playing", "Paused", "Completed", "Dropped", "Second chance", "Wishlist", "Live service", ...(f.status.has("Modpacks") || state.games.some(g => g.type === "Modded") ? ["Modpacks"] : []), "Replays", "Reruns", "Plan to migrate", ...(familyItems().length ? ["Steam Family"] : [])];
   const list = filtered();
   const active = f.status.size + f.prio.size + f.formats.size + f.plats.size + !!f.q + !!f.genre + !!f.studio + !!f.related;
   const pinned = [f.genre ? `<button class="chip on" data-unpin="genre">Genre: ${esc(f.genre.join(", "))} ✕</button>` : "", f.studio ? `<button class="chip on" data-unpin="studio">Made by: ${esc(f.studio.join(", "))} ✕</button>` : "",
@@ -484,12 +486,11 @@ function libraryHTML() {
         <input class="search" id="search" type="search" placeholder="Search games, genres, studios" value="${esc(f.q)}">
         <select class="pick" id="sort">${[["priority", "Sort by priority"], ["name", "Sort by name"], ["score", "Sort by score"], ["played", "Recently played"], ["recent", "Recently finished"], ["hours", "Most hours"], ["newest", "Newest release"], ["oldest", "Oldest release"], ["platform", "Sort by platform"]].map(([v, l]) => `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         ${modeSwitch()}
-        <button class="ghost small walkbtn" data-walk title="Walk through your library (Ctrl+L)">Walk the shelves</button>
         <span class="total">${list.length} ${list.length === 1 ? "game" : "games"}</span>
         ${active ? `<button class="ghost small" id="clearFilters">Clear filters (${active})</button>` : ""}
-        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : `<button class="ghost small" data-modgo="modpacks">Modpacks</button>`}` : ""}
+        ${state.canEdit ? `<button class="ghost small" data-add="games">+ Add game</button>${state.view === "wishlist" ? `<button class="ghost small" data-itch>Browse itch.io</button>` : ""}` : ""}
       </div>
-      ${statuses.length ? `<div class="line frow frow-status">${multi(f.status, "status", statuses)}</div>` : ""}
+      ${statuses.length ? `<div class="line frow frow-status">${multi(f.status, "status", statuses, RUN_LABELS)}</div>` : ""}
       <div class="line frow frow-heat">${multi(f.prio, "prio", [...Object.keys(PRIO_ORDER), "None"], { None: "No priority" })}${multi(f.formats, "formats", ["Physical", "Digital"])}</div>
       <div class="line frow frow-plats">${platPicker(f)}</div>
       ${pinned ? `<div class="line">${pinned}</div>` : ""}

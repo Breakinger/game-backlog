@@ -879,3 +879,24 @@ def test_oled_care_dims_when_idle_and_wakes(page):
     assert page.evaluate("!document.body.classList.contains('oled-on') && !document.body.classList.contains('oled-dim')")
     page.evaluate("removeEventListener('keydown', __k); delete state.settings.oled_care; oledPoke(); oledShift(); 1")
     ok(page)
+
+
+def test_library_shows_each_thing_once(page):
+    """2.5: Walk the shelves lives in the top bar only, Modpacks is a filter (shown once you have one) with the
+    Modding tab a click away, and the run filters read Replayed and Planned runs."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); state.filter.status.clear(); go('library'); 1")
+    page.wait_for_timeout(500)
+    bar = page.locator("#view .toolbar")
+    assert bar.locator("[data-walk], [data-modgo]").count() == 0
+    assert page.locator("#walkBtn").is_visible()
+    chips = page.eval_on_selector_all("#view [data-multi='status'] button", "els => els.map(e => e.textContent.trim())")
+    assert "Replayed" in chips and "Planned runs" in chips and "Replays" not in chips and "Reruns" not in chips
+    has_pack = page.evaluate("state.games.some(g => g.type === 'Modded')")
+    assert ("Modpacks" in chips) == has_pack
+    # no modpack in the library: no Modpacks chip; add one and it's there
+    gid = page.evaluate("(() => { const g = state.games.find(g => g.type !== 'Modded' && g.status !== 'Wishlist'); window.__type = [g.id, g.type]; state.games.forEach(x => { if (x.type === 'Modded') x.__was = 1, x.type = ''; }); return g.id; })()")
+    page.evaluate("render(); 1")
+    assert page.locator("#view [data-multi='status'] button[data-v='Modpacks']").count() == 0
+    page.evaluate(f"state.games.find(g => g.id === {gid!r}).type = 'Modded'; render(); 1")
+    assert page.locator("#view [data-multi='status'] button[data-v='Modpacks']").count() == 1
+    page.evaluate("(() => { const [id, t] = window.__type; state.games.find(g => g.id === id).type = t; state.games.forEach(x => { if (x.__was) { x.type = 'Modded'; delete x.__was; } }); render(); })(); 1")

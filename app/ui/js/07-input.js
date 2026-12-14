@@ -177,7 +177,6 @@ function bindGlobal() {
     const open = e.target.closest("[data-open]"); if (open) return openPanel(open.dataset.kind || "game", open.dataset.open);
     if (e.target.closest("[data-catalog-go]")) { switchCatalog("news"); return go("yours"); }
     if (e.target.closest("[data-modpacks]")) return openModpacks();
-    if (e.target.closest("[data-walk]")) return openWalk();
     if (e.target.closest("[data-unclassic]")) { e.stopPropagation(); return setClassic(null); }
     if (e.target.closest(".classic [data-url], .classic details, .classic summary")) return;
     if (e.target.closest("[data-itch]")) { api?.browse_itch(); return toast("itch.io opened. On any game's page, press \"+ Add to Masterlog wishlist\".", "ok"); }

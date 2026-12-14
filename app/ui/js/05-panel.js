@@ -64,7 +64,6 @@ function bookLibraryHTML() {
       <span class="total">${list.length} ${list.length === 1 ? "book" : "books"}</span>
       ${bActive ? `<button class="ghost small" id="bclear">Clear filters (${bActive})</button>` : ""}
       ${state.canEdit ? `<button class="ghost small" data-add="books">+ Add book</button>` : ""}
-      <button class="ghost small walkbtn" data-walk title="Walk through your bookshelves (Ctrl+L)">Walk the shelves</button>
     </div>
     <div class="line frow frow-status">${multi(asSet(f.status), "status", opts("books", "status")).replace('data-multi="status"', 'data-bmulti="status"')}</div>
     <div class="line frow frow-heat">${multi(asSet(f.prio), "prio", [...Object.keys(PRIO_ORDER), "None"], { None: "No priority" }).replace('data-multi="prio"', 'data-bmulti="prio"')}${multi(asSet(f.formats), "formats", opts("books", "format")).replace('data-multi="formats"', 'data-bmulti="formats"')}</div>
