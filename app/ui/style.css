@@ -2074,8 +2074,6 @@ body.chrome:not(.bigpic) .caseview .refreshinfo { right: 70px; }
 .ygwait { margin-top: 18px; padding-top: 12px; border-top: 1px dashed rgba(255, 255, 255, .16); }
 .ygwait:first-of-type { margin-top: 6px; }
 .ygwait-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: -26px; }
-.ygpick { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; }
-.ygpick .crown { width: 20px; height: 15px; }
 @media (max-width: 1250px) { .year.open .detail.with-goty { grid-template-columns: 1fr; } .ygoty { max-width: none; width: auto; } }
 .year > button { grid-template-columns: 190px 1fr 90px 90px 90px; }
 .year .y { display: flex; align-items: center; white-space: nowrap; }
@@ -2122,7 +2120,6 @@ body.calm .glint { animation-play-state: paused; }
 .yg { align-items: center; text-align: center; }
 .yg .milestone { align-self: center; }
 .ygwait-label { text-align: center; }
-.ygpick { margin-left: auto; margin-right: auto; }
 
 /* ---------- Events banner on Home ---------- */
 .events { padding: 22px 48px 4px; }

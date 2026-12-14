@@ -900,3 +900,17 @@ def test_library_shows_each_thing_once(page):
     page.evaluate(f"state.games.find(g => g.id === {gid!r}).type = 'Modded'; render(); 1")
     assert page.locator("#view [data-multi='status'] button[data-v='Modpacks']").count() == 1
     page.evaluate("(() => { const [id, t] = window.__type; state.games.find(g => g.id === id).type = t; state.games.forEach(x => { if (x.__was) { x.type = 'Modded'; delete x.__was; } }); render(); })(); 1")
+
+
+def test_goty_pick_asked_once_in_history(page):
+    """2.5: History → Years asks "Choose your Game of …" once, on the Game of the Year card, not again inside the year."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); if (state.catalog !== 'games') switchCatalog('games'); loadGoty(); 1")
+    page.wait_for_timeout(800)
+    year = page.evaluate("""(() => { const ys = new Set(yearStats().map(y => y.year));
+        return (gotyState.data?.years || []).map(y => y.year).find(y => ys.has(y) && gotyYear(y)?.tga?.winner); })()""")
+    assert year
+    page.evaluate(f"window.__mine = state.settings.my_goty; state.settings.my_goty = {{}}; state.gotyHistYear = {year}; state.openYears.add({year}); go('stats'); 1")
+    page.wait_for_timeout(800)
+    assert page.inner_text("#view").count(f"Choose your Game of {year}") == 1
+    assert page.locator(f"#view .year[data-year='{year}'] .ygoty").count() == 1        # the year still shows the winner
+    page.evaluate("state.settings.my_goty = window.__mine; render(); 1")
