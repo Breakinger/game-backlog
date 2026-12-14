@@ -612,6 +612,28 @@ def test_modded_means_one_thing_in_modify(page):
     ok(page)
 
 
+def test_upgrade_is_one_choice_in_modify(page):
+    """2.5: Upgrade used to be a choice plus a separate "Upgrade owned" switch. Now it's one row: No upgrade, Free,
+    Paid not bought, Paid bought; the sheet still gets its two columns."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => g.platform === 'PS4' && !g.family) || state.games[0]; Object.assign(g, { upgrade: 'Paid upgrade', upgrade_owned: false }); return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm [data-field=upgrade] .mchip", timeout=5000)
+    assert page.locator("#editForm [data-field=upgrade] .mchip span").all_inner_texts() == ["No upgrade", "Free", "Paid, not bought", "Paid, bought"]
+    assert page.locator("#editForm [data-field=upgrade_owned]").count() == 0
+    assert page.evaluate("document.querySelector('#editForm input[name=upgrade]:checked').value") == "paid"
+    page.click("#editForm [data-field=upgrade] .mchip:has-text('Paid, bought')")
+    page.wait_for_timeout(200)
+    assert page.evaluate(f"JSON.stringify(readForm($('#editForm'), 'games', findItem('game', {gid})))") == '{"upgrade_owned":true}'
+    assert page.inner_text("#mcount") == "1 change not saved yet"
+    page.click("#editForm [data-field=upgrade] .mchip:has-text('No upgrade')")
+    page.wait_for_timeout(200)
+    assert page.evaluate(f"JSON.stringify(readForm($('#editForm'), 'games', findItem('game', {gid})))") == '{"upgrade":""}'
+    page.click("#editForm [data-discard]")
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
 def test_playing_slots(page):
     """2.5: Main quest, Side quest and Daily quest at the top of Home, each picked by hand (right-click, the game's
     page, or ⋯ on a card); a slot nobody picked isn't shown, and with none picked there's nothing at all."""

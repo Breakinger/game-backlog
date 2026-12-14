@@ -599,11 +599,11 @@ function bookAboutHTML(b, i) {
 
 /* ----- editing ----- */
 const GAME_FORM = [["name", "Name", "text"], ["status", "Status", "select"], ["priority", "Priority", "select"], ["platform", "Platform", "select"], ["play_on", "Play on", "select"],
-  ["format", "Format", "select"], ["upgrade", "Upgrade", "select"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
+  ["format", "Format", "select"], ["upgrade", "Upgrade", "upgrade"], ["hours", "Hours", "number"], ["score", "Score (0–10)", "number"],
   ["type", "Category", "select"], ["migrate_to", "Migrate to", "select"],
   ["completed", "Finished on", "when"], ["dropped", "Dropped on", "when"], ["started", "Started on", "start"],
   ["release", "Release date", "date"], ["genre", "Genre", "text"], ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"],
-  ["second_chance", "Second chance", "check"], ["upgrade_owned", "Upgrade owned", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"]];
+  ["second_chance", "Second chance", "check"], ["dlc_owned", "DLC owned", "check"], ["dlc_done", "DLC done", "check"], ["platinum", "100% / Platinum", "check"]];
 const BOOK_FORM = [["name", "Title", "text"], ["author", "Author", "text"], ["series", "Series", "text"], ["number", "Number in series", "number"],
   ["status", "Status", "select"], ["priority", "Priority", "select"], ["format", "Format", "select"], ["score", "Score (0–10)", "number"],
   ["store_link", "Store link", "text"], ["notes", "Notes", "textarea"]];
@@ -640,9 +640,21 @@ function modifyWhen(form) {
   });
   if (form.elements.completed && form.elements.completed_unknown) form.elements.completed.disabled = form.elements.completed_unknown.checked;
 }
+/* Upgrade is one choice (2.5): the sheet keeps it as "upgrade" plus an "upgrade owned" box, which Modify used to show
+   as a separate switch */
+const UPGRADE_CHOICES = [["none", "No upgrade"], ["free", "Free"], ["paid", "Paid, not bought"], ["owned", "Paid, bought"]];
+function upgradeChoice(g) {
+  const u = g?.upgrade || "";
+  return !u || u === "No upgrade" ? "none" : u.startsWith("Free") ? "free" : g.upgrade_owned ? "owned" : "paid";
+}
 function fieldHTML(cat, [k, label, type], item) {
   const v = item?.[k];
   if (type === "when") return whenHTML(k, label, item);
+  if (type === "upgrade") {
+    const cur = upgradeChoice(item);
+    return `<fieldset class="mf chips" data-field="upgrade"><legend>${label}</legend><div class="chiprow">${UPGRADE_CHOICES.map(([o, text]) =>
+      `<label class="mchip"><input type="radio" name="upgrade" value="${o}" ${cur === o ? "checked" : ""}><span>${text}</span></label>`).join("")}</div></fieldset>`;
+  }
   if (type === "select" && CHIP_FIELDS.has(k) && opts(cat, k).length <= 8) {
     const list = k === "status" ? opts(cat, k) : k === "type" || k === "play_on" ? ["", ...opts(cat, k)] : [...opts(cat, k), ""];
     const tint = o => k === "status" ? STATUS_COLOR[o] : k === "priority" ? PRIO_COLOR[o] : "";
@@ -684,8 +696,8 @@ function modifyDirty(form) {
   if (!item || !form) return;
   const ch = readForm(form, form.dataset.cat, item);
   const rankChanged = !!form.elements.top_rank && String(form.elements.top_rank.value) !== String(rankOf(item) || "");
-  const n = Object.keys(ch).length + (rankChanged ? 1 : 0);
-  form.querySelectorAll("[data-field]").forEach(el => el.classList.toggle("changed", el.dataset.field in ch || (el.dataset.field === "top_rank" && rankChanged)));
+  const n = Object.keys(ch).filter(k => k !== "upgrade_owned" || !("upgrade" in ch)).length + (rankChanged ? 1 : 0);   // one Upgrade choice counts once
+  form.querySelectorAll("[data-field]").forEach(el => el.classList.toggle("changed", el.dataset.field in ch || (el.dataset.field === "upgrade" && "upgrade_owned" in ch) || (el.dataset.field === "top_rank" && rankChanged)));
   form.classList.toggle("dirty", n > 0);
   const c = form.querySelector("#mcount"); if (c) c.textContent = n ? `${n} change${n === 1 ? "" : "s"} not saved yet` : "No changes yet";
 }
@@ -695,6 +707,14 @@ function readForm(form, cat, item) {
   for (const [k, , type] of fields) {
     const el = form.elements[k];
     if (!el) continue;
+    if (type === "upgrade") {
+      const pick = form.querySelector("input[name=upgrade]:checked")?.value;
+      if (!pick || pick === upgradeChoice(item)) continue;
+      const [up, owned] = { none: ["", false], free: ["Free upgrade", !!item?.upgrade_owned], paid: ["Paid upgrade", false], owned: ["Paid upgrade", true] }[pick];
+      if (up !== (item?.upgrade || "")) changes.upgrade = up;
+      if (owned !== !!item?.upgrade_owned) changes.upgrade_owned = owned;
+      continue;
+    }
     if (type === "when") {
       // a hidden date belongs to another status; an empty box leaves the sheet's own date alone
       if (el.closest("[data-when]")?.hidden) continue;
