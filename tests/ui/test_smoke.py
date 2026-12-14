@@ -634,6 +634,33 @@ def test_upgrade_is_one_choice_in_modify(page):
     ok(page)
 
 
+def test_dlc_owned_comes_from_the_dlc_tab(page):
+    """2.5: for a game with a DLC list, "DLC owned" follows what you mark on its DLC tab (both ways), "DLC done" is a
+    button there, and Modify's two switches give way to a link to the tab."""
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
+    gid = page.evaluate("(() => { const g = state.games.find(g => !g.family && !g.rerun && g.status === 'Completed'); Object.assign(g, { dlc_owned: false, dlc_done: false }); state.dlcMarks = {}; return g.id; })()")
+    page.evaluate(f"openPanel('game', {gid}, 'dlc'); 1")
+    page.wait_for_selector("#pbody [data-dlcown]", timeout=5000)
+    page.locator("#pbody [data-dlcown]").first.click()
+    page.wait_for_selector("#pbody [data-dlcdone]", timeout=5000)
+    assert page.evaluate(f"findItem('game', {gid}).dlc_owned") is True
+    page.click("#pbody [data-dlcdone]")
+    page.wait_for_selector("#pbody [data-dlcdone][aria-pressed=true]", timeout=5000)
+    assert page.evaluate(f"findItem('game', {gid}).dlc_done") is True
+    # Modify: the switches are tucked away for this game, with a way to the DLC tab
+    page.evaluate(f"openPanel('game', {gid}, 'edit'); 1")
+    page.wait_for_selector("#editForm .mdlcgo", timeout=5000)
+    assert page.evaluate("[...document.querySelectorAll('#editForm [data-field=dlc_owned], #editForm [data-field=dlc_done]')].every(e => e.hidden)")
+    page.click("#editForm .mdlcgo")
+    page.wait_for_selector("#pbody [data-dlcown]", timeout=5000)
+    # unmarking the last one takes DLC owned (and done) back off
+    page.locator("#pbody [data-dlcown][aria-pressed=true]").first.click()
+    page.wait_for_timeout(400)
+    assert page.evaluate(f"[findItem('game', {gid}).dlc_owned, findItem('game', {gid}).dlc_done]") == [False, False]
+    page.evaluate("closePanel(); 1")
+    ok(page)
+
+
 def test_playing_slots(page):
     """2.5: Main quest, Side quest and Daily quest at the top of Home, each picked by hand (right-click, the game's
     page, or ⋯ on a card); a slot nobody picked isn't shown, and with none picked there's nothing at all."""

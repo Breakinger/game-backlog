@@ -349,7 +349,16 @@ function showPanelTab(tab) {
   if (tab === "milestones") { body.innerHTML = loading("Gathering milestones…"); Promise.resolve(api?.milestones(item)).then(m => { if (still()) body.innerHTML = milestonesHTML(item, m || []); }); }
   if (tab === "news") { body.innerHTML = loading("Fetching news…"); Promise.resolve(api?.news(item)).then(n => { if (still()) body.innerHTML = newsHTML(item, n || []); }); }
   if (tab === "watch") { body.innerHTML = loading("Looking for streams and videos…"); Promise.resolve(api?.watch(item)).then(w => { if (still()) { body.innerHTML = watchHTML(item, w || {}); watchData = w; } }); }
-  if (tab === "edit") body.innerHTML = editHTML("games", item);
+  if (tab === "edit") {
+    body.innerHTML = editHTML("games", item);
+    // a game with a DLC list: DLC owned and DLC done live on its DLC tab (2.5); the switches stay for games without one
+    if (!item.family) Promise.resolve(api?.dlcs(item)).then(d => {
+      const f = $("#editForm");
+      if (!f || !still() || !(d || []).length) return;
+      f.querySelectorAll("[data-field=dlc_owned], [data-field=dlc_done]").forEach(el => { el.hidden = true; });
+      f.querySelector(".mswitches")?.insertAdjacentHTML("beforeend", `<button type="button" class="linkish mdlcgo" data-ptab="dlc">DLC you own and finished: on the DLC tab</button>`);
+    }).catch(() => {});
+  }
 }
 let watchData = null;
 function watchHTML(g, w) {
@@ -484,7 +493,8 @@ function dlcHTML(g, list) {
         ${d.steam ? `<span class="steamr" title="${esc(d.steam.label)}">${d.steam.percent}%</span>` : ""}
         ${d.url ? `<button class="linkish" data-url="${esc(d.url)}">Store</button>` : ""}${rowEnd(d)}</div></li>`;
   const n = Object.values(marks).filter(Boolean).length;
-  return `<p class="fine">${n ? `You own ${n} of these.` : g.dlc_owned ? `You own DLC for this game${g.dlc_done ? " and you've finished it" : ""}.` : "Mark the DLC you own; DLC on your Steam wishlist is flagged automatically."}</p>
+  const done = g.dlc_owned && state.canEdit ? ` <button class="ghost small" data-dlcdone aria-pressed="${!!g.dlc_done}">${g.dlc_done ? "Finished ✓" : "I've finished the DLC"}</button>` : "";
+  return `<p class="fine">${n ? `You own ${n} of these.` : g.dlc_owned ? `You own DLC for this game${g.dlc_done ? " and you've finished it" : ""}.` : "Mark the DLC you own; DLC on your Steam wishlist is flagged automatically."}${done}</p>
     <ul class="dlcs">${list.map(d => row0(d).replace(/^<li class="/, `<li class="${marks[d.name] ? "owned " : ""}`)).join("")}</ul>`;
 }
 function milestonesHTML(g, items) {

@@ -365,6 +365,7 @@ function bindGlobal() {
     const cl = e.target.closest("[data-classic]"); if (cl) { const g = findItem("game", cl.dataset.classic); if (g) { setClassic(isClassic(g) ? null : g); showPanelTab("edit"); } return; }
     if (e.target.closest("[data-refresh]")) return refreshGame();
     const dl = e.target.closest("[data-dlcown]"); if (dl) return markDlc(dl.dataset.dlcown);
+    if (e.target.closest("[data-dlcdone]")) return markDlcDone();
     const cp = e.target.closest("[data-copy]"); if (cp) { navigator.clipboard?.writeText(cp.dataset.copy).then(() => toast("Copied.", "ok")).catch(() => toast("Couldn't copy.", "err")); return; }
     const op = e.target.closest("[data-openpath]"); if (op) { Promise.resolve(api?.open_path(op.dataset.openpath)).then(r => r !== true && toast(r || "That folder isn't on this PC.", "err")); return; }
     const ins = e.target.closest("[data-inside]"); if (ins) { api?.open_inside(ins.dataset.inside, ins.dataset.title || "Masterlog"); return; }
@@ -470,7 +471,16 @@ async function markDlc(name) {
   if (!g || !api) return;
   const own = !(state.dlcMarks?.[g.name] || {})[name];
   state.dlcMarks = await api.mark_dlc(g.name, name, own);
-  if (own && !g.dlc_owned && state.canEdit) { await saveEdit("games", g, { dlc_owned: true }, true); }
+  // the game's "DLC owned" follows the DLC you mark here, both ways (2.5)
+  const any = Object.values(state.dlcMarks?.[g.name] || {}).some(Boolean);
+  if (any !== !!g.dlc_owned && state.canEdit) await saveEdit("games", g, any ? { dlc_owned: true } : { dlc_owned: false, dlc_done: false }, true);
+  try { FX.play.check(); } catch {}
+  showPanelTab("dlc");
+}
+async function markDlcDone() {
+  const g = findItem(panelItem?.kind, panelItem?.id);
+  if (!g || !state.canEdit) return;
+  await saveEdit("games", g, { dlc_done: !g.dlc_done }, true);
   try { FX.play.check(); } catch {}
   showPanelTab("dlc");
 }

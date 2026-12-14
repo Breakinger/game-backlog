@@ -3768,3 +3768,5 @@ body.fx-off .rdisc .rdspin, body.fx-light .rdisc .rdspin { animation: none; }
   .quests.has-main.n3, .quests.has-main.n2 { grid-template-columns: 1fr; grid-template-rows: none; }
   .quest.main, .quests.has-main.n2 .quest.compact { grid-row: auto; }
 }
+/* Modify → Extras: for a game with a DLC list, DLC owned and DLC done are on its DLC tab (2.5) */
+.mswitches .mdlcgo { align-self: center; font-size: 13px; }
