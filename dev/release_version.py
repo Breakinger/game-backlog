@@ -7,7 +7,7 @@ yet is the one this build releases. A new wave's first build is its x.y.0 (the o
 it reaches everyone with the next hotfix. Before, it went out as 2.4.N with nothing new in it, and took the number
 the next hotfix had been given, so that hotfix's notes never showed.
 
-The guard (2.4.3): a version is never reused, and never older than the newest release. On 2026-12-11 a hotfix
+The guard (2.5): a version is never reused, and never older than the newest release. On 2026-12-11 a hotfix
 filed as 2.3.9 under the 2.3 wave went out after 2.4.1, so no installed copy took it, and the next build failed on
 the same tag. Now a hotfix older than the newest release is refused with a clear message (on the pull request,
 before it merges), and a build that would not be newer stops before anything is published.

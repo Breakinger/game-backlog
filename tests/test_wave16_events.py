@@ -194,7 +194,7 @@ def test_an_update_reads_the_new_sources_at_once(monkeypatch):
 
 
 def test_settings_lists_the_shows_and_checks_a_source(monkeypatch):
-    """2.4.3: since 2.2.0 both failed (the events module was never imported there), so Settings → Events had no
+    """2.5: since 2.2.0 both failed (the events module was never imported there), so Settings → Events had no
     switch for The Game Awards, State of Play or the Directs, and checking a source for your own event always failed."""
     import main
     api = object.__new__(main.Api)

@@ -577,7 +577,7 @@ def test_play_button_starts_an_installed_game(page):
 
 
 def test_what_to_play_next_favours_installed_games_and_plays_them(page):
-    """2.4.3: the picks called helpers that had been renamed, so installed games got no boost and no Play button."""
+    """2.5: the picks called helpers that had been renamed, so installed games got no boost and no Play button."""
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('home'); 1")
     gid, name = page.evaluate("""(() => { const g = nextPicks()[0].g;
         installState.games[g.name] = [{ store: 'steam', platform: 'Steam', id: '1', via: 'steam' }]; return [g.id, g.name]; })()""")
