@@ -1,7 +1,9 @@
 """Trailers from YouTube, matched to the ones Steam shows. Works without any key by reading YouTube's search
-page; with a YouTube Data API key (optional) it uses the official API instead."""
+page; with a YouTube Data API key (optional) it uses the official API instead, and goes back to the page whenever
+Google refuses the key."""
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 
@@ -88,6 +90,23 @@ def search_api(query, key, limit=10):
             for it in data.get("items") or [] if (it.get("id") or {}).get("videoId")]
 
 
+# When Google refuses the key (its daily quota of about 100 searches is spent, or the key was revoked), the app reads
+# YouTube's search page instead, like it does without a key, and tries the key again a few hours later.
+API_REST = 6 * 3600
+_api_rest_until = 0.0
+
+
+def search(query, key=None, api_limit=10, page_limit=12):
+    """Search YouTube: the official API when you added a key and Google takes it, otherwise YouTube's own page."""
+    global _api_rest_until
+    if key and time.time() >= _api_rest_until:
+        try:
+            return search_api(query, key, api_limit)
+        except Exception:
+            _api_rest_until = time.time() + API_REST
+    return search_page(query, page_limit)
+
+
 def _tokens(s):
     return [t for t in _norm(s).split() if t not in STOP]
 
@@ -128,7 +147,7 @@ def score(video, game, wanted="", owners=()):
 
 def trailers(game, steam_names=(), owners=(), igdb_ids=(), api_key=None, limit=6):
     """Official trailers for a game: the ones Steam lists, matched on YouTube, then IGDB's picks, then a plain search."""
-    find = (lambda q: search_api(q, api_key, 8)) if api_key else (lambda q: search_page(q, 12))
+    find = lambda q: search(q, api_key, 8, 12)
     out, seen = [], set()
 
     def add(vid, name, channel=""):
@@ -169,7 +188,7 @@ def trailers(game, steam_names=(), owners=(), igdb_ids=(), api_key=None, limit=6
 
 def videos(game, api_key=None, limit=12):
     """Recent and popular videos about a game (gameplay, reviews, guides), for watching in the app."""
-    find = (lambda q: search_api(q, api_key, limit)) if api_key else (lambda q: search_page(q, limit + 6))
+    find = lambda q: search(q, api_key, limit, limit + 6)
     out, seen = [], set()
     for q in (f"{game} gameplay", f"{game}"):
         try:

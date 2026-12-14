@@ -1026,9 +1026,11 @@ class Api:
 
     def account_data(self):
         try:
-            return self._accounts.match(self._sheet_games())
+            out = dict(self._accounts.match(self._sheet_games()))
         except Exception as e:
             return {"facts": {}, "candidates": [], "new": [], "error": str(e)}
+        out["expired"] = self._accounts.expired()   # the window says so once a day, not only in Settings → Accounts
+        return out
 
     def accounts_seen(self):
         self._accounts.mark_seen()

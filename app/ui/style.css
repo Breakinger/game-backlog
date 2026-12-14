@@ -2223,6 +2223,8 @@ body.calm .glint { animation-play-state: paused; }
 .hdot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; background: var(--ok); box-shadow: 0 0 8px rgba(91, 211, 138, .6); }
 .h-trouble .hdot { background: #FFB547; box-shadow: 0 0 8px rgba(255, 181, 71, .6); }
 .h-failing .hdot { background: #FF6B6B; box-shadow: 0 0 8px rgba(255, 107, 107, .7); }
+/* failed once days ago and nothing has asked it since (2.5): old news, not an outage */
+.h-stale .hdot { background: #8F9BB3; box-shadow: none; } .h-stale .hstate span { color: var(--muted); font-weight: 400; }
 .hstate { font-size: 13px; text-align: right; color: var(--silver); } .hstate span { font-weight: 600; } .h-failing .hstate span { color: #FF8A8A; } .h-trouble .hstate span { color: #FFB547; }
 #settingsBtn { position: relative; }
 #settingsBtn.alert::after { content: ""; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #FF6B6B; box-shadow: 0 0 0 2px var(--bg, #0A1430); }

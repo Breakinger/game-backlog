@@ -4,8 +4,13 @@
 
 /* ---------- errors worth knowing about: kept (scrubbed) for Settings → Source status → Copy diagnostics ---------- */
 const errSeen = new Map();
+/* where in Masterlog's own scripts an error came from ("05-panel.js:123"), so a pasted report says which screen it was */
+function errorPlace(err) {
+  const m = String(err?.stack || "").match(/\/((?:js\/)?[\w.-]+\.js):(\d+)(?::\d+)?\)?\s*(?:\n|$)/);
+  return m ? ` (at ${m[1].replace(/^js\//, "")}:${m[2]})` : "";
+}
 function noteError(where, err) {
-  const msg = String(err?.message || err || "").slice(0, 600);
+  const msg = (String(err?.message || err || "").slice(0, 560) + errorPlace(err)).trim();
   if (!msg || /AbortError|ResizeObserver loop/.test(msg)) return;
   const k = where + "|" + msg, now = Date.now();
   if (now - (errSeen.get(k) || 0) < 5000) return;

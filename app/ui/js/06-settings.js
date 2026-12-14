@@ -447,11 +447,22 @@ function pollAccounts(fast) {
       if (before !== JSON.stringify(state.facts)) bgRender(true);
       if (d.unreviewed?.length && state.candidates.length && !importOffered && state.canEdit) { importOffered = true; openImport(d.unreviewed); }
       if (d.new?.length && state.canEdit) offerNew(d.new);
+      if (d.expired?.length) remindExpired(d.expired);
       syncTrophies();
     }
     accountsPoll = setTimeout(run, d?.running || fast ? 4000 : 120000);
   };
   accountsPoll = setTimeout(run, fast ? 2500 : 0);
+}
+/* a linked account whose sign-in ran out (PlayStation, Xbox) stops updating: say so once a day, not only in Settings */
+function remindExpired(list) {
+  const day = new Date().toDateString(), told = uiGet("expired_told", {});
+  const fresh = list.filter(s => told[s] !== day);
+  if (!fresh.length) return;
+  uiSet("expired_told", { ...told, ...Object.fromEntries(fresh.map(s => [s, day])) });
+  const names = fresh.map(s => SRC_LABEL[s] || s).join(" and "), many = fresh.length > 1;
+  toast(`Your ${names} sign-in ran out, so ${many ? "they stopped" : "it stopped"} updating. Link ${many ? "them" : "it"} again with a fresh code.`,
+    "err", { label: "Accounts", run: () => openSettings(false, "accounts") });
 }
 let offeredNew = "";
 function offerNew(items) {

@@ -665,6 +665,15 @@ def test_playing_slots(page):
     ok(page)
 
 
+def test_errors_say_where_they_came_from(page):
+    """2.5: an error in the window is reported with the script and line it came from, so a pasted diagnostics report
+    says which screen broke (Luka's 2026-12-14 report had only 'Cannot set properties of null')."""
+    where = page.evaluate("(() => { try { caseHTML(null); } catch (e) { return errorPlace(e); } return 'no error'; })()")
+    assert where.startswith(" (at 02-cases.js:"), where
+    assert page.evaluate("errorPlace('just text')") == ""
+    ok(page)
+
+
 def test_drm_free_badge_and_modify_switch(page):
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close()); closePanel(); go('library'); 1")
     page.wait_for_timeout(300)

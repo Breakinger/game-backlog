@@ -137,11 +137,14 @@ def report(version, info, settings, sources, ui=None):
         for s in srcs:
             st = s.get("status")
             when = ""
-            if st != "ok" and s.get("since"):
+            if st == "stale" and s.get("fail_t"):
+                when = f", failed {_ago(s['fail_t'])} ago and not tried since"
+            elif st != "ok" and s.get("since"):
                 when = f" for {_ago(s['since'])}"
             elif s.get("ok_t"):
                 when = f", worked {_ago(s['ok_t'])} ago"
-            lines.append(f"  {'OK ' if st == 'ok' else 'BAD' if st == 'failing' else '?? '} {s.get('name')}{when}"
+            mark = {"ok": "OK ", "failing": "BAD", "stale": "OLD"}.get(st, "?? ")
+            lines.append(f"  {mark} {s.get('name')}{when}"
                          + (f": {scrub(s.get('err'))[:160]}" if s.get("err") else ""))
     errs = errors()
     lines.append("")
@@ -155,9 +158,16 @@ def report(version, info, settings, sources, ui=None):
 def _webview():
     try:
         import webview
-        return f" · pywebview {getattr(webview, '__version__', '?')}"
     except Exception:
         return ""
+    v = getattr(webview, "__version__", None)   # pywebview 6 has none; its package data does (copied into the build)
+    if not v:
+        try:
+            from importlib.metadata import version
+            v = version("pywebview")
+        except Exception:
+            v = "?"
+    return f" · pywebview {v}"
 
 
 def _ago(ts):

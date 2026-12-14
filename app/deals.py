@@ -26,8 +26,8 @@ import saver
 import xbox
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-# CheapShark and Fanatical turn away requests that claim to be a browser but aren't one (CheapShark answers 429
-# "API misuse", Fanatical 403 "Request blocked"); saying plainly that it's Masterlog gets a normal answer
+# CheapShark turns away requests that claim to be a browser but aren't one (it answers 429 "API misuse"); saying
+# plainly that it's Masterlog gets a normal answer
 APP_UA = "Masterlog/1.0 (personal game library app; https://github.com/Breakinger/game-backlog)"
 HOUR = 3600
 DEAL_SUBS = [("GameDeals", "r/GameDeals", "pc"), ("FreeGameFindings", "r/FreeGameFindings", "pc"),
@@ -263,7 +263,8 @@ def eshop_prices(nsuids, country="DE"):
     return out
 
 
-# ---------------- bundles: Humble Bundle and Fanatical ----------------
+# ---------------- bundles: Humble Bundle ----------------
+# (Fanatical's bundle list turned every app away with 403 from late November 2026, so 2.5 stopped asking it)
 
 def humble_bundles():
     """Every current Humble game bundle and what's in it."""
@@ -292,36 +293,6 @@ def humble_bundles():
                     "ends": int(datetime.fromisoformat(end.replace("Z", "+00:00")).timestamp()) if end else None,
                     "items": [i for i in items if i]})
         time.sleep(0.4)
-    return out
-
-
-# Fanatical has no public API. Its bundle list already names every game in each bundle, so that one request is
-# all it takes (its per-bundle pages turn apps away with 403 "Request blocked"); after a refusal it rests for a day.
-FANATICAL = health.Gate("Fanatical", gap=1.0, rest=24 * HOUR, longest=3 * 24 * HOUR)
-
-
-def _fan(url):
-    FANATICAL.wait()
-    try:
-        out = _json(url, {"User-Agent": APP_UA, "Accept": "application/json"})
-    except urllib.error.HTTPError as e:
-        FANATICAL.check(e)
-        raise
-    FANATICAL.ok()
-    return out
-
-
-def fanatical_bundles():
-    """Current Fanatical game bundles and their games (best effort: Fanatical has no documented public API)."""
-    out = []
-    data = _fan("https://www.fanatical.com/api/algolia/bundles?altRank=false")
-    for b in data if isinstance(data, list) else data.get("results") or []:
-        slug = b.get("slug")
-        items = [c.get("name") for c in b.get("bundle_covers") or [] if c.get("name") and c.get("type") in ("game", "dlc")]
-        if not slug or not items:
-            continue   # books, comics, courses and software bundles
-        out.append({"store": "Fanatical", "name": b.get("name"), "url": f"https://www.fanatical.com/en/pick-and-mix/{slug}" if b.get("type") == "pick-and-mix" else f"https://www.fanatical.com/en/bundle/{slug}",
-                    "ends": b.get("available_valid_until"), "items": items})
     return out
 
 
@@ -712,11 +683,10 @@ class Deals:
             self._remember()
             # bundles
             bundles = []
-            for fn in (humble_bundles, fanatical_bundles):
-                try:
-                    bundles += fn()
-                except Exception:
-                    continue
+            try:
+                bundles += humble_bundles()
+            except Exception:
+                pass
             if bundles:
                 st["bundles"] = bundle_hits(bundles, list(wishlist) + list(owned_dlc_games(owned)))
             self._remember()

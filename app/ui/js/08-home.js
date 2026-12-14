@@ -191,7 +191,7 @@ function dealsHTML() {
     ${sec("Coming out", "Counting down to release.", soon)}
     ${sec("On Game Pass", "Wishlist games you can play with a Game Pass subscription right now, no purchase needed.", onGP)}
     ${dlc ? `<section class="dsec"><h2>DLC on sale</h2><p class="muted">For your Steam games and DLC on your Steam wishlist, minus DLC you've marked as owned.</p><ul class="dlcsale">${dlc}</ul></section>` : ""}
-    ${bundles ? `<section class="dsec"><h2>In a bundle right now</h2><p class="muted">Humble Bundle and Fanatical bundles that include a game on your wishlist (or DLC territory for games you own).</p><ul class="dlcsale bundles">${bundles}</ul></section>` : ""}
+    ${bundles ? `<section class="dsec"><h2>In a bundle right now</h2><p class="muted">Humble Bundle bundles that include a game on your wishlist (or DLC territory for games you own).</p><ul class="dlcsale bundles">${bundles}</ul></section>` : ""}
     ${subs ? `<section class="dsec"><h2>Spotted on the deal subreddits</h2><p class="muted">r/GameDeals, r/PS5Deals, r/PS4Deals, r/NintendoSwitchDeals and r/FreeGameFindings: wishlist games, and DLC or editions for games you own. Amazon and eBay deals usually show up here.</p><div class="news-grid">${subs}</div></section>` : ""}
     ${sec("Waiting for a sale", d.sale && !d.sale.live ? `Full price for now. The ${esc(d.sale.name)} starts in ${countdown(d.sale.start)}.` : "Full price for now.", waiting)}
     ${!onSale.length && !soon.length && !waiting.length && !d.running ? `<p class="muted">No prices yet. Wishlist games need a Steam, PlayStation Store, Microsoft Store or PC store listing to be priced.</p>` : ""}
@@ -246,7 +246,7 @@ async function paintHealth() {
     : bad.length ? `<span class="hs bad">${bad.length} not working for over a day</span>${hmm.length ? `<span class="hs warn">${hmm.length} had trouble recently</span>` : ""}`
     : hmm.length ? `<span class="hs warn">${hmm.length} had trouble recently; usually that sorts itself out</span>` : `<span class="hs ok">Everything answered the last time it was asked</span>`;
   $("#healthList").innerHTML = list.map(x => `<li class="h-${x.status}"><i class="hdot" aria-hidden="true"></i><div><b>${esc(x.name)}</b>${x.what ? `<small>${esc(x.what)}</small>` : ""}</div>
-    <div class="hstate">${x.status === "ok" ? `Worked ${esc(agoShort(x.ok_t))}` : `<span>${x.status === "failing" ? "Not working" : "Trouble"} for ${esc(forShort(x.since))}</span><small>${esc(x.err || "")}</small>${x.ok_t ? `<small>Last worked ${esc(agoShort(x.ok_t))}</small>` : ""}`}</div></li>`).join("");
+    <div class="hstate">${x.status === "ok" ? `Worked ${esc(agoShort(x.ok_t))}` : x.status === "stale" ? `<span>Failed ${esc(agoShort(x.fail_t))}, not tried since</span><small>${esc(x.err || "")}</small>` : `<span>${x.status === "failing" ? "Not working" : "Trouble"} for ${esc(forShort(x.since))}</span><small>${esc(x.err || "")}</small>${x.ok_t ? `<small>Last worked ${esc(agoShort(x.ok_t))}</small>` : ""}`}</div></li>`).join("");
   $("#settingsBtn")?.classList.toggle("alert", !!r?.alert);
 }
 async function checkHealthDot() {

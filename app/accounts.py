@@ -381,6 +381,10 @@ class Accounts:
         saver.save_later(self.path, lambda: self.state, delay=1.0, lock=self.lock)
 
     # ----- linking -----
+    def expired(self):
+        """Linked accounts whose sign-in ran out (PlayStation, Xbox): they stop updating until you link them again."""
+        return [src for src in SOURCES if self.linked(src) and "sign-in expired" in str((self.state["sources"].get(src) or {}).get("error") or "")]
+
     def status(self):
         out = {}
         for src in SOURCES:
@@ -488,6 +492,10 @@ class Accounts:
             raise PermissionError("PlayStation sign-in expired. Link it again with a fresh code.")
         try:
             new = PSN.refresh(tok["refresh"])
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401):   # Sony turned the sign-in down for good: stop asking it until you link again
+                self.vault.set("psn", {k: v for k, v in tok.items() if k != "refresh"})
+            raise PermissionError("PlayStation sign-in expired. Link it again with a fresh code.")
         except Exception:
             raise PermissionError("PlayStation sign-in expired. Link it again with a fresh code.")
         new["refresh"] = new.get("refresh") or tok["refresh"]
