@@ -76,7 +76,7 @@ class Steam:
     @staticmethod
     def owned(key, sid):
         out = _http(f"{Steam.API}/IPlayerService/GetOwnedGames/v1/?key={urllib.parse.quote(key)}&steamid={sid}"
-                    "&include_appinfo=1&include_played_free_games=1&format=json")
+                    "&include_appinfo=1&include_played_free_games=1&skip_unvetted_apps=false&format=json")   # false: small new games Steam is still "learning about" count too
         games = (out.get("response") or {}).get("games")
         if games is None:
             raise PermissionError("Steam returned no games. In Steam, set Profile → Privacy → Game details to Public.")
@@ -368,6 +368,10 @@ class Accounts:
         self.state.setdefault("seen", {})      # source -> [ids seen before]
         self.state.setdefault("ach", {})       # steam appid -> {"done", "total", "t"}
         self.state.setdefault("blacklist", [])  # ids and names you never want suggested
+        self.full_t = 0                        # when every account was last checked
+        self._steam_t = 0                      # when Steam was last asked for your games
+        self._steam_owned = []                 # its latest answer, games only
+        self._steam_lock = threading.Lock()
         self._match_cache = None
         self._xbox_pending = None
         x = self.state["sources"].get("xbox")
@@ -520,24 +524,58 @@ class Accounts:
         self.vault.set("xbox", tok)
         return tok["auth"]
 
+    def _ask_steam(self):
+        """One question to Steam: which games you own now. Publishes the list; True when it changed."""
+        c = self.vault.get("steam")
+        self._steam_t = time.time()
+        owned = [g for g in Steam.owned(c["key"], c["sid"]) if is_game_name(g.get("name", ""))]
+        types = self.state.setdefault("types", {})
+        unknown = [g["appid"] for g in owned if str(g["appid"]) not in types]
+        if unknown:
+            try:
+                found = Steam.types(unknown)
+                for a in unknown:
+                    types[str(a)] = found.get(a, -1)   # -1: not on the store (delisted); kept
+            except Exception:
+                pass   # the store didn't answer: the name filter alone decides this time
+        with self._steam_lock:
+            entry = self.state["sources"].get("steam")
+            if entry is None or self.vault.get("steam") != c:
+                return False   # unlinked, or linked to another profile, while Steam was answering
+            self._steam_owned = [g for g in owned if types.get(str(g["appid"]), -1) in STEAM_GAME_TYPES | {-1}]
+            rows = self._steam_rows()
+            if rows == entry.get("games"):
+                return False
+            entry["games"], entry["synced"], entry["error"] = rows, time.time(), None
+        self._save()
+        return True
+
+    def _steam_rows(self):
+        out = []
+        for g in self._steam_owned:
+            ach = self.state["ach"].get(str(g["appid"]))
+            out.append({"id": f"steam:{g['appid']}", "name": g.get("name", ""), "platform": "Steam", "minutes": g.get("playtime_forever", 0),
+                        "last_played": g.get("rtime_last_played") or None, "appid": g["appid"],
+                        "recent_minutes": g.get("playtime_2weeks") or 0,
+                        "achievements": ach and ach.get("total") and {"done": ach["done"], "total": ach["total"]},
+                        "complete": bool(ach and ach.get("total") and ach["done"] == ach["total"])})
+        return out
+
+    def check_steam(self, gap=60):
+        """Did you buy something on Steam? One quick question, without the achievements, at most once every `gap`
+        seconds. True when your list changed. A failure stays quiet: the full sync reports those."""
+        if not self.linked("steam") or time.time() - self._steam_t < gap:
+            return False
+        try:
+            return self._ask_steam()
+        except Exception:
+            return False
+
     def _fetch(self, src):
         if src == "steam":
             c = self.vault.get("steam")
-            out = []
-            owned = [g for g in Steam.owned(c["key"], c["sid"]) if is_game_name(g.get("name", ""))]
-            types = self.state.setdefault("types", {})
-            unknown = [g["appid"] for g in owned if str(g["appid"]) not in types]
-            if unknown:
-                try:
-                    found = Steam.types(unknown)
-                    for a in unknown:
-                        types[str(a)] = found.get(a, -1)   # -1: not on the store (delisted); kept
-                except Exception:
-                    pass   # the store didn't answer: the name filter alone decides this time
-            for g in owned:
-                t = types.get(str(g["appid"]), -1)
-                if t != -1 and t not in STEAM_GAME_TYPES:
-                    continue
+            self._ask_steam()          # new purchases show right away; the achievements below can take minutes
+            for g in list(self._steam_owned):
                 appid = g["appid"]
                 ach = self.state["ach"].get(str(appid))
                 recent = g.get("rtime_last_played", 0) > time.time() - 14 * 86400
@@ -545,16 +583,10 @@ class Accounts:
                     try:
                         a = Steam.achievements(c["key"], c["sid"], appid)
                         self.state["ach"][str(appid)] = {**(a or {"done": 0, "total": 0}), "t": time.time()}
-                        ach = self.state["ach"][str(appid)]
                         time.sleep(0.25)
                     except Exception:
                         pass
-                out.append({"id": f"steam:{appid}", "name": g.get("name", ""), "platform": "Steam", "minutes": g.get("playtime_forever", 0),
-                            "last_played": g.get("rtime_last_played") or None, "appid": appid,
-                            "recent_minutes": g.get("playtime_2weeks") or 0,
-                            "achievements": ach and ach.get("total") and {"done": ach["done"], "total": ach["total"]},
-                            "complete": bool(ach and ach.get("total") and ach["done"] == ach["total"])})
-            return out
+            return self._steam_rows()  # from the latest answer: a purchase found meanwhile stays
         if src == "psn":
             access = self._psn_access()
             played = {}
@@ -637,13 +669,14 @@ class Accounts:
                         entry["wishlist_error"] = str(e) or e.__class__.__name__
                 self._save()
         finally:
+            self.full_t = time.time()
             self.running = False
 
     # ----- matching against the sheet -----
     def match(self, sheet_games):
         """Per sheet game: account facts. Plus candidates the sheet doesn't have yet. Exact names match instantly;
         only the rest are compared, and only against names that share a word. Results are reused until something changes."""
-        sig = (tuple((g["name"], g.get("platform")) for g in sheet_games), self.running,
+        sig = (tuple((g["name"], g.get("platform"), g.get("row"), g.get("status") == "Wishlist") for g in sheet_games), self.running,
                tuple((k, v.get("synced"), len(v.get("wishlist") or [])) for k, v in self.state["sources"].items()),
                tuple((k, len(v)) for k, v in self.state["seen"].items()), len(self.state["blacklist"]),
                tuple(s for s in SOURCES if self.linked(s)))
@@ -677,9 +710,10 @@ class Accounts:
             # the same game on several platforms: the row for this account's platform
             # (the very platform first: a PS3 trophy list goes to your PS3 row, not the PS4 one)
             return next((g for g in pool if g.get("platform") == a.get("platform")),
-                        next((g for g in pool if g.get("platform") in PLATS.get(src, ())), pool[0]))
+                        next((g for g in pool if g.get("platform") in PLATS.get(src, ())),
+                             next((g for g in pool if g.get("status") != "Wishlist"), pool[0])))
 
-        facts, candidates, new_ids, unreviewed, wish = {}, [], [], [], []
+        facts, candidates, new_ids, unreviewed, wish, bought = {}, [], [], [], [], {}
         wish_appids = []
         for src, entry in self.state["sources"].items():
             if not self.linked(src):
@@ -690,6 +724,15 @@ class Accounts:
                 unreviewed.append(src)
             for a in entry.get("games") or []:
                 best = find(a, src)
+                if best and best.get("status") == "Wishlist" and (src in ("steam", "heroic", "itch") or src == "xbox" and not a.get("gamepass")):
+                    # bought, but still on your wishlist. PlayStation lists what you played, not what you own, so it doesn't count
+                    same = (best.get("platform") or a.get("platform")) == a.get("platform")
+                    fresh = not first_time and a["id"] not in seen
+                    # another edition's name, or another platform, only says something when the game just appeared
+                    if fresh or same and _norm(a["name"]) == _norm(best["name"]):
+                        if same or best["name"] not in bought:
+                            bought[best["name"]] = {"id": a["id"], "game": best["name"], "row": best.get("row"), "platform": a.get("platform"),
+                                                    "wished": best.get("platform"), "source": src, "move": same}
                 if best:
                     f = facts.setdefault(best["name"], {})
                     f.setdefault("sources", []).append(src)
@@ -734,10 +777,11 @@ class Accounts:
                     candidates.append(c)
                     if not first_time and a["id"] not in seen:
                         new_ids.append(c)
+            mine = {a.get("appid") for a in entry.get("games") or []} if src == "steam" else ()
             for w in entry.get("wishlist") or []:
                 wish_appids.append(w["appid"])
-                if w.get("dlc") or not w.get("name"):
-                    continue
+                if w.get("dlc") or not w.get("name") or w["appid"] in mine:
+                    continue   # DLC, or bought since the wishlist was read
                 best = find(w, "steam")
                 if best:
                     facts.setdefault(best["name"], {})["steam_wishlist"] = True
@@ -745,7 +789,7 @@ class Accounts:
                     wish.append(dict(w, source="steam", wishlist=True))
                     if not first_time and w["id"] not in seen:
                         new_ids.append(dict(w, source="steam", wishlist=True))
-        out = {"facts": facts, "candidates": candidates, "wishlist": wish, "wish_appids": wish_appids, "new": new_ids,
+        out = {"facts": facts, "candidates": candidates, "wishlist": wish, "wish_appids": wish_appids, "new": new_ids, "bought": list(bought.values()),
                "unreviewed": unreviewed, "running": self.running}
         self._match_cache = (sig, out)
         return out

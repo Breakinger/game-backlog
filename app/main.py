@@ -1021,6 +1021,16 @@ class Api:
         threading.Thread(target=self._accounts.sync, daemon=True).start()
         return True
 
+    def accounts_nudge(self, manual=False):
+        """Masterlog came back to the front, or you pressed Sync: anything new on Steam? The button checks every other
+        account too, in the background. True when the window should read the accounts again."""
+        changed = self._accounts.check_steam(gap=5 if manual else 60)
+        if changed:
+            self._facts_cache = None
+        if manual and not self._accounts.running and time.time() - self._accounts.full_t > 120:
+            threading.Thread(target=self._accounts.sync, daemon=True).start()
+        return changed or manual
+
     def account_data(self):
         try:
             out = dict(self._accounts.match(self._sheet_games()))
@@ -1172,16 +1182,23 @@ class Api:
         return sent
 
     def _account_loop(self):
+        """Every account each half hour; in between, one quick question to Steam every 5 minutes, unless Masterlog
+        rests in the tray (it asks again when you open it)."""
         time.sleep(8)
+        full = 0
         while True:
-            if any(self._accounts.linked(s) for s in accounts.SOURCES):
-                try:
-                    self._accounts.sync()
-                    self._facts_cache = None
-                    self._log_account_minutes()
-                except Exception:
-                    pass
-            time.sleep(30 * 60)
+            try:
+                if any(self._accounts.linked(s) for s in accounts.SOURCES):
+                    if time.time() - full >= 29 * 60:
+                        full = time.time()
+                        self._accounts.sync()
+                        self._facts_cache = None
+                        self._log_account_minutes()
+                    elif not (getattr(self, "_hidden", False) or getattr(self, "_start_hidden", False)) and self._accounts.check_steam(gap=240):
+                        self._facts_cache = None
+            except Exception:
+                pass
+            time.sleep(5 * 60)
 
     def ratings(self, game):
         return _safe(self._info.ratings, game)

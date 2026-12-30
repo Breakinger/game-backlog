@@ -607,6 +607,19 @@
    "Fixed: Settings → Events shows the switches for The Game Awards, State of Play, Nintendo Direct and the other shows again, and checking a source for your own event works (both broke in 2.2.0)",
    "Fixed: What to play next favours games installed on this PC again and gives them a Play button, and saving a YouTube key no longer stops halfway",
    "Under the hood: every release runs all of Masterlog's tests and a code check first, builds wait for each other, a version can't be reused or go backwards, dependency updates no longer publish an update with nothing new, and the six waiting ones are in this release"
+  ],
+  "hotfixes": [
+   {
+    "v": "2.5.1",
+    "date": "2026-12-30",
+    "notes": [
+     "Games you buy on Steam show up right away: Masterlog asks Steam when you press Sync, when you come back to its window, and every 5 minutes while it's open. It used to ask every 30 minutes, and Sync didn't ask at all",
+     "Pressing Sync also checks your other linked accounts, and tells you about new games again if you missed the message",
+     "Buy a game that's on your wishlist and it moves to your library on its own, with Undo. If you wished for it on another platform, Masterlog asks first",
+     "Small new games Steam used to leave out of your list are found now",
+     "New games no longer wait for the achievement checks to finish, which could take minutes in a big library"
+    ]
+   }
   ]
  }
 ]
