@@ -27,12 +27,13 @@ async function pollCloud() {
 }
 async function syncNow() {
   setSync("busy", "Syncing…");
+  checkPurchases(true);
   const c = await Promise.resolve(api?.cloud_now?.()).catch(() => null);
   if (c) state.cloud = c;
   await sync(true);
   if (c?.error) toast(c.error, "err");
 }
-window.addEventListener("focus", () => { api?.cloud_nudge?.(); });
+window.addEventListener("focus", () => { api?.cloud_nudge?.(); checkPurchases(); });
 
 /* ---------- closing with changes still waiting ---------- */
 async function closeApp() {

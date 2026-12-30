@@ -71,6 +71,7 @@ function setBackground(on) {
   if (on) return;
   if (bgDirty || bgPanelDirty) bgRender(bgPanelDirty);
   if (Date.now() - (state.lastSyncT || 0) > (+state.settings.refresh_minutes || 2) * 60000) sync(false);
+  checkPurchases();
   tick();
 }
 window.setBackground = setBackground;

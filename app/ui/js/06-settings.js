@@ -439,18 +439,21 @@ function waitForXbox(res, btn) {
 let accountsPoll = null, importOffered = false, platSynced = new Set();
 function pollAccounts(fast) {
   clearTimeout(accountsPoll);
+  let quick = fast ? 5 : 0;     // a few quick looks after you ask, then back to every 2 minutes
   const run = async () => {
+    let held = false;
     const d = await Promise.resolve(api?.account_data()).catch(() => null);
     if (d) {
       const before = JSON.stringify(state.facts);
       state.facts = d.facts || {}; state.candidates = d.candidates || []; state.steamWish = d.wishlist || []; state.wishAppids = new Set(d.wish_appids || []);
       if (before !== JSON.stringify(state.facts)) bgRender(true);
       if (d.unreviewed?.length && state.candidates.length && !importOffered && state.canEdit) { importOffered = true; openImport(d.unreviewed); }
-      if (d.new?.length && state.canEdit) offerNew(d.new);
+      if (state.canEdit) held = await noteBought(d.bought || []) || offerNew(d.new || []);
       if (d.expired?.length) remindExpired(d.expired);
       syncTrophies();
     }
-    accountsPoll = setTimeout(run, d?.running || fast ? 4000 : 120000);
+    clearTimeout(accountsPoll);
+    accountsPoll = setTimeout(run, d?.running || quick-- > 0 ? 4000 : held ? 13000 : 120000);
   };
   accountsPoll = setTimeout(run, fast ? 2500 : 0);
 }
@@ -464,15 +467,62 @@ function remindExpired(list) {
   toast(`Your ${names} sign-in ran out, so ${many ? "they stopped" : "it stopped"} updating. Link ${many ? "them" : "it"} again with a fresh code.`,
     "err", { label: "Accounts", run: () => openSettings(false, "accounts") });
 }
+/* Masterlog came back to the front, or you pressed Sync: did you buy something on Steam meanwhile? */
+async function checkPurchases(manual) {
+  if (manual) offeredNew = "";        // you asked: say it again, also when you missed it the first time
+  const r = await Promise.resolve(api?.accounts_nudge?.(!!manual)).catch(() => null);
+  if (r) pollAccounts(false);
+}
+/* a message with a button is still up (or nobody is looking): the next one waits its turn */
+const toastBusy = () => state.bg || (!$("#toast").hidden && !!$("#toast .toast-act"));
+/* a game on your wishlist that you bought moves to your library, once: put it back and it stays there.
+   Returns true when something is still waiting to be said. */
+async function noteBought(list) {
+  const done = uiGet("bought_done", {});
+  const todo = list.filter(b => !done[b.id]).map(b => ({ ...b, g: state.games.find(g => g.row === b.row && g.name === b.game && g.status === "Wishlist") })).filter(b => b.g);
+  if (!todo.length) return false;
+  if (toastBusy() || noteBought.busy) return true;
+  const move = todo.filter(b => b.move), ask = todo.find(b => !b.move);
+  const put = (b, status) => Promise.resolve(api?.edit("games", b.g.row, b.game, status)).catch(() => null);
+  const remember = l => uiSet("bought_done", { ...uiGet("bought_done", {}), ...Object.fromEntries(l.map(b => [b.id, 1])) });
+  if (move.length) {
+    const moved = [];
+    noteBought.busy = true;
+    for (const b of move) {
+      const r = await put(b, b.wished ? { status: "Library" } : { status: "Library", platform: b.platform });
+      if (r && !r.error) { b.g.status = "Library"; if (!b.wished) b.g.platform = b.platform; moved.push(b); }
+    }
+    remember(moved);
+    noteBought.busy = false;
+    if (!moved.length) return true;
+    bgRender(true);
+    setTimeout(() => sync(false), 1500);
+    try { FX.play.notify(); } catch {}
+    toast(moved.length === 1 ? `You bought ${moved[0].game}. It moved from your wishlist to your library.` : `You bought ${moved.length} games from your wishlist. They're in your library now.`,
+      "party", { label: "Undo", run: async () => { for (const b of moved) await put(b, { status: "Wishlist" }); sync(true); } });
+    return true;
+  }
+  remember([ask]);
+  try { FX.play.notify(); } catch {}
+  toast(`${ask.game} is on your ${SRC_LABEL[ask.source]} account now, and on your wishlist for ${ask.wished}.`, "party", { label: "Move to library", run: async () => {
+    const r = await put(ask, { status: "Library", platform: ask.platform, format: "Digital" });
+    toast(r && !r.error ? `${ask.game} is in your library.` : `Couldn't save: ${r?.error || "no connection"}`, r && !r.error ? "ok" : "err");
+    sync(true);
+  } });
+  return true;
+}
 let offeredNew = "";
 function offerNew(items) {
+  if (!items.length) return false;
   const key = items.map(i => i.id).sort().join(",");
-  if (key === offeredNew) return;
+  if (key === offeredNew) return false;
+  if (toastBusy() || $("#importDialog").open) return true;
   offeredNew = key;
   try { FX.play.notify(); } catch {}
   const n = items.length, bought = items.filter(i => !i.wishlist).length;
   toast(n === 1 ? `${items[0].name} just showed up on your ${SRC_LABEL[items[0].source] || ""} ${items[0].wishlist ? "wishlist" : "account"}.` : `${n} new games on your accounts${bought ? ` (${bought} bought)` : ""}.`,
     "party", { label: "Review", run: () => openImport(null, { fresh: items }) });
+  return false;
 }
 async function syncTrophies() {
   // tick the sheet's 100% / Plat box when Steam or PlayStation says you've done it all
